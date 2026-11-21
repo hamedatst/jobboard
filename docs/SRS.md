@@ -68,6 +68,9 @@ Acceptance criteria:
 - Closing a job removes it from public search results.
 - Existing applications remain stored after closing a job.
 - Job deletion is excluded from this pilot.
+- Logging out clears the access token and authenticated user state from the frontend.
+- After logout, protected frontend pages require the user to log in again.
+- Logout is client-side only. Previously issued access tokens remain valid until expiration.
 
 ## Public listings and search
 
@@ -200,6 +203,8 @@ All endpoints use the /api prefix and JSON request/response bodies, except endpo
 | GET | /api/jobs/{id}/applications | Employer's job applicants |
 | PATCH | /api/applications/{id}/status | Update application status |
 | GET | /api/health | Application health check |
+
+Logout is handled by the frontend and does not require a backend API endpoint.
 
 For consistency:
 
