@@ -1,0 +1,7 @@
+fastapi>=0.121,<1
+psycopg[binary]>=3.2,<4
+uvicorn>=0.38,<1
+
+# Test runner and HTTP client for FastAPI's TestClient in the local image.
+pytest>=8.4,<10
+httpx2>=2,<3
