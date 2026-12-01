@@ -1,0 +1,66 @@
+import { useState, type FormEvent } from "react";
+import { authRequest, RequestError, saveSession, type Session, type User } from "./auth";
+
+export function AccountForm({ register }: { register: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const title = register ? "Create account" : "Log in";
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    const form = new FormData(event.currentTarget);
+    const options = {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(Object.fromEntries(form)),
+    };
+    try {
+      if (register) {
+        await authRequest<User>("register", options);
+        window.location.replace("/login?registered=1");
+      } else {
+        saveSession(await authRequest<Session>("login", options));
+        window.location.replace("/account");
+      }
+    } catch (reason) {
+      setError(reason instanceof RequestError ? reason.message : "Could not complete the request. Please try again.");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main>
+      <h1>{title}</h1>
+      <section>
+        {!register && new URLSearchParams(location.search).has("registered") &&
+          <p role="status">Account created. Log in to continue.</p>}
+        <form onSubmit={submit}>
+          <label>Email address<input name="email" type="email" autoComplete="email" required /></label>
+          <label>Password
+            <input name="password" type="password" required minLength={register ? 8 : undefined}
+              autoComplete={register ? "new-password" : "current-password"}
+              aria-describedby={register ? "password-hint" : undefined} />
+          </label>
+          {register && <>
+            <small id="password-hint">Use at least eight characters.</small>
+            <label>Account role
+              <select name="role" defaultValue="" required>
+                <option value="" disabled>Choose your role</option>
+                <option>Candidate</option>
+                <option>Employer</option>
+              </select>
+            </label>
+          </>}
+          {error && <p role="alert">{error}</p>}
+          <button type="submit" className="primary" disabled={busy}>{title}</button>
+        </form>
+        <p className="form-link">{register
+          ? <>Already have an account? <a href="/login">Log in</a></>
+          : <>New to JobBoard? <a href="/register">Create account</a></>}</p>
+      </section>
+    </main>
+  );
+}
