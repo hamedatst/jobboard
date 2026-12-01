@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { authRequest, RequestError, saveSession, type Session, type User } from "./auth";
+import { apiRequest, RequestError, saveSession, type Session, type User } from "./auth";
 
 export function AccountForm({ register }: { register: boolean }) {
   const [busy, setBusy] = useState(false);
@@ -19,10 +19,10 @@ export function AccountForm({ register }: { register: boolean }) {
     };
     try {
       if (register) {
-        await authRequest<User>("register", options);
+        await apiRequest<User>("auth/register", options);
         window.location.replace("/login?registered=1");
       } else {
-        saveSession(await authRequest<Session>("login", options));
+        saveSession(await apiRequest<Session>("auth/login", options));
         window.location.replace("/account");
       }
     } catch (reason) {

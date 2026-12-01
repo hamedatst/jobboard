@@ -1,7 +1,7 @@
 from typing import Annotated
 
 from email_validator import EmailNotValidError, validate_email
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, SecretStr
 
@@ -52,8 +52,16 @@ def login(request: LoginRequest, response: Response) -> AccessToken:
     return token
 
 
-def authenticated_user(credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]) -> User:
+def optional_user(request: Request, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]) -> User | None:
+    if "Authorization" not in request.headers:
+        return None
     user = accounts.current_user(credentials.credentials) if credentials else None
+    if user is None:
+        raise unauthorized("A valid access token is required.")
+    return user
+
+
+def authenticated_user(user: Annotated[User | None, Depends(optional_user)]) -> User:
     if user is None:
         raise unauthorized("A valid access token is required.")
     return user

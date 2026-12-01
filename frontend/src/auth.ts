@@ -36,8 +36,8 @@ export class RequestError extends Error {
   }
 }
 
-export async function authRequest<T>(path: string, options: RequestInit): Promise<T> {
-  const response = await fetch(`/api/auth/${path}`, { ...options, cache: "no-store" });
+export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const response = await fetch(`/api/${path}`, { ...options, cache: "no-store" });
   if (!response.ok) {
     const { detail } = await response.json().catch(() => ({}));
     let message = "The request failed. Please try again.";
@@ -48,4 +48,25 @@ export async function authRequest<T>(path: string, options: RequestInit): Promis
     throw new RequestError(response.status, message);
   }
   return response.json();
+}
+
+export function logout() {
+  clearSession();
+  window.location.replace("/login");
+}
+
+export async function protectedRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const session = readSession();
+  if (!session) {
+    logout();
+    throw new RequestError(401, "Please log in.");
+  }
+  const headers = new Headers(options.headers);
+  headers.set("Authorization", `Bearer ${session.access_token}`);
+  try {
+    return await apiRequest<T>(path, { ...options, headers });
+  } catch (reason) {
+    if (reason instanceof RequestError && reason.status === 401) logout();
+    throw reason;
+  }
 }

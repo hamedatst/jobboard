@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Account } from "./Account";
+import { Account, SignedIn } from "./Account";
 import { AccountForm } from "./AccountForm";
+import { JobDetails } from "./JobDetails";
+import { EditJob, JobForm } from "./JobForm";
+import { JobList } from "./JobList";
 import { readSession } from "./auth";
 import "./style.css";
 
@@ -54,8 +57,15 @@ const pages = new Map([
   ["/register", { title: "Create account", content: <AccountForm register /> }],
   ["/login", { title: "Log in", content: <AccountForm register={false} /> }],
   ["/account", { title: "My account", content: <Account /> }],
+  ["/jobs", { title: "Browse jobs", content: <JobList /> }],
+  ["/employer/jobs", { title: "Manage jobs", content: <SignedIn employerOnly>{() => <JobList employer />}</SignedIn> }],
+  ["/employer/jobs/new", { title: "Create job", content: <SignedIn employerOnly>{() => <JobForm />}</SignedIn> }],
 ]);
-const page = pages.get(path) ?? { title: "Service status", content: <ServiceStatus /> };
+const detail = /^\/jobs\/(\d+)$/.exec(path);
+const edit = /^\/employer\/jobs\/(\d+)\/edit$/.exec(path);
+let page = pages.get(path) ?? { title: "Service status", content: <ServiceStatus /> };
+if (detail) page = { title: "Job details", content: <JobDetails id={detail[1]} /> };
+if (edit) page = { title: "Edit job", content: <SignedIn employerOnly>{user => <EditJob id={edit[1]} user={user} />}</SignedIn> };
 document.title = `${page.title} · JobBoard`;
 
 // Recheck session storage when browser history restores a previously logged-in page.
@@ -67,7 +77,8 @@ createRoot(document.getElementById("root")!).render(
   <>
     <header>
       <a className="brand" href="/">JobBoard</a>
-      <nav aria-label="Account">
+      <nav aria-label="Main navigation">
+        <a href="/jobs">Browse jobs</a>
         {readSession() ? <a href="/account">My account</a> : <>
           <a href="/login">Log in</a><a href="/register">Create account</a>
         </>}

@@ -1,50 +1,41 @@
-import { useEffect, useState } from "react";
-import { authRequest, clearSession, readSession, RequestError, type User } from "./auth";
+import { useEffect, type ReactNode } from "react";
+import { logout, readSession, type User } from "./auth";
+import { useResource } from "./useResource";
 
-export function Account() {
-  const [user, setUser] = useState<User | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  function logout() {
-    clearSession();
-    setUser(null);
-    window.location.replace("/login");
-  }
-
+export function SignedIn({ employerOnly, children }: {
+  employerOnly?: boolean;
+  children: (user: User) => ReactNode;
+}) {
+  const { data: user, error } = useResource<User>("auth/me", true);
   useEffect(() => {
     const session = readSession();
-    if (!session) {
-      window.location.replace("/login");
-      return;
-    }
-    const controller = new AbortController();
+    if (!session) return;
     const expiry = window.setTimeout(logout, Date.parse(session.expires_at) - Date.now());
-    authRequest<User>("me", {
-      headers: { Authorization: `Bearer ${session.access_token}` },
-      signal: controller.signal,
-    }).then(setUser).catch(reason => {
-      if (controller.signal.aborted) return;
-      if (reason instanceof RequestError && reason.status === 401) logout();
-      else setFailed(true);
-    });
-    return () => {
-      controller.abort();
-      window.clearTimeout(expiry);
-    };
+    return () => window.clearTimeout(expiry);
   }, []);
 
-  return (
-    <main>
-      <h1>My account</h1>
-      <section>
-        {user ? <dl>
-          <dt>Email address</dt><dd>{user.email}</dd>
-          <dt>Account role</dt><dd>{user.role}</dd>
-        </dl> : failed
-          ? <p role="alert">Could not load your account. <a href="/account">Try again</a></p>
-          : <p role="status">Loading account…</p>}
-        {(user || failed) && <button onClick={logout}>Log out</button>}
-      </section>
-    </main>
-  );
+  if (error) return <main><p role="alert">{error} <a href={location.href}>Try again</a></p><button onClick={logout}>Log out</button></main>;
+  if (!user) return <main><p role="status">Loading account…</p></main>;
+  if (employerOnly && user.role !== "Employer") {
+    return <main><h1>Employer access required</h1><a href="/jobs">Browse jobs</a></main>;
+  }
+  return children(user);
+}
+
+export function Account() {
+  return <SignedIn>{user => <main>
+    <h1>My account</h1>
+    <section>
+      <dl>
+        <dt>Email address</dt><dd>{user.email}</dd>
+        <dt>Account role</dt><dd>{user.role}</dd>
+      </dl>
+      <div className="controls">
+        <a href={user.role === "Employer" ? "/employer/jobs" : "/jobs"}>
+          {user.role === "Employer" ? "Manage jobs" : "Browse jobs"}
+        </a>
+        <button onClick={logout}>Log out</button>
+      </div>
+    </section>
+  </main>}</SignedIn>;
 }

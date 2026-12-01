@@ -6,7 +6,9 @@ from fastapi.responses import JSONResponse
 
 from app.api.auth import router as auth_router
 from app.api.health import router as health_router
+from app.api.jobs import router as jobs_router
 from app.data.database import initialize_schema
+from app.services.jobs import JobNotFound, JobPermissionDenied
 
 
 @asynccontextmanager
@@ -25,6 +27,17 @@ app = FastAPI(
 )
 app.include_router(health_router, prefix="/api")
 app.include_router(auth_router, prefix="/api")
+app.include_router(jobs_router, prefix="/api")
+
+
+@app.exception_handler(JobNotFound)
+async def job_not_found(request: Request, exc: JobNotFound) -> JSONResponse:
+    return JSONResponse(status_code=404, content={"detail": "Job not found."}, headers={"Cache-Control": "no-store"})
+
+
+@app.exception_handler(JobPermissionDenied)
+async def job_forbidden(request: Request, exc: JobPermissionDenied) -> JSONResponse:
+    return JSONResponse(status_code=403, content={"detail": str(exc)})
 
 
 @app.exception_handler(RequestValidationError)
