@@ -67,7 +67,10 @@ def authenticated_user(user: Annotated[User | None, Depends(optional_user)]) -> 
     return user
 
 
+CurrentUser = Annotated[User, Depends(authenticated_user)]
+
+
 @router.get("/me")
-def me(user: Annotated[User, Depends(authenticated_user)], response: Response) -> User:
+def me(user: CurrentUser, response: Response) -> User:
     response.headers["Cache-Control"] = "no-store"
     return user

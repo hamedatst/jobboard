@@ -4,11 +4,14 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app.api.applications import router as applications_router
 from app.api.auth import router as auth_router
 from app.api.health import router as health_router
 from app.api.jobs import router as jobs_router
 from app.data.database import initialize_schema
-from app.services.jobs import JobNotFound, JobPermissionDenied
+from app.services.accounts import PermissionDenied
+from app.services.applications import ApplicationConflict, ApplicationNotFound
+from app.services.jobs import JobNotFound
 
 
 @asynccontextmanager
@@ -28,6 +31,7 @@ app = FastAPI(
 app.include_router(health_router, prefix="/api")
 app.include_router(auth_router, prefix="/api")
 app.include_router(jobs_router, prefix="/api")
+app.include_router(applications_router, prefix="/api")
 
 
 @app.exception_handler(JobNotFound)
@@ -35,8 +39,18 @@ async def job_not_found(request: Request, exc: JobNotFound) -> JSONResponse:
     return JSONResponse(status_code=404, content={"detail": "Job not found."}, headers={"Cache-Control": "no-store"})
 
 
-@app.exception_handler(JobPermissionDenied)
-async def job_forbidden(request: Request, exc: JobPermissionDenied) -> JSONResponse:
+@app.exception_handler(ApplicationNotFound)
+async def application_not_found(request: Request, exc: ApplicationNotFound) -> JSONResponse:
+    return JSONResponse(status_code=404, content={"detail": "Application not found."})
+
+
+@app.exception_handler(ApplicationConflict)
+async def application_conflict(request: Request, exc: ApplicationConflict) -> JSONResponse:
+    return JSONResponse(status_code=409, content={"detail": str(exc)})
+
+
+@app.exception_handler(PermissionDenied)
+async def forbidden(request: Request, exc: PermissionDenied) -> JSONResponse:
     return JSONResponse(status_code=403, content={"detail": str(exc)})
 
 

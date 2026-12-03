@@ -22,6 +22,16 @@ class InvalidCredentials(Exception):
     pass
 
 
+class PermissionDenied(Exception):
+    pass
+
+
+def require_role(user: User, role: Role) -> None:
+    if user.role != role:
+        article = "An" if role == "Employer" else "A"
+        raise PermissionDenied(f"{article} {role.lower()} account is required.")
+
+
 def register(email: str, password: str, role: Role) -> User:
     user = accounts.insert_user(email.lower(), password_hasher.hash(password), role)
     if user is None:

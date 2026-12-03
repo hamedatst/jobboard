@@ -1,6 +1,6 @@
 # JobBoard
 
-JobBoard runs a React and TypeScript frontend, one FastAPI backend, and a shared PostgreSQL 18 database. Anyone can browse published jobs. Employers can publish and manage their own postings. The home page retains the service status check, and **Browse jobs** opens the listings.
+JobBoard runs a React and TypeScript frontend, one FastAPI backend, and a shared PostgreSQL 18 database. Anyone can browse published jobs. Candidates can apply and track their applications. Employers can publish jobs and review applicants for their postings. The home page retains the service status check, and **Browse jobs** opens the listings.
 
 ## Start locally
 
@@ -80,6 +80,21 @@ curl 'http://localhost:8000/api/jobs?q=engineer&location=ferrara&work_mode=Hybri
 
 The backend derives the employer ID from the bearer token. Protected actions return 401 for missing or invalid credentials, 403 for a candidate or another employer attempting a change, and 404 for a missing job. Invalid fields, filters, or pagination values return 422.
 
+## Applications and review
+
+Candidates apply from a published job's detail page and track the job title, submission date, and status under **My account → My applications**. Employers select **View applicants** in **Manage jobs** to read cover letters, open optional résumé links, and save status changes. These screens use the existing PostgreSQL applications table and the bearer token issued at login.
+
+| API request | Behavior |
+| --- | --- |
+| `POST /api/jobs/{id}/applications` | A candidate sends `cover_letter` (20–1,000 characters after trimming) and an optional absolute HTTP(S) `resume_url`. Omit the URL or send null or a blank string to apply without one. Returns 201 with the application ID, job and candidate IDs, content, timestamps, and initial status `Submitted`. |
+| `GET /api/me/applications` | Returns the signed-in candidate's applications, including the job title and job status. |
+| `GET /api/jobs/{id}/applications` | Returns the owning employer's applicants for this job, including each applicant's email, cover letter, optional résumé URL, submission date, and current status. |
+| `PATCH /api/applications/{id}/status` | The job's owner sends `{"status":"Reviewed"}`. Allowed values are `Submitted`, `Reviewed`, and `Rejected`. Returns 200 with the saved application. |
+
+Both lists use the same pagination parameters and metadata as job listings. A candidate's identity comes from the authenticated session. The employer's update query checks ownership against the job referenced by the application. Missing credentials return 401, insufficient permissions return 403, missing resources return 404, and invalid input returns 422.
+
+Submitting twice or applying after closure returns 409. PostgreSQL enforces the unique candidate/job pair, and submission holds a shared lock on the job row until the insert commits. Closing the job preserves the application and its review status. The candidate can continue tracking it and the owner can continue reviewing it.
+
 ## Milestone checks
 
 With the stack running, execute the backend integration tests, build the frontend, and check both routes to the API.
@@ -123,6 +138,14 @@ If startup fails, inspect `docker compose ps -a` and `docker compose logs db bac
 4. As a candidate, visit `/employer/jobs/new` and check that employer access is required. A second employer should see only their own postings and should be denied access to the first employer's edit form.
 5. As the owner, close the posting. Confirm it remains in **Manage jobs** as **Closed**. Refresh the guest search and reopen its detail URL. The listing should disappear and the detail page should report **Job not found**. After logout, revisiting the management URL should open the login form.
 
+### Application smoke test
+
+1. As an employer, publish a job. Open its detail page in a guest tab and select **Log in to apply**. Log in or register as a candidate and confirm the application form opens for the same job.
+2. Try a short cover letter, then enter 20–1,000 characters and an optional HTTP(S) résumé URL. Submit, open **My applications**, and check the title, date, and **Submitted** status. Revisit the job and try submitting again to see the duplicate error.
+3. As the owner, open **Manage jobs → View applicants**, check the applicant's email, letter, and résumé link, then select **Reviewed** and **Save status**. Refresh the candidate dashboard and confirm the status. Run `docker compose restart backend` and check again after the backend is healthy.
+4. In a separate session, a second candidate should see an empty dashboard. Leave the second candidate's application form open while the owner closes the job, then submit it. Confirm the closed-job error and the absence of a new application.
+5. Reopen the closed job's applicant list as its owner, change the status to **Rejected**, and confirm the candidate can still see the job title and saved status. A different employer opening the same applicant-list URL should receive an ownership error. Logging out and revisiting either private list should open the login form.
+
 ### M1 verification record
 
 On November 22, 2026, Docker Compose built the application from an empty project volume and reported all three services healthy. Both backend tests passed, and the TypeScript and Vite build succeeded. Direct and proxied health requests returned 200 while ready and 503 during a database outage. In Chrome, **Check again** showed **Unavailable** during the outage and **Operational** after recovery.
@@ -141,6 +164,12 @@ In an isolated Compose project, `docker compose config --quiet` and `docker comp
 
 In Chrome, an employer published, edited, and closed a job. Guests searched eleven matching postings, navigated pages, switched sort order, combined filters, and opened the full description. The closed job disappeared from public listings and remained accessible to its owner after container recreation. The candidate and second employer were denied access to the owner's edit form. The M1 status page recovered after a database outage. All M3 criteria passed.
 
+### M4 verification record
+
+In an isolated Compose project, `docker compose config --quiet` and `docker compose up --build --wait` succeeded. All 37 tests passed with `docker compose exec -T backend python -m pytest -q`, including the M1–M3 suite. The M4 tests covered validation, role and ownership checks, private pagination, allowed status changes, and retention after closure. Two concurrent submissions produced one 201 and one 409. A submission waiting on a closure succeeded after rollback and returned 409 after commit. `docker compose exec -T frontend npm run build` passed TypeScript checking and built the frontend.
+
+In Chrome, a candidate registered from a job page, submitted a letter and résumé link, saw the duplicate error, and tracked the owner's review. A second candidate saw only their own empty list, and a different employer could not read the applicants. After closure, the owner could still review the original application, and an open form for the second candidate received the closed-job error. The application and saved status survived both `docker compose restart backend` and a full `docker compose down` followed by `docker compose up --wait`. All M4 criteria passed.
+
 ## Backend structure
 
-HTTP routes and the bearer authentication dependency live in `backend/app/api`. Account and job services in `backend/app/services` handle authentication, employer permissions, posting visibility, and ownership. Modules in `backend/app/data` own SQL, transactions, and the schema upgrade. Job updates include the authenticated employer ID in the SQL predicate. The health check uses the same three layers in the same FastAPI application.
+HTTP routes and the bearer authentication dependency live in `backend/app/api`. Account, job, and application services in `backend/app/services` enforce authentication, role permissions, posting visibility, submission rules, and ownership. Modules in `backend/app/data` own SQL and schema management. Submission checks the locked job and writes the application in one transaction. Review updates include the authenticated employer ID in the SQL predicate. The health check uses the same three layers in the same FastAPI application.

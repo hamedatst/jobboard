@@ -3,6 +3,11 @@ from pathlib import Path
 import psycopg
 
 
+def transaction() -> psycopg.Connection:
+    """Use as a context manager to commit or roll back a multi-step use case."""
+    return psycopg.connect()
+
+
 def initialize_schema() -> None:
     migration = Path(__file__).with_name("002_access_tokens.sql").read_text()
     with psycopg.connect(connect_timeout=5) as conn:

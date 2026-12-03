@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { protectedRequest } from "./auth";
+import { Pagination } from "./Pagination";
 import { employmentTypes, postingDate, workModes, type JobPage } from "./jobs";
 import { errorMessage, useResource } from "./useResource";
 
@@ -22,20 +23,6 @@ function SearchForm({ query }: { query: URLSearchParams }) {
     </select></label>
     <div className="actions"><button type="submit" className="primary">Search</button><a href="/jobs">Clear filters</a></div>
   </form>;
-}
-
-function Pagination({ result }: { result: JobPage }) {
-  function pageUrl(page: number) {
-    const url = new URL(location.href);
-    url.searchParams.set("page", String(page));
-    return url.pathname + url.search;
-  }
-  if (result.total_pages < 2 && result.page === 1) return null;
-  return <nav className="pagination" aria-label="Pagination">
-    {result.page > 1 && <a href={pageUrl(Math.max(1, Math.min(result.page - 1, result.total_pages)))}>Previous</a>}
-    {result.items.length > 0 && <span>Page {result.page} of {result.total_pages}</span>}
-    {result.page < result.total_pages && <a href={pageUrl(result.page + 1)}>Next</a>}
-  </nav>;
 }
 
 function CloseJob({ id }: { id: number }) {
@@ -84,6 +71,7 @@ export function JobList({ employer = false }: { employer?: boolean }) {
             <time dateTime={job.created_at}>Posted {postingDate(job)}</time>
             {employer && <div className="actions">
               <strong>{job.status}</strong><a href={`/employer/jobs/${job.id}/edit`}>Edit job</a>
+              <a href={`/employer/jobs/${job.id}/applications`}>View applicants</a>
               {job.status === "Published" && <CloseJob id={job.id} />}
             </div>}
           </div>

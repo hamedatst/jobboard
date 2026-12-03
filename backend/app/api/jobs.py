@@ -3,12 +3,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Path, Query, Response
 
 from app.accounts import User
-from app.api.auth import authenticated_user, optional_user
-from app.jobs import Job, JobCreate, JobPage, JobPatch, JobSearch, PageQuery
+from app.api.auth import CurrentUser, optional_user
+from app.jobs import Job, JobCreate, JobPage, JobPatch, JobSearch
+from app.pagination import PageQuery
 from app.services import jobs
 
 router = APIRouter(tags=["jobs"])
-CurrentUser = Annotated[User, Depends(authenticated_user)]
 JobId = Annotated[int, Path(ge=1, le=2**63 - 1)]
 
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Account, SignedIn } from "./Account";
 import { AccountForm } from "./AccountForm";
+import { JobApplicants, MyApplications } from "./Applications";
 import { JobDetails } from "./JobDetails";
 import { EditJob, JobForm } from "./JobForm";
 import { JobList } from "./JobList";
@@ -58,14 +59,17 @@ const pages = new Map([
   ["/login", { title: "Log in", content: <AccountForm register={false} /> }],
   ["/account", { title: "My account", content: <Account /> }],
   ["/jobs", { title: "Browse jobs", content: <JobList /> }],
-  ["/employer/jobs", { title: "Manage jobs", content: <SignedIn employerOnly>{() => <JobList employer />}</SignedIn> }],
-  ["/employer/jobs/new", { title: "Create job", content: <SignedIn employerOnly>{() => <JobForm />}</SignedIn> }],
+  ["/employer/jobs", { title: "Manage jobs", content: <SignedIn role="Employer">{() => <JobList employer />}</SignedIn> }],
+  ["/employer/jobs/new", { title: "Create job", content: <SignedIn role="Employer">{() => <JobForm />}</SignedIn> }],
+  ["/me/applications", { title: "My applications", content: <SignedIn role="Candidate">{() => <MyApplications />}</SignedIn> }],
 ]);
 const detail = /^\/jobs\/(\d+)$/.exec(path);
 const edit = /^\/employer\/jobs\/(\d+)\/edit$/.exec(path);
+const applicants = /^\/employer\/jobs\/(\d+)\/applications$/.exec(path);
 let page = pages.get(path) ?? { title: "Service status", content: <ServiceStatus /> };
 if (detail) page = { title: "Job details", content: <JobDetails id={detail[1]} /> };
-if (edit) page = { title: "Edit job", content: <SignedIn employerOnly>{user => <EditJob id={edit[1]} user={user} />}</SignedIn> };
+if (edit) page = { title: "Edit job", content: <SignedIn role="Employer">{user => <EditJob id={edit[1]} user={user} />}</SignedIn> };
+if (applicants) page = { title: "Applicants", content: <SignedIn role="Employer">{() => <JobApplicants id={applicants[1]} />}</SignedIn> };
 document.title = `${page.title} · JobBoard`;
 
 // Recheck session storage when browser history restores a previously logged-in page.

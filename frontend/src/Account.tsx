@@ -1,9 +1,9 @@
 import { useEffect, type ReactNode } from "react";
-import { logout, readSession, type User } from "./auth";
+import { logout, readSession, type Role, type User } from "./auth";
 import { useResource } from "./useResource";
 
-export function SignedIn({ employerOnly, children }: {
-  employerOnly?: boolean;
+export function SignedIn({ role, children }: {
+  role?: Role;
   children: (user: User) => ReactNode;
 }) {
   const { data: user, error } = useResource<User>("auth/me", true);
@@ -16,8 +16,8 @@ export function SignedIn({ employerOnly, children }: {
 
   if (error) return <main><p role="alert">{error} <a href={location.href}>Try again</a></p><button onClick={logout}>Log out</button></main>;
   if (!user) return <main><p role="status">Loading account…</p></main>;
-  if (employerOnly && user.role !== "Employer") {
-    return <main><h1>Employer access required</h1><a href="/jobs">Browse jobs</a></main>;
+  if (role && user.role !== role) {
+    return <main><h1>{role} access required</h1><a href="/jobs">Browse jobs</a></main>;
   }
   return children(user);
 }
@@ -34,6 +34,7 @@ export function Account() {
         <a href={user.role === "Employer" ? "/employer/jobs" : "/jobs"}>
           {user.role === "Employer" ? "Manage jobs" : "Browse jobs"}
         </a>
+        {user.role === "Candidate" && <a href="/me/applications">My applications</a>}
         <button onClick={logout}>Log out</button>
       </div>
     </section>

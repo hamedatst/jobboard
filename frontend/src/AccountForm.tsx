@@ -5,6 +5,8 @@ export function AccountForm({ register }: { register: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const title = register ? "Create account" : "Log in";
+  const job = new URLSearchParams(location.search).get("job");
+  const jobQuery = job && /^\d+$/.test(job) ? new URLSearchParams({ job }) : new URLSearchParams();
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -20,10 +22,11 @@ export function AccountForm({ register }: { register: boolean }) {
     try {
       if (register) {
         await apiRequest<User>("auth/register", options);
-        window.location.replace("/login?registered=1");
+        jobQuery.set("registered", "1");
+        window.location.replace(`/login?${jobQuery}`);
       } else {
         saveSession(await apiRequest<Session>("auth/login", options));
-        window.location.replace("/account");
+        window.location.replace(jobQuery.has("job") ? `/jobs/${job}` : "/account");
       }
     } catch (reason) {
       setError(reason instanceof RequestError ? reason.message : "Could not complete the request. Please try again.");
@@ -58,8 +61,8 @@ export function AccountForm({ register }: { register: boolean }) {
           <button type="submit" className="primary" disabled={busy}>{title}</button>
         </form>
         <p className="form-link">{register
-          ? <>Already have an account? <a href="/login">Log in</a></>
-          : <>New to JobBoard? <a href="/register">Create account</a></>}</p>
+          ? <>Already have an account? <a href={jobQuery.size ? `/login?${jobQuery}` : "/login"}>Log in</a></>
+          : <>New to JobBoard? <a href={jobQuery.size ? `/register?${jobQuery}` : "/register"}>Create account</a></>}</p>
       </section>
     </main>
   );

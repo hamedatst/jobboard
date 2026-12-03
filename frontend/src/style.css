@@ -99,3 +99,6 @@ textarea { resize: vertical; }
 .job-details h1 { margin-top: 0; }
 .job-details h2 { margin-top: 2rem; }
 .description { white-space: pre-wrap; line-height: 1.6; }
+.application-form { margin-top: 1rem; }
+.application-form form, .application-form > a { margin-top: 1rem; }
+.application-form > a { display: inline-block; }

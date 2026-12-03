@@ -2,7 +2,9 @@ import psycopg
 from psycopg import sql
 from psycopg.rows import class_row
 
-from app.jobs import Job, JobCreate, JobPage, JobPatch, JobSearch, PageQuery
+from app.data.pagination import page_rows
+from app.jobs import Job, JobCreate, JobPage, JobPatch, JobSearch
+from app.pagination import PageQuery
 
 
 def insert_job(employer_id: int, posting: JobCreate) -> Job:
@@ -37,18 +39,8 @@ def update_owned_job(job_id: int, employer_id: int, patch: JobPatch) -> Job | No
 
 
 def _read_page(query: PageQuery, where: sql.Composable, params: dict) -> JobPage:
-    ordering = sql.SQL("created_at DESC, id DESC") if query.sort == "newest" else sql.SQL("created_at ASC, id ASC")
-    with psycopg.connect() as conn:
-        # Count and rows must describe the same snapshot, including on an empty last page.
-        conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        total = conn.execute(sql.SQL("SELECT count(*) FROM jobs WHERE {}").format(where), params).fetchone()[0]
-        with conn.cursor(row_factory=class_row(Job)) as cur:
-            items = cur.execute(
-                sql.SQL("SELECT * FROM jobs WHERE {} ORDER BY {} LIMIT %(limit)s OFFSET %(offset)s").format(where, ordering),
-                {**params, "limit": query.page_size, "offset": (query.page - 1) * query.page_size},
-            ).fetchall()
-    return JobPage(items=items, page=query.page, page_size=query.page_size, total=total,
-                   total_pages=(total + query.page_size - 1) // query.page_size)
+    items, total = page_rows(query, sql.SQL("*"), sql.SQL("jobs WHERE {}").format(where), params, Job)
+    return JobPage.from_rows(query, items, total)
 
 
 def search_published(query: JobSearch) -> JobPage:
