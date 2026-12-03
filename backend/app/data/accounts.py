@@ -1,13 +1,13 @@
 from datetime import datetime, timedelta
 
-import psycopg
 from psycopg.rows import class_row
 
 from app.accounts import Role, User
+from app.data.database import transaction
 
 
 def insert_user(email: str, password_hash: str, role: Role) -> User | None:
-    with psycopg.connect(row_factory=class_row(User)) as conn:
+    with transaction(row_factory=class_row(User)) as conn:
         return conn.execute(
             """
             INSERT INTO users (email, password_hash, role) VALUES (%s, %s, %s)
@@ -19,7 +19,7 @@ def insert_user(email: str, password_hash: str, role: Role) -> User | None:
 
 
 def find_credentials(email: str) -> tuple[int, str] | None:
-    with psycopg.connect() as conn:
+    with transaction() as conn:
         return conn.execute(
             "SELECT id, password_hash FROM users WHERE lower(email) = lower(%s)",
             (email,),
@@ -27,7 +27,7 @@ def find_credentials(email: str) -> tuple[int, str] | None:
 
 
 def save_token(user_id: int, token_hash: bytes, lifetime: timedelta) -> datetime:
-    with psycopg.connect() as conn:
+    with transaction() as conn:
         conn.execute("DELETE FROM access_tokens WHERE expires_at <= now()")
         row = conn.execute(
             """
@@ -40,7 +40,7 @@ def save_token(user_id: int, token_hash: bytes, lifetime: timedelta) -> datetime
 
 
 def find_token_user(token_hash: bytes) -> User | None:
-    with psycopg.connect(row_factory=class_row(User)) as conn:
+    with transaction(row_factory=class_row(User)) as conn:
         return conn.execute(
             """
             SELECT u.id, u.email, u.role, u.created_at

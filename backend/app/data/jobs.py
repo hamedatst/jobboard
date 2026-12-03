@@ -1,14 +1,14 @@
-import psycopg
 from psycopg import sql
 from psycopg.rows import class_row
 
+from app.data.database import transaction
 from app.data.pagination import page_rows
 from app.jobs import Job, JobCreate, JobPage, JobPatch, JobSearch
 from app.pagination import PageQuery
 
 
 def insert_job(employer_id: int, posting: JobCreate) -> Job:
-    with psycopg.connect(row_factory=class_row(Job)) as conn:
+    with transaction(row_factory=class_row(Job)) as conn:
         return conn.execute(
             """
             INSERT INTO jobs (employer_id, title, company_name, description, location, work_mode, employment_type, status)
@@ -21,7 +21,7 @@ def insert_job(employer_id: int, posting: JobCreate) -> Job:
 
 
 def find_job(job_id: int) -> Job | None:
-    with psycopg.connect(row_factory=class_row(Job)) as conn:
+    with transaction(row_factory=class_row(Job)) as conn:
         return conn.execute("SELECT * FROM jobs WHERE id = %s", (job_id,)).fetchone()
 
 
@@ -30,7 +30,7 @@ def update_owned_job(job_id: int, employer_id: int, patch: JobPatch) -> Job | No
     assignments = sql.SQL(", ").join(
         sql.SQL("{} = {}").format(sql.Identifier(field), sql.Placeholder(field)) for field in changes
     )
-    with psycopg.connect(row_factory=class_row(Job)) as conn:
+    with transaction(row_factory=class_row(Job)) as conn:
         return conn.execute(
             sql.SQL("UPDATE jobs SET {}, updated_at = statement_timestamp() "
                     "WHERE id = %(id)s AND employer_id = %(owner)s RETURNING *").format(assignments),

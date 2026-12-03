@@ -3,6 +3,7 @@ from psycopg import sql
 from psycopg.rows import class_row
 
 from app.applications import Applicant, ApplicantPage, Application, ApplicationStatus, Submission, TrackedApplication
+from app.data.database import transaction
 from app.data.pagination import page_rows
 from app.pagination import Page, PageQuery
 
@@ -45,7 +46,7 @@ def for_employer(job_id: int, employer_id: int, title: str, query: PageQuery) ->
 
 
 def update_owned_status(application_id: int, employer_id: int, status: ApplicationStatus) -> Application | None:
-    with psycopg.connect(row_factory=class_row(Application)) as conn:
+    with transaction(row_factory=class_row(Application)) as conn:
         return conn.execute(
             """
             UPDATE applications a SET status = %s, updated_at = statement_timestamp()
@@ -57,5 +58,5 @@ def update_owned_status(application_id: int, employer_id: int, status: Applicati
 
 
 def exists(application_id: int) -> bool:
-    with psycopg.connect() as conn:
+    with transaction() as conn:
         return conn.execute("SELECT 1 FROM applications WHERE id = %s", (application_id,)).fetchone() is not None

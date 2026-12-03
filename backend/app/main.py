@@ -8,7 +8,7 @@ from app.api.applications import router as applications_router
 from app.api.auth import router as auth_router
 from app.api.health import router as health_router
 from app.api.jobs import router as jobs_router
-from app.data.database import initialize_schema
+from app.data.database import DatabaseUnavailable, initialize_schema
 from app.services.accounts import PermissionDenied
 from app.services.applications import ApplicationConflict, ApplicationNotFound
 from app.services.jobs import JobNotFound
@@ -32,6 +32,15 @@ app.include_router(health_router, prefix="/api")
 app.include_router(auth_router, prefix="/api")
 app.include_router(jobs_router, prefix="/api")
 app.include_router(applications_router, prefix="/api")
+
+
+@app.exception_handler(DatabaseUnavailable)
+async def unavailable(request: Request, exc: DatabaseUnavailable) -> JSONResponse:
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "Database unavailable. Please try again."},
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @app.exception_handler(JobNotFound)

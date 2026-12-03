@@ -1,11 +1,23 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import psycopg
+from psycopg.rows import RowFactory, tuple_row
 
 
-def transaction() -> psycopg.Connection:
-    """Use as a context manager to commit or roll back a multi-step use case."""
-    return psycopg.connect()
+class DatabaseUnavailable(Exception):
+    pass
+
+
+@contextmanager
+def transaction(*, row_factory: RowFactory = tuple_row) -> Iterator[psycopg.Connection]:
+    """Commit or roll back one operation and translate connection failures."""
+    try:
+        with psycopg.connect(connect_timeout=3, row_factory=row_factory) as conn:
+            yield conn
+    except psycopg.OperationalError as exc:
+        raise DatabaseUnavailable from exc
 
 
 def initialize_schema() -> None:

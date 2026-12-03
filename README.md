@@ -11,7 +11,7 @@ docker compose version
 cp .env.example .env
 ```
 
-Set `POSTGRES_PASSWORD` in `.env` before the first startup. For example, `openssl rand -hex 24` generates a password you can paste into the file. Compose reads this ignored file automatically.
+Set `POSTGRES_PASSWORD` in `.env` before the first startup. For example, `openssl rand -hex 24` generates a password you can paste into the file. Compose reads this ignored file automatically. Keep the existing file when restarting or upgrading. The first build needs network access to download the base images and locked dependencies.
 
 | Setting | Purpose | Default |
 | --- | --- | --- |
@@ -106,7 +106,23 @@ curl --fail --silent --show-error http://localhost:8000/api/health
 curl --fail --silent --show-error http://localhost:5173/api/health
 ```
 
-Both requests should return HTTP 200 and `{"status":"ok"}`. The backend checks for the three baseline tables and `access_tokens` through a live PostgreSQL connection. A failed connection or missing table returns HTTP 503 and `{"status":"unavailable"}`.
+Both requests should return HTTP 200 and `{"status":"ok"}`. The backend checks for the three baseline tables and `access_tokens` through a live PostgreSQL connection. A failed connection or missing table returns HTTP 503 and `{"status":"unavailable"}`. During a database outage, requests that need PostgreSQL, including search and login, return HTTP 503 with `{"detail":"Database unavailable. Please try again."}`. After PostgreSQL recovers, retry the request. An outage alone does not log users out.
+
+The backend tests run against the project's PostgreSQL database. They use separate test accounts and remove their records on completion. Add `-T` after `docker compose exec` when running without a terminal.
+
+### Automated integrated evaluation
+
+For a repeatable browser run, install `uv` and Google Chrome on the host in addition to Docker Compose. From the repository root, run the following command. On first use, uv downloads the pinned Playwright package and obtains Python 3.12 if needed.
+
+```sh
+uv run --python 3.12 --script tests/evaluate.py
+```
+
+The script builds a separate Compose project using a generated database password, empty volume and automatically assigned loopback ports. It uses the repository's Compose file and `.env.example`. You can leave the development stack running. The script prints its project name, runs Chrome headlessly and removes the test containers, local application images and volume when it finishes.
+
+The run exercises guest search, sorting and pagination, registration and login, publishing and editing, submission, duplicate rejection, review, ownership errors, closure and logout. It measures horizontal overflow at 320 and 1280 CSS pixels and runs the candidate workflow with mobile emulation at 375 pixels. It restarts the backend, stops and restores PostgreSQL, then recreates the containers with the same volume and signs in again to verify the closed job and application status. The backend suite above separately checks HTTP outcomes, permissions, concurrent writes and relational constraints.
+
+The manual checks below use the current Compose project. Run the outage and restart steps only on a local stack where you can interrupt service.
 
 ### Frontend smoke test
 
@@ -169,6 +185,22 @@ In Chrome, an employer published, edited, and closed a job. Guests searched elev
 In an isolated Compose project, `docker compose config --quiet` and `docker compose up --build --wait` succeeded. All 37 tests passed with `docker compose exec -T backend python -m pytest -q`, including the M1–M3 suite. The M4 tests covered validation, role and ownership checks, private pagination, allowed status changes, and retention after closure. Two concurrent submissions produced one 201 and one 409. A submission waiting on a closure succeeded after rollback and returned 409 after commit. `docker compose exec -T frontend npm run build` passed TypeScript checking and built the frontend.
 
 In Chrome, a candidate registered from a job page, submitted a letter and résumé link, saw the duplicate error, and tracked the owner's review. A second candidate saw only their own empty list, and a different employer could not read the applicants. After closure, the owner could still review the original application, and an open form for the second candidate received the closed-job error. The application and saved status survived both `docker compose restart backend` and a full `docker compose down` followed by `docker compose up --wait`. All M4 criteria passed.
+
+### M5 integrated verification record
+
+On December 3, 2026, the backend suite and Chrome evaluation together passed all 12 [SRS evaluation scenarios](docs/SRS.md#evaluation-scenarios). The following checks used isolated Compose projects on macOS with Compose v5.7.0 and PostgreSQL 18.
+
+| Area | Observed result |
+| --- | --- |
+| Clean setup and documentation (NFR-04, NFR-07) | Compose rejected an empty password. With a generated password and alternate host ports, `docker compose config --quiet`, `docker compose build --no-cache` and `docker compose up --build --wait` succeeded from a clean source copy. All three services became healthy. Direct and proxied health checks returned 200. |
+| Tests and access controls (NFR-03, NFR-05) | `docker compose exec -T backend python -m pytest -q` passed 39 tests. Coverage included Argon2id hashes, token digests and expiry, invalid inputs, guest and role restrictions, ownership, candidate privacy, duplicate submissions, concurrent writes, uniqueness and foreign keys. The TypeScript and Vite build passed. |
+| Browser workflows | The automated evaluation passed registration, failed and successful logins, posting and editing, combined filters, both sort orders, navigation across 11 results, application submission and duplicate rejection. The owner marked the application Reviewed, the candidate saw the update, and closing the job blocked a pending submission. The owner could still review the retained application. Logout cleared local state and protected pages required login. |
+| Persistence and recovery (NFR-02) | The application survived a backend restart. With PostgreSQL stopped, health, search and login returned JSON 503 responses. The status page and signed-in dashboard recovered after `docker compose up --wait`. Recreating containers with the same volume preserved the cluster identifier, four tables, account, closed job and final application status. |
+| Architecture and maintainability (NFR-01, NFR-06) | All 13 HTTP method and path pairs in the live OpenAPI schema matched the SRS. Review against the [seven architecture criteria](docs/architecture-monolith.md#9-architecture-compliance-criteria) found one FastAPI deployment, in-process service calls, backend authorization, SQL confined to the data layer, HTTP access from React and one shared database. No broker, extra backend service or architectural deviation was found. |
+
+The initial outage check exposed plain-text 500 responses from search and login. The data layer now translates PostgreSQL operational failures to a shared error, and the HTTP layer returns JSON 503. Both simulated and real outages passed after the fix.
+
+**Limitations.** Browser testing used headless Chrome 158 with desktop and emulated phone viewports. The tested pages fit at 320 and 1280 CSS pixels. A separate 320-pixel check covered maximum-length job fields and saving a review. Physical phones and other browser engines were not tested. Clean installation used an existing Docker installation with an empty project volume. No unmet SRS criteria were identified in these checks.
 
 ## Backend structure
 
