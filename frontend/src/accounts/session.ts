@@ -1,0 +1,48 @@
+import type { Session, User } from "./api";
+
+export type AuthState =
+  | { kind: "guest"; message?: string; email?: string }
+  | { kind: "checking" | "offline"; session: Session }
+  | { kind: "signedIn"; session: Session; user: User };
+
+const key = "jobboard.session";
+
+export function signOut(message = "You’ve logged out."): AuthState {
+  try {
+    sessionStorage.removeItem(key);
+  } catch {
+    // Storage may be unavailable in private browsing.
+  }
+  return { kind: "guest", message };
+}
+
+export function beginSession(session: Session): AuthState {
+  try {
+    sessionStorage.setItem(key, JSON.stringify(session));
+  } catch {
+    // The in-memory session remains usable until reload.
+  }
+  return { kind: "checking", session };
+}
+
+export function restoreSession(): AuthState {
+  try {
+    const saved = sessionStorage.getItem(key);
+    if (!saved) return { kind: "guest" };
+    const data: unknown = JSON.parse(saved);
+    if (typeof data === "object" && data &&
+        "token" in data && typeof data.token === "string" && data.token &&
+        "expiresAt" in data && typeof data.expiresAt === "number" && data.expiresAt > Date.now()) {
+      return { kind: "checking", session: { token: data.token, expiresAt: data.expiresAt } };
+    }
+  } catch {
+    // Ignore inaccessible or corrupt storage. Never trust a cached identity.
+  }
+  return signOut("Please log in again.");
+}
+
+export function pageFor(hash: string, state: AuthState) {
+  if (!hash || hash === "#/status") return "status";
+  if (state.kind !== "guest") return "account";
+  return hash === "#/register" ? "register" : "login";
+}

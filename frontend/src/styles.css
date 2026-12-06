@@ -47,7 +47,7 @@ button {
 }
 
 .brand {
-  margin-bottom: 3.5rem;
+  margin: 0;
   font-size: 1.25rem;
   letter-spacing: -0.04em;
 }
@@ -68,7 +68,7 @@ p {
   margin: 0.875rem 0 2rem;
   color: var(--muted);
   line-height: 1.6;
-  max-width: 34ch;
+  max-width: 38ch;
 }
 
 button {
@@ -87,11 +87,11 @@ button[aria-disabled="true"] {
   cursor: wait;
 }
 
-button[aria-disabled="false"]:hover {
+button:not([aria-disabled="true"]):hover {
   background: #07564d;
 }
 
-button:focus-visible {
+:is(button, input, a):focus-visible {
   outline: 3px solid #1959bd;
   outline-offset: 4px;
 }
@@ -119,10 +119,6 @@ button:focus-visible {
     padding: clamp(1.25rem, 7vw, 2rem);
   }
 
-  .brand {
-    margin-bottom: 2rem;
-  }
-
   .art {
     grid-row: 1;
     padding: 0.75rem;
@@ -130,5 +126,179 @@ button:focus-visible {
 
   .art img {
     width: min(55%, 12rem);
+  }
+}
+
+.connection:focus {
+  outline: none;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 2.5rem;
+}
+
+a {
+  color: var(--accent);
+  font-weight: 650;
+  text-underline-offset: 0.2em;
+}
+
+a:hover {
+  color: #07564d;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+header a {
+  font-size: 0.875rem;
+}
+
+.intro {
+  margin: 0.75rem 0 1.5rem;
+}
+
+.notice {
+  padding: 0.75rem 1rem;
+  border-radius: 0.625rem;
+  background: #e2f5ee;
+  color: #07564d;
+  margin: 0 0 1.25rem;
+}
+
+form {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.field {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.field label,
+legend,
+dt {
+  font-weight: 650;
+  font-size: 0.9375rem;
+}
+
+.field input,
+.roles label {
+  border: 1px solid #728d8b;
+  border-radius: 0.625rem;
+  padding: 0.75rem;
+  min-height: 3rem;
+  background: white;
+  color: inherit;
+  font: inherit;
+}
+
+.field input {
+  width: 100%;
+  min-width: 0;
+}
+
+.field input[aria-invalid="true"] {
+  border-color: #a12528;
+}
+
+.field span,
+form [role="alert"] {
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+form [role="alert"],
+.field [role="alert"] {
+  color: #a12528;
+}
+
+fieldset,
+legend,
+.roles input,
+dd {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.roles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr));
+  gap: 0.625rem;
+  margin-top: 0.5rem;
+}
+
+.roles label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  font-size: 0.9375rem;
+}
+
+.roles label:has(:checked) {
+  background: #e7f7f1;
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.roles input {
+  accent-color: var(--accent);
+  width: 1rem;
+  height: 1rem;
+}
+
+form button {
+  justify-content: center;
+}
+
+.switch {
+  text-align: center;
+  margin: 1.5rem auto 0;
+  font-size: 0.9375rem;
+}
+
+.secondary {
+  color: var(--accent);
+  background: transparent;
+}
+
+.secondary:not([aria-disabled="true"]):hover {
+  background: #e7f7f1;
+}
+
+dl {
+  margin: 0 0 2rem;
+}
+
+dt {
+  color: var(--muted);
+  margin-bottom: 0.25rem;
+}
+
+dd + dt {
+  margin-top: 1.25rem;
+}
+
+@media (max-width: 44rem) {
+  .connection:has(form) .art {
+    display: none;
+  }
+
+  header {
+    margin-bottom: 1.75rem;
   }
 }

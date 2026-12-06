@@ -1,73 +1,79 @@
-import { useEffect, useState } from "react";
-import { getHealth, type Health } from "./health";
+import { useEffect, useRef, useState } from "react";
+import AccountForm from "./accounts/AccountForm";
+import { pageFor } from "./accounts/session";
+import { useAccount } from "./accounts/useAccount";
+import Brand from "./Brand";
+import ConnectionStatus from "./ConnectionStatus";
 import illustration from "./briefcase.svg";
 
-type ConnectionState = Health | "checking";
-
-const messages = {
-  checking: {
-    title: "Checking connection",
-    detail: "Waiting for a response from JobBoard.",
-    action: "Checking…",
-  },
-  ready: {
-    title: "All systems ready",
-    detail: "JobBoard is connected to the server and database.",
-    action: "Check again",
-  },
-  unavailable: {
-    title: "Service unavailable",
-    detail: "JobBoard can’t reach the database. Try again in a moment.",
-    action: "Try again",
-  },
-  unreachable: {
-    title: "Connection failed",
-    detail: "JobBoard couldn’t reach the server. Check your connection and try again.",
-    action: "Try again",
-  },
-} satisfies Record<ConnectionState, { title: string; detail: string; action: string }>;
+const titles = {
+  login: "Log in",
+  register: "Create an account",
+  account: "My account",
+  status: "Connection status",
+};
 
 export default function App() {
-  const [state, setState] = useState<ConnectionState>("checking");
+  const [hash, setHash] = useState(window.location.hash);
+  const { state, registered, loggedIn, logout } = useAccount();
+  const page = pageFor(hash, state);
+  const main = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    if (state !== "checking") return;
-    const controller = new AbortController();
-    getHealth(controller.signal).then((result) => {
-      if (!controller.signal.aborted) setState(result);
-    });
-    return () => controller.abort();
-  }, [state]);
+    const navigate = () => setHash(window.location.hash);
+    window.addEventListener("hashchange", navigate);
+    return () => window.removeEventListener("hashchange", navigate);
+  }, []);
 
-  const { title, detail, action } = messages[state];
+  useEffect(() => {
+    document.title = titles[page] + " · JobBoard";
+    main.current?.focus();
+  }, [page]);
+
   return (
-    <main className="connection">
-      <div className="content">
-        <div className="brand">
-          <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
-            <rect width="32" height="32" rx="9" fill="currentColor" />
-            <path d="M12 11V9a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M6 16q10 6 20 0M16 17v4"
-              fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" />
-            <rect x="6" y="11" width="20" height="13" rx="3" fill="none" stroke="white" strokeWidth="2" />
-          </svg>
-          JobBoard
-        </div>
-        <div role="status" aria-atomic="true">
-          <h1>{title}</h1>
-          <p>{detail}</p>
-        </div>
-        <button
-          type="button"
-          aria-disabled={state === "checking"}
-          onClick={state === "checking" ? undefined : () => setState("checking")}
-        >
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
-            strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M20 10a8 8 0 1 0-1 6M20 4v6h-6" />
-          </svg>
-          {action}
-        </button>
-      </div>
+    <main className="connection" ref={main} tabIndex={-1}>
+      <section className="content">
+        <header>
+          <Brand />
+          {page === "status" ? (
+            state.kind === "guest" ? (
+              <nav aria-label="Account">
+                <a href="#/login">Log in</a>
+                <a href="#/register">Create account</a>
+              </nav>
+            ) : <a href="#/account">My account</a>
+          ) : <a href="#/status">Connection status</a>}
+        </header>
+
+        {page === "status" ? <ConnectionStatus /> : state.kind === "guest" ? (
+          <AccountForm key={page} registering={page === "register"}
+            email={state.email} message={state.message}
+            onRegistered={registered} onLogin={loggedIn} />
+        ) : state.kind === "signedIn" ? (
+          <>
+            <h1>My account</h1>
+            <p role="status" className="intro">You’re logged in to JobBoard.</p>
+            <dl>
+              <dt>Email address</dt>
+              <dd>{state.user.email}</dd>
+              <dt>Account type</dt>
+              <dd>{state.user.role}</dd>
+            </dl>
+            <button type="button" onClick={() => logout()}>Log out</button>
+          </>
+        ) : (
+          <>
+            <h1>My account</h1>
+            {state.kind === "checking" ? <p role="status">Loading your account…</p> : (
+              <>
+                <p role="alert">We couldn’t load your account. Check your connection and try again.</p>
+                <button type="button" onClick={() => loggedIn(state.session)}>Try again</button>
+              </>
+            )}
+            <button className="secondary" type="button" onClick={() => logout()}>Log out</button>
+          </>
+        )}
+      </section>
       <div className="art">
         <img src={illustration} alt="" width="320" height="280" />
       </div>
