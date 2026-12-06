@@ -1,0 +1,134 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #102e31;
+  background: #f3f7f6;
+  --accent: #096c60;
+  --muted: #486265;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+#root {
+  display: grid;
+  min-height: 100vh;
+  min-height: 100svh;
+  place-items: center;
+  padding: clamp(1rem, 5vw, 4rem);
+}
+
+.connection {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  width: min(100%, 55rem);
+  background: white;
+  border: 1px solid #dae6e2;
+  border-radius: 1.5rem;
+  box-shadow: 0 1.25rem 4rem #143d370d;
+  overflow: hidden;
+}
+
+.content {
+  padding: clamp(2rem, 5vw, 4rem);
+  overflow-wrap: anywhere;
+}
+
+.brand,
+button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  font-weight: 700;
+}
+
+.brand {
+  margin-bottom: 3.5rem;
+  font-size: 1.25rem;
+  letter-spacing: -0.04em;
+}
+
+.brand svg {
+  color: var(--accent);
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(1.75rem, 3.2vw, 2.375rem);
+  letter-spacing: -0.045em;
+  line-height: 1.14;
+  text-wrap: balance;
+}
+
+p {
+  margin: 0.875rem 0 2rem;
+  color: var(--muted);
+  line-height: 1.6;
+  max-width: 34ch;
+}
+
+button {
+  border: 0;
+  border-radius: 0.75rem;
+  padding: 0.875rem 1.25rem;
+  background: var(--accent);
+  color: white;
+  font-family: inherit;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+button[aria-disabled="true"] {
+  background: var(--muted);
+  cursor: wait;
+}
+
+button[aria-disabled="false"]:hover {
+  background: #07564d;
+}
+
+button:focus-visible {
+  outline: 3px solid #1959bd;
+  outline-offset: 4px;
+}
+
+.art {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  padding: 1.5rem;
+  background: #ddf3eb;
+}
+
+.art img {
+  width: min(100%, 20rem);
+  height: auto;
+}
+
+@media (max-width: 44rem) {
+  .connection {
+    max-width: 27rem;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .content {
+    padding: clamp(1.25rem, 7vw, 2rem);
+  }
+
+  .brand {
+    margin-bottom: 2rem;
+  }
+
+  .art {
+    grid-row: 1;
+    padding: 0.75rem;
+  }
+
+  .art img {
+    width: min(55%, 12rem);
+  }
+}
