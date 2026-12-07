@@ -1,6 +1,6 @@
-# JobBoard · M2 accounts and access
+# JobBoard · M3 job postings and search
 
-JobBoard runs a React and TypeScript frontend, one [layered FastAPI monolith](docs/architecture-monolith.md), and a persistent PostgreSQL database. M2 adds [SRS](docs/SRS.md) account registration, login, authenticated account lookup and client-side logout. The M1 connection screen remains the home page. Job and application workflows belong to later milestones.
+JobBoard runs a React and TypeScript frontend, one [layered FastAPI monolith](docs/architecture-monolith.md), and a persistent PostgreSQL database. Guests and registered users can browse and search published jobs. Employers can manage their own postings. The account and connection screens are available from the shared navigation and footer. [SRS](docs/SRS.md)
 
 ## Start locally
 
@@ -16,7 +16,7 @@ Install Docker Desktop or Docker Engine with Docker Compose v2.20 or newer. Star
    docker compose ps
    ```
 
-3. Open [JobBoard](http://127.0.0.1:5173) and look for **All systems ready**. Check the backend directly and through the frontend proxy.
+3. Open [JobBoard](http://127.0.0.1:5173) to browse jobs. Choose **Connection status** in the footer and look for **All systems ready**. Check the backend directly and through the frontend proxy.
 
    ```sh
    curl -i http://127.0.0.1:8000/api/health
@@ -25,7 +25,7 @@ Install Docker Desktop or Docker Engine with Docker Compose v2.20 or newer. Star
 
 Both requests should return HTTP 200 and `{"status":"ok"}`. For subsequent builds and starts, use `docker compose up -d --build --wait --wait-timeout 120`. To diagnose startup failures, run `docker compose logs --tail=100 db backend frontend`.
 
-Existing M1 installations can keep their `.env` and volume. Run `docker compose up -d --build --wait --wait-timeout 120` to rebuild both applications. M2 reuses the original users table and unique index. No migration or additional environment variable is needed.
+Existing M1 and M2 installations can keep their `.env` and volume. Rebuild both applications with the command above. M3 uses the original database schema and environment variables.
 
 ### Configuration
 
@@ -39,7 +39,7 @@ Compose reads the root `.env`. Exported shell variables override it. Substitute 
 | `BACKEND_PORT` | `8000` | Loopback port for FastAPI |
 | `FRONTEND_PORT` | `5173` | Loopback port for the web interface and proxied API |
 
-PostgreSQL is reachable only inside Compose at `db:5432`. The backend receives individual libpq environment variables, so passwords need no URL encoding. The frontend receives no credentials. Keep the same Compose project name and database settings when reusing data. Editing initial credentials in `.env` does not change an existing PostgreSQL role. Restore the original settings or update the role in PostgreSQL before changing the backend configuration.
+PostgreSQL is reachable only inside Compose at `db:5432`. The backend receives individual libpq environment variables, so passwords need no URL encoding. The frontend receives no database credentials. Keep the same Compose project name and database settings when reusing data. Editing initial credentials in `.env` does not change an existing PostgreSQL role. Restore the original settings or update the role in PostgreSQL before changing the backend configuration.
 
 ### Initialization and persistence
 
@@ -56,6 +56,28 @@ docker compose up -d --wait --wait-timeout 120
 Use `docker compose stop` and `docker compose start` to pause and resume existing containers. Use `docker compose down` to remove containers and retain storage. **`docker compose down --volumes` permanently deletes the project's database.** Use it only to intentionally reset a disposable installation. The next start initializes a new volume.
 
 The SQL file is a first-install baseline. The image skips initialization on a populated volume. For future schema changes, add a numbered migration, back up existing data, and apply that migration once to existing installations. Editing the baseline alone will leave existing databases unchanged.
+
+## Posting and finding jobs
+
+**Find jobs** opens the public list. Search by title or company and combine location, work mode and employment type. **Search** applies all fields and returns to page one. Select a title to read the entire description. **Back to jobs** restores the filters and page from the URL. **Clear filters** restores all published jobs. [Public listings](http://127.0.0.1:5173/#/jobs)
+
+Employers can open **My jobs**, select **Post a job**, complete the six fields and select **Publish job**. Each posting has an expandable description and an **Edit job** form. **Close job** asks for confirmation before hiding the posting from public browsing. The employer retains the closed record, its description and any existing applications. [Employer dashboard](http://127.0.0.1:5173/#/employer/jobs)
+
+| Endpoint | Access | Behavior |
+| --- | --- | --- |
+| `GET /api/jobs` | Public | Published jobs, optional search and pagination |
+| `GET /api/jobs/{id}` | Public | Published detail, HTTP 404 for missing or closed postings |
+| `POST /api/jobs` | Employer | HTTP 201 with the new published job |
+| `GET /api/employer/jobs` | Employer | The current employer’s published and closed jobs |
+| `PATCH /api/jobs/{id}` | Owning employer | HTTP 200 with the updated job. Send `{"status":"Closed"}` to close it |
+
+Creation takes `title` (3–120 characters), `company_name` and `location` (2–100 each), `description` (30–5,000), `work_mode` (Remote, Hybrid or On-site) and `employment_type` (Full-time, Part-time or Internship). Validation trims outer whitespace. A patch accepts one or more supplied fields and also supports `status` (Published or Closed). Invalid fields, null values and empty patches return 422. Missing authentication returns 401, role or ownership violations return 403 and missing jobs return 404.
+
+Both lists accept positive `page` and `page_size` values, defaulting to 1 and 10. Responses include `items`, `page`, `page_size` and the full matching `total`. Newest first is the SRS sort order. Descending ID breaks ties on creation time. The public API combines literal, case-insensitive substring searches for `q` (title or company) and `location` with exact `work_mode` and `employment_type` filters.
+
+```sh
+curl -G http://127.0.0.1:8000/api/jobs --data-urlencode 'q=engineer' --data-urlencode 'location=Ferrara' --data-urlencode 'work_mode=Hybrid' --data-urlencode 'employment_type=Full-time' --data-urlencode 'page=1'
+```
 
 ## Accounts and access
 
@@ -76,7 +98,7 @@ PostgreSQL failures return a generic 503. Validation responses omit submitted va
 ### Token lifecycle and authorization
 
 - The backend issues a fresh random 256-bit opaque bearer token after each successful login. The default single Uvicorn process holds only SHA-256 token digests, user IDs and expiration times. Tokens expire after **3,600 seconds** without sliding renewal. Expired entries are purged on access or issuance. Restarting the process invalidates outstanding tokens. Accounts persist in PostgreSQL. This local design requires one worker and no signing key.
-- Each authenticated request resolves the token and loads the current identity and role from PostgreSQL. Both roles may access their own `/me` response. The service enforces role checks and the API maps insufficient permissions to 403. A test-only route exercises the role dependency. Ownership rules for jobs and applications apply when those workflows are introduced.
+- Each authenticated request resolves the token and loads the current identity and role from PostgreSQL. Both roles may access their own `/me` response. The service enforces role checks and the API maps insufficient permissions to 403. Employer endpoints use this role dependency. Updates check the authenticated employer against the stored owner and constrain the SQL update to that owner.
 - The React client keeps the token and expiry in tab-scoped `sessionStorage` and the user only in memory. Reload requests `/me` again before showing account details. If storage is unavailable, the session lasts only in memory. The client clears the session on expiry or an authentication failure. A temporary connectivity problem allows retry or logout.
 - **Logout is client-side only.** It removes the saved session, clears the in-memory identity and returns to login. Revisiting the protected page requires authentication. No logout request is sent. An independently retained token remains valid until expiry or server restart. Keep tokens private. Same-origin scripts can access session storage.
 
@@ -86,12 +108,14 @@ PostgreSQL failures return a generic 503. Validation responses omit submitted va
 - **Frontend** uses strict TypeScript, React and Vite. Nginx serves the built files and forwards same-origin `/api/` requests to the backend using Docker DNS. The [API client](frontend/src/health.ts) separates failed requests from database outages. [React](frontend/src/App.tsx) manages the initial check, status announcements and manual retries. [CSS](frontend/src/styles.css) uses system fonts, shared colors, a visible keyboard focus ring, and a stacked layout on smaller screens. The SVG is local and decorative. There are no external fonts or UI component libraries.
 - **Accounts** use a [FastAPI router](backend/app/api/auth.py) for validation and bearer dependencies, an [account service](backend/app/services/accounts.py) for identity and permissions, [security helpers](backend/app/services/security.py) for passwords and tokens, and [parameterized queries](backend/app/data/users.py) for storage. Registration uses an atomic insert with conflict handling against the existing lowercased email index.
 - **Account screens** use hash navigation with no new frontend dependencies. A shared [form](frontend/src/accounts/AccountForm.tsx) uses labeled fields, native radio controls, linked errors and submission feedback. [Session handling](frontend/src/accounts/useAccount.ts) and [API communication](frontend/src/accounts/api.ts) are separate. The M1 illustration yields space to the forms on narrow screens.
+- **Job postings** use the existing FastAPI role dependency and service-layer ownership checks. The data layer binds values as parameters, quotes validated patch column names, and reads rows and totals from one PostgreSQL snapshot. [Router](backend/app/api/jobs.py) · [Service](backend/app/services/jobs.py) · [Data access](backend/app/data/jobs.py)
+- **Job screens** reuse the M2 palette, focus treatment and form controls. Responsive search fields, shared job summaries and pagination, form validation, API requests and loading states are organized in [frontend/src/jobs](frontend/src/jobs). The frontend image uses `npm ci` and the checked-in lockfile.
 
 ## Verification
 
 ### Automated checks
 
-Run the backend tests in a dedicated Docker build target. These tests use an in-memory account store and simulated database connections. They exercise registration, validation, credentials, role dependencies, token expiry, safe errors and M1 health recovery.
+Run the backend tests in a dedicated Docker build target. These tests use an in-memory account store and simulated database connections. They exercise registration, validation, credentials, role dependencies, token expiry, safe errors, M1 health recovery, job input boundaries, access control and ownership.
 
 ```sh
 docker build --target test -t jobboard-backend-test ./backend
@@ -104,9 +128,9 @@ With Python 3.12 installed, run the end-to-end Compose smoke test from the repos
 python3.12 tests/compose_smoke.py
 ```
 
-It uses a random project name, generated credentials, ephemeral loopback ports and a separate volume. It registers both roles, checks validation, duplicate emails, password storage, login and bearer identity, and exercises direct and proxied HTTP 200 → 503 → 200 health responses across a database outage. It also checks account recovery and persistence after container recreation. Cleanup removes only that test project's containers and volume.
+It uses a random project name, generated credentials, ephemeral loopback ports and a separate volume. It registers both roles, checks validation, duplicate emails, password storage, login and bearer identity, and exercises direct and proxied HTTP 200 → 503 → 200 health responses across a database outage. It also checks account recovery and persistence after container recreation. The jobs scenario checks two employers, candidate restrictions, existing application retention, filtering and stable pagination with tied timestamps. Cleanup removes only that test project's containers and volume.
 
-For an automated browser run, install Google Chrome and the optional Python Playwright package. The following commands use a dedicated virtual environment in the repository root. The browser test runs against the disposable Compose project and covers both roles, all four viewport widths, keyboard focus, reload and logout.
+For an automated browser run, install Google Chrome and the optional Python Playwright package. The following commands use a dedicated virtual environment in the repository root. The browser test runs against the disposable Compose project and covers both roles, job creation through closure, public search and pagination, all four viewport widths, keyboard focus, reload and logout.
 
 ```sh
 python3.12 -m venv .venv
@@ -118,10 +142,18 @@ To run development checks outside Docker, use Python 3.12 and Node.js 24 with np
 
 ```sh
 (cd backend && python3.12 -m venv .venv && .venv/bin/python -m pip install -r requirements-test.txt && .venv/bin/python -m unittest discover -s tests -v)
-(cd frontend && npm test && npm install && npm run build)
+(cd frontend && npm ci && npm test && npm run build)
 ```
 
 The Node tests use the built-in test runner, mocked fetch responses and simulated session storage. They can run offline before installation. The Python account service tests can also run offline with `(cd backend && python3.12 -m unittest discover -s tests -p test_accounts.py -v)`. The frontend image build also runs the strict TypeScript check and Vite build.
+
+### Jobs browser smoke test
+
+1. At **320, 375, 768 and 1280 CSS pixels**, check public results, job details, the employer list, the form and validation errors. Verify keyboard access, visible focus, readable content and no clipped controls, overlap or horizontal scrolling.
+2. Log in as an employer. Open **My jobs**, submit an empty form and verify validation and focus. Publish a valid posting, edit its title and read the full description.
+3. As a guest, search by mixed-case title and company substrings, then add location and both selection filters. Verify exact matches, the empty state, clearing filters, and the return link from a detail page. With more than ten matches, check both pages for stable newest-first ordering.
+4. As a candidate, visit `/#/employer/jobs` and verify the restriction. As another employer, verify that the first employer’s jobs are absent from **My jobs**.
+5. As the owner, cancel a closure, then confirm it. Verify the closed status in **My jobs**, removal from search and the unavailable state on the old public detail link. Log out and confirm that revisiting the employer dashboard requires login.
 
 ### Account browser smoke test
 
@@ -133,10 +165,10 @@ The Node tests use the built-in test runner, mocked fetch responses and simulate
 
 ### Connection browser smoke test
 
-1. Open the frontend at widths **320, 375, 768 and 1280 CSS pixels**. Check that the heading, illustration, text and button fit without overlap, clipping or horizontal scrolling. In the browser console, verify `document.documentElement.scrollWidth <= window.innerWidth`.
+1. Open **Connection status** from the footer at widths **320, 375, 768 and 1280 CSS pixels**. Check that the heading, illustration, text and button fit without overlap, clipping or horizontal scrolling. In the browser console, verify `document.documentElement.scrollWidth <= window.innerWidth`.
 2. Throttle the network and reload. Verify a loading message followed by **All systems ready**. Tab to **Check again**, confirm a visible focus ring, and press Enter or Space. Verify that the status updates, focus stays on the button, and a screen reader announces the result.
 3. Run `docker compose stop db`. Confirm direct and proxied health requests return 503. Use **Check again** and verify **Service unavailable** and a retry action, with no credentials or driver errors.
 4. Run `docker compose up -d --wait db`. Choose **Try again**. Expect **All systems ready** and HTTP 200 without restarting the backend.
 5. Set the browser network to offline while the page is open and recheck. Verify **Connection failed**. Restore connectivity, retry and verify success.
 
-See the [M2 verification results](docs/M2-verification.md) and [M1 verification results](docs/M1-verification.md) for recorded outcomes and remaining limitations.
+See the [M3 verification results](docs/M3-verification.md), [M2 verification results](docs/M2-verification.md) and [M1 verification results](docs/M1-verification.md) for recorded outcomes and remaining limitations.

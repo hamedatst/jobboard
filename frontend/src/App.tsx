@@ -5,18 +5,27 @@ import { useAccount } from "./accounts/useAccount";
 import Brand from "./Brand";
 import ConnectionStatus from "./ConnectionStatus";
 import illustration from "./briefcase.svg";
+import EmployerJobs from "./jobs/EmployerJobs";
+import { pageNumber } from "./jobs/model";
+import { JobDetail, PublicJobs } from "./jobs/PublicJobs";
 
 const titles = {
   login: "Log in",
   register: "Create an account",
   account: "My account",
   status: "Connection status",
+  jobs: "Find a job",
+  detail: "Job details",
+  employer: "My jobs",
+  forbidden: "Access denied",
 };
 
 export default function App() {
   const [hash, setHash] = useState(window.location.hash);
+  const [path, query] = hash.split("?");
+  const params = new URLSearchParams(query);
   const { state, registered, loggedIn, logout } = useAccount();
-  const page = pageFor(hash, state);
+  const page = pageFor(path, state);
   const main = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -28,55 +37,119 @@ export default function App() {
   useEffect(() => {
     document.title = titles[page] + " · JobBoard";
     main.current?.focus();
-  }, [page]);
+    window.scrollTo(0, 0);
+  }, [page, hash]);
 
-  return (
-    <main className="connection" ref={main} tabIndex={-1}>
-      <section className="content">
-        <header>
-          <Brand />
+  function content() {
+    if (page === "jobs") return <PublicJobs key={hash} params={params} />;
+    if (page === "detail")
+      return <JobDetail key={hash} id={Number(path.slice("#/jobs/".length))} params={params} />;
+    if (page === "employer" && state.kind === "signedIn") {
+      return (
+        <EmployerJobs key={hash} token={state.session.token} page={pageNumber(params)} logout={logout} />
+      );
+    }
+    if (page === "forbidden") {
+      return (
+        <>
+          <h1>Employer access required</h1>
+          <p>Only employers can manage job postings.</p>
+          <a href="#/jobs">Browse jobs</a>
+        </>
+      );
+    }
+    return (
+      <div className="connection">
+        <section className="content">
           {page === "status" ? (
-            state.kind === "guest" ? (
-              <nav aria-label="Account">
-                <a href="#/login">Log in</a>
-                <a href="#/register">Create account</a>
-              </nav>
-            ) : <a href="#/account">My account</a>
-          ) : <a href="#/status">Connection status</a>}
-        </header>
-
-        {page === "status" ? <ConnectionStatus /> : state.kind === "guest" ? (
-          <AccountForm key={page} registering={page === "register"}
-            email={state.email} message={state.message}
-            onRegistered={registered} onLogin={loggedIn} />
-        ) : state.kind === "signedIn" ? (
-          <>
-            <h1>My account</h1>
-            <p role="status" className="intro">You’re logged in to JobBoard.</p>
-            <dl>
-              <dt>Email address</dt>
-              <dd>{state.user.email}</dd>
-              <dt>Account type</dt>
-              <dd>{state.user.role}</dd>
-            </dl>
-            <button type="button" onClick={() => logout()}>Log out</button>
-          </>
-        ) : (
-          <>
-            <h1>My account</h1>
-            {state.kind === "checking" ? <p role="status">Loading your account…</p> : (
-              <>
-                <p role="alert">We couldn’t load your account. Check your connection and try again.</p>
-                <button type="button" onClick={() => loggedIn(state.session)}>Try again</button>
-              </>
-            )}
-            <button className="secondary" type="button" onClick={() => logout()}>Log out</button>
-          </>
-        )}
-      </section>
-      <div className="art">
-        <img src={illustration} alt="" width="320" height="280" />
+            <ConnectionStatus />
+          ) : state.kind === "guest" ? (
+            <AccountForm
+              key={page}
+              registering={page === "register"}
+              email={state.email}
+              message={state.message}
+              onRegistered={registered}
+              onLogin={loggedIn}
+            />
+          ) : (
+            <>
+              <h1>My account</h1>
+              {state.kind === "signedIn" && (
+                <>
+                  <p role="status" className="intro">
+                    You’re logged in to JobBoard.
+                  </p>
+                  <dl>
+                    <dt>Email address</dt>
+                    <dd>{state.user.email}</dd>
+                    <dt>Account type</dt>
+                    <dd>{state.user.role}</dd>
+                  </dl>
+                </>
+              )}
+              {state.kind === "checking" && <p role="status">Loading your account…</p>}
+              {state.kind === "offline" && (
+                <>
+                  <p role="alert">We couldn’t load your account. Check your connection and try again.</p>
+                  <button type="button" onClick={() => loggedIn(state.session)}>
+                    Try again
+                  </button>
+                </>
+              )}
+              <button type="button" onClick={() => logout()}>
+                Log out
+              </button>
+            </>
+          )}
+        </section>
+        <div className="art">
+          <img src={illustration} alt="" width="320" height="280" />
+        </div>
       </div>
-    </main>
+    );
+  }
+
+  const accountLayout = ["login", "register", "account", "status"].includes(page);
+  return (
+    <>
+      <header className="site-header">
+        <div className="site-bar">
+          <a href="#/jobs" aria-label="JobBoard home">
+            <Brand />
+          </a>
+          <nav aria-label="Main">
+            <a href="#/jobs" aria-current={page === "jobs" ? "page" : undefined}>
+              Find jobs
+            </a>
+            {state.kind === "signedIn" && state.user.role === "Employer" && (
+              <a href="#/employer/jobs" aria-current={page === "employer" ? "page" : undefined}>
+                My jobs
+              </a>
+            )}
+            {state.kind === "guest" ? (
+              <>
+                <a href="#/login" aria-current={page === "login" ? "page" : undefined}>
+                  Log in
+                </a>
+                <a className="join" href="#/register">
+                  Create account
+                </a>
+              </>
+            ) : (
+              <a href="#/account" aria-current={page === "account" ? "page" : undefined}>
+                My account
+              </a>
+            )}
+          </nav>
+        </div>
+      </header>
+      <main className={accountLayout ? "account-layout" : "jobs-layout"} ref={main} tabIndex={-1}>
+        {content()}
+      </main>
+      <footer>
+        <a href="#/status">Connection status</a>
+      </footer>
+    </>
   );
 }

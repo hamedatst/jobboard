@@ -70,12 +70,12 @@ def expect_health(base, code, status):
     print(f"{base}/api/health returned {code} {status}")
 
 
-def auth(base, path, expected, body=None, token=None):
+def api(base, path, expected, body=None, token=None, method=None):
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     data = json.dumps(body).encode() if body else None
-    request = Request(f"{base}/api/auth/{path}", data=data, headers=headers)
+    request = Request(f"{base}/api/{path}", data=data, headers=headers, method=method)
     try:
         response = urlopen(request, timeout=10)
     except HTTPError as exc:
@@ -91,6 +91,10 @@ def auth(base, path, expected, body=None, token=None):
                 f"{path}: expected safe HTTP {expected}, got {response.status}"
             )
         return result
+
+
+def auth(base, path, expected, body=None, token=None):
+    return api(base, "auth/" + path, expected, body, token)
 
 
 def check_accounts(base, password):
@@ -190,6 +194,9 @@ def main():
         if auth(frontend, "me", 200, token=login["access_token"]) != user:
             raise AssertionError("Account did not survive container recreation")
         print("Startup, recovery and persistence passed")
+        from jobs_smoke import check_jobs
+
+        check_jobs(frontend, api, sql, password, login["access_token"])
         if args.browser:
             from browser_smoke import check_browser
 

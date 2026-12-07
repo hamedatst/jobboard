@@ -57,7 +57,7 @@ test("registration, login, bearer identity and logout guard", async (t) => {
   assert.equal(values.size, 0);
   assert.equal(pageFor("#/account", guest), "login");
   assert.equal(pageFor("#/account", restoreSession()), "login");
-  assert.equal(pageFor("", guest), "status");
+  assert.equal(pageFor("", guest), "jobs");
   assert.equal(pageFor("#/status", guest), "status");
   assert.equal(pageFor("#/register", guest), "register");
   const calls = fetch.mock.calls.map((call) => call.arguments);

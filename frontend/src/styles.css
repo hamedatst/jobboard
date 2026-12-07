@@ -14,10 +14,8 @@ body {
   margin: 0;
 }
 
-#root {
+.account-layout {
   display: grid;
-  min-height: 100vh;
-  min-height: 100svh;
   place-items: center;
   padding: clamp(1rem, 5vw, 4rem);
 }
@@ -91,7 +89,7 @@ button:not([aria-disabled="true"]):hover {
   background: #07564d;
 }
 
-:is(button, input, a):focus-visible {
+:is(button, input, a, select, textarea, summary):focus-visible {
   outline: 3px solid #1959bd;
   outline-offset: 4px;
 }
@@ -129,19 +127,6 @@ button:not([aria-disabled="true"]):hover {
   }
 }
 
-.connection:focus {
-  outline: none;
-}
-
-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-bottom: 2.5rem;
-}
-
 a {
   color: var(--accent);
   font-weight: 650;
@@ -156,10 +141,6 @@ nav {
   display: flex;
   flex-wrap: wrap;
   gap: 1rem;
-}
-
-header a {
-  font-size: 0.875rem;
 }
 
 .intro {
@@ -193,6 +174,9 @@ dt {
 }
 
 .field input,
+.field select,
+.field textarea,
+.search-panel :is(input, select),
 .roles label {
   border: 1px solid #728d8b;
   border-radius: 0.625rem;
@@ -203,12 +187,12 @@ dt {
   font: inherit;
 }
 
-.field input {
+.field :is(input, select, textarea) {
   width: 100%;
   min-width: 0;
 }
 
-.field input[aria-invalid="true"] {
+.field [aria-invalid="true"] {
   border-color: #a12528;
 }
 
@@ -296,9 +280,5 @@ dd + dt {
 @media (max-width: 44rem) {
   .connection:has(form) .art {
     display: none;
-  }
-
-  header {
-    margin-bottom: 1.75rem;
   }
 }

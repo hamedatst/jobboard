@@ -42,7 +42,12 @@ export function restoreSession(): AuthState {
 }
 
 export function pageFor(hash: string, state: AuthState) {
-  if (!hash || hash === "#/status") return "status";
+  if (!hash || hash === "#/jobs") return "jobs";
+  if (/^#\/jobs\/[0-9]+$/.test(hash)) return "detail";
+  if (hash === "#/status") return "status";
+  if (hash === "#/employer/jobs" && state.kind === "signedIn") {
+    return state.user.role === "Employer" ? "employer" : "forbidden";
+  }
   if (state.kind !== "guest") return "account";
   return hash === "#/register" ? "register" : "login";
 }
