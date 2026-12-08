@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from "react";
+import { LoadError, Pagination } from "../ListControls";
 import { getJobs, JobError, saveJob } from "./api";
 import JobForm from "./JobForm";
-import { JobSummary, LoadError, Pagination } from "./JobSummary";
+import { JobSummary } from "./JobSummary";
 import { pageLink, type Fields, type Job } from "./model";
-import { useJobs } from "./useJobs";
+import { useResource } from "../useResource";
 
 type Props = { token: string; page: number; logout: (message: string) => void };
 type Editor = { kind: "create" } | { kind: "edit"; job: Job };
 
 export default function EmployerJobs({ token, page, logout }: Props) {
   const path = pageLink("/employer/jobs", new URLSearchParams(), page);
-  const { result, reload } = useJobs(getJobs, path, token, logout);
+  const { result, reload } = useResource(getJobs, path, token, logout);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [closing, setClosing] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -133,6 +134,7 @@ export default function EmployerJobs({ token, page, logout }: Props) {
                   </div>
                 ) : (
                   <div className="job-actions">
+                    <a href={`#/employer/jobs/${job.id}/applications`}>View applicants</a>
                     <button
                       className="secondary"
                       disabled={busy}

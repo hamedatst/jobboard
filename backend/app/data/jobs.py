@@ -2,6 +2,7 @@ from psycopg import sql
 from psycopg.rows import dict_row
 
 from app.data.database import connection
+from app.data.pagination import fetch_page
 from app.jobs import Job, JobCreate, JobPage, JobUpdate, Pagination, Search
 
 
@@ -72,25 +73,8 @@ def owned(employer_id: int, pagination: Pagination) -> JobPage:
 
 
 def _page(where: sql.Composable, params: list, pagination: Pagination) -> JobPage:
-    # A single snapshot keeps the count and rows consistent, even past the last page.
-    query = sql.SQL("""
-        WITH matches AS (SELECT * FROM jobs WHERE {})
-        SELECT totals.total, page.*
-        FROM (SELECT count(*) AS total FROM matches) totals
-        LEFT JOIN (
-            SELECT * FROM matches ORDER BY created_at DESC, id DESC
-            LIMIT %s OFFSET %s
-        ) page ON true
-        ORDER BY page.created_at DESC, page.id DESC
-    """).format(where)
-    offset = (pagination.page - 1) * pagination.page_size
-    max_bigint = 2**63 - 1
-    params.extend([min(pagination.page_size, max_bigint), min(offset, max_bigint)])
-    with connection() as db, db.cursor(row_factory=dict_row) as cursor:
-        rows = cursor.execute(query, params).fetchall()
+    matches = sql.SQL("SELECT * FROM jobs WHERE {}").format(where)
+    rows, total = fetch_page(matches, params, pagination)
     return JobPage(
-        items=[Job.model_validate(row) for row in rows if row["id"] is not None],
-        page=pagination.page,
-        page_size=pagination.page_size,
-        total=rows[0]["total"],
+        items=rows, total=total, page=pagination.page, page_size=pagination.page_size
     )

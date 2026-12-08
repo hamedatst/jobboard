@@ -3,6 +3,7 @@ import AccountForm from "./accounts/AccountForm";
 import { pageFor } from "./accounts/session";
 import { useAccount } from "./accounts/useAccount";
 import Brand from "./Brand";
+import { Applicants, MyApplications } from "./applications/ApplicationLists";
 import ConnectionStatus from "./ConnectionStatus";
 import illustration from "./briefcase.svg";
 import EmployerJobs from "./jobs/EmployerJobs";
@@ -17,6 +18,8 @@ const titles = {
   jobs: "Find a job",
   detail: "Job details",
   employer: "My jobs",
+  applications: "My applications",
+  applicants: "Applicants",
   forbidden: "Access denied",
 };
 
@@ -43,17 +46,54 @@ export default function App() {
   function content() {
     if (page === "jobs") return <PublicJobs key={hash} params={params} />;
     if (page === "detail")
-      return <JobDetail key={hash} id={Number(path.slice("#/jobs/".length))} params={params} />;
+      return (
+        <JobDetail
+          key={hash}
+          id={Number(path.slice("#/jobs/".length))}
+          params={params}
+          state={state}
+          logout={logout}
+        />
+      );
+    if (page === "applications" && state.kind === "signedIn")
+      return (
+        <MyApplications
+          key={hash}
+          token={state.session.token}
+          page={pageNumber(params)}
+          logout={logout}
+        />
+      );
+    if (page === "applicants" && state.kind === "signedIn")
+      return (
+        <Applicants
+          key={hash}
+          jobId={Number(path.split("/")[3])}
+          token={state.session.token}
+          page={pageNumber(params)}
+          logout={logout}
+        />
+      );
     if (page === "employer" && state.kind === "signedIn") {
       return (
-        <EmployerJobs key={hash} token={state.session.token} page={pageNumber(params)} logout={logout} />
+        <EmployerJobs
+          key={hash}
+          token={state.session.token}
+          page={pageNumber(params)}
+          logout={logout}
+        />
       );
     }
     if (page === "forbidden") {
+      const candidateOnly = path === "#/me/applications";
       return (
         <>
-          <h1>Employer access required</h1>
-          <p>Only employers can manage job postings.</p>
+          <h1>{candidateOnly ? "Candidate access required" : "Employer access required"}</h1>
+          <p>
+            {candidateOnly
+              ? "Only candidates can track their applications."
+              : "Only employers can manage job postings and review applicants."}
+          </p>
           <a href="#/jobs">Browse jobs</a>
         </>
       );
@@ -70,7 +110,10 @@ export default function App() {
               email={state.email}
               message={state.message}
               onRegistered={registered}
-              onLogin={loggedIn}
+              onLogin={(session) => {
+                const job = params.get("job");
+                loggedIn(session, job && /^\d+$/.test(job) ? "/jobs/" + job : "/account");
+              }}
             />
           ) : (
             <>
@@ -91,7 +134,9 @@ export default function App() {
               {state.kind === "checking" && <p role="status">Loading your account…</p>}
               {state.kind === "offline" && (
                 <>
-                  <p role="alert">We couldn’t load your account. Check your connection and try again.</p>
+                  <p role="alert">
+                    We couldn’t load your account. Check your connection and try again.
+                  </p>
                   <button type="button" onClick={() => loggedIn(state.session)}>
                     Try again
                   </button>
@@ -122,6 +167,14 @@ export default function App() {
             <a href="#/jobs" aria-current={page === "jobs" ? "page" : undefined}>
               Find jobs
             </a>
+            {state.kind === "signedIn" && state.user.role === "Candidate" && (
+              <a
+                href="#/me/applications"
+                aria-current={page === "applications" ? "page" : undefined}
+              >
+                My applications
+              </a>
+            )}
             {state.kind === "signedIn" && state.user.role === "Employer" && (
               <a href="#/employer/jobs" aria-current={page === "employer" ? "page" : undefined}>
                 My jobs

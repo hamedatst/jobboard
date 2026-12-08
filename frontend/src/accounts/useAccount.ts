@@ -47,9 +47,9 @@ export function useAccount() {
     window.location.hash = "/login";
   }
 
-  function loggedIn(session: Session) {
+  function loggedIn(session: Session, destination = "/account") {
     setState(beginSession(session));
-    window.location.hash = "/account";
+    window.location.hash = destination;
   }
 
   return { state, registered, loggedIn, logout };

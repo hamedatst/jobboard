@@ -45,6 +45,12 @@ export function pageFor(hash: string, state: AuthState) {
   if (!hash || hash === "#/jobs") return "jobs";
   if (/^#\/jobs\/[0-9]+$/.test(hash)) return "detail";
   if (hash === "#/status") return "status";
+  if (hash === "#/me/applications" && state.kind === "signedIn") {
+    return state.user.role === "Candidate" ? "applications" : "forbidden";
+  }
+  if (/^#\/employer\/jobs\/[0-9]+\/applications$/.test(hash) && state.kind === "signedIn") {
+    return state.user.role === "Employer" ? "applicants" : "forbidden";
+  }
   if (hash === "#/employer/jobs" && state.kind === "signedIn") {
     return state.user.role === "Employer" ? "employer" : "forbidden";
   }

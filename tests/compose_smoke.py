@@ -74,7 +74,7 @@ def api(base, path, expected, body=None, token=None, method=None):
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    data = json.dumps(body).encode() if body else None
+    data = json.dumps(body).encode() if body is not None else None
     request = Request(f"{base}/api/{path}", data=data, headers=headers, method=method)
     try:
         response = urlopen(request, timeout=10)
@@ -83,7 +83,8 @@ def api(base, path, expected, body=None, token=None, method=None):
     with response:
         result = json.load(response)
         if (
-            response.status != expected
+            response.status
+            not in (expected if isinstance(expected, tuple) else (expected,))
             or "password" in result
             or "password_hash" in result
         ):
@@ -155,15 +156,22 @@ def main():
                               work_mode, employment_type)
                 SELECT id, 'Test job', 'Test employer', 'Temporary persistence test description',
                        'Ferrara', 'Remote', 'Full-time' FROM users WHERE role = 'Employer';
-            INSERT INTO applications (job_id, candidate_id, cover_letter)
-                SELECT jobs.id, users.id, 'Temporary test cover letter'
-                FROM jobs CROSS JOIN users WHERE users.role = 'Candidate';
         """)
+        job_id = int(sql("SELECT id FROM jobs"))
+        submitted = api(
+            frontend,
+            f"jobs/{job_id}/applications",
+            201,
+            {"cover_letter": "Temporary test cover letter"},
+            token,
+        )
+        assert submitted["status"] == "Submitted" and submitted["resume_url"] is None
 
         compose("stop", "db")
         expect_health(backend, 503, "unavailable")
         expect_health(frontend, 503, "unavailable")
         auth(backend, "me", 503, token=token)
+        api(backend, "me/applications", 503, token=token)
         compose("up", "--wait", "--wait-timeout", "90", "db")
         expect_health(backend, 200, "ok")
         expect_health(frontend, 200, "ok")
@@ -171,6 +179,9 @@ def main():
         if auth(backend, "me", 200, token=token) != user:
             raise AssertionError("Current user did not recover with PostgreSQL")
 
+        assert api(frontend, "me/applications", 200, token=token)["items"] == [
+            submitted | {"job_title": "Test job"}
+        ]
         compose("down")
         compose("up", "--wait", "--wait-timeout", "120")
         expect_health(url("frontend", 80), 200, "ok")
@@ -193,10 +204,15 @@ def main():
         )
         if auth(frontend, "me", 200, token=login["access_token"]) != user:
             raise AssertionError("Account did not survive container recreation")
+        assert api(frontend, "me/applications", 200, token=login["access_token"])[
+            "items"
+        ] == [submitted | {"job_title": "Test job"}]
         print("Startup, recovery and persistence passed")
+        from applications_smoke import check_applications
         from jobs_smoke import check_jobs
 
         check_jobs(frontend, api, sql, password, login["access_token"])
+        check_applications(frontend, api, sql, password, login["access_token"])
         if args.browser:
             from browser_smoke import check_browser
 

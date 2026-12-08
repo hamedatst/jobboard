@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { JobError } from "./api";
+import { ApiError } from "./api";
 
 type Result<T> =
-  { state: "loading" } | { state: "error"; error: JobError } | { state: "ready"; data: T };
+  { state: "loading" } | { state: "error"; error: ApiError } | { state: "ready"; data: T };
 
-export function useJobs<T>(
+export function useResource<T>(
   load: (path: string, signal: AbortSignal, token?: string) => Promise<T>,
   path: string,
   token?: string,
@@ -25,7 +25,7 @@ export function useJobs<T>(
       (data) => {
         if (!controller.signal.aborted) setResult({ state: "ready", data });
       },
-      (error: JobError) => {
+      (error: ApiError) => {
         if (controller.signal.aborted) return;
         if (error.status === 401 && logout) logout(error.message);
         else setResult({ state: "error", error });

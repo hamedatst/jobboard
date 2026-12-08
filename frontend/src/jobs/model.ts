@@ -1,3 +1,5 @@
+import type { Page } from "../api";
+
 export const workModes = ["Remote", "Hybrid", "On-site"] as const;
 export const employmentTypes = ["Full-time", "Part-time", "Internship"] as const;
 
@@ -18,7 +20,7 @@ export type Job = Fields & {
   status: "Published" | "Closed";
 };
 
-export type JobPage = { items: Job[]; total: number; page: number; page_size: number };
+export type JobPage = Page<Job>;
 
 export const textFields = {
   title: { label: "Job title", min: 3, max: 120 },

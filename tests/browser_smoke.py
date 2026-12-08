@@ -68,7 +68,7 @@ def check_browser(frontend):
             page.reload()
             expect(page.get_by_text(email, exact=True)).to_be_visible()
             if role == "Employer":
-                check_employer(page)
+                check_employer(page, browser, password)
             else:
                 expect(page.get_by_role("link", name="My jobs")).to_have_count(0)
                 page.goto(frontend + "/#/employer/jobs")
@@ -94,10 +94,10 @@ def check_browser(frontend):
         page.get_by_role("link", name="Previous", exact=True).click()
         expect(page.get_by_text("Page 1 of 2")).to_be_visible()
         browser.close()
-    print("Browser account, job, keyboard and four-width checks passed")
+    print("Browser account, job, application, keyboard and four-width checks passed")
 
 
-def check_employer(page):
+def check_employer(page, browser, password):
     title = "Materials engineer"
     description = "Develop and test sustainable building materials in Ferrara."
     page.get_by_role("link", name="My jobs").click()
@@ -129,7 +129,10 @@ def check_employer(page):
     check_layout(page)
     page.get_by_role("link", name="Senior " + title).click()
     expect(page.get_by_text(description)).to_be_visible()
+    expect(page.get_by_label("Cover letter")).to_have_count(0)
     check_layout(page)
+    candidate = browser.new_page()
+    check_submission(candidate, page.url, password, "Senior " + title)
     page.get_by_role("link", name="Back to jobs").click()
     expect(page.get_by_label("Location")).to_have_value("rra")
     page.get_by_role("link", name="My jobs").click()
@@ -138,7 +141,64 @@ def check_employer(page):
     page.get_by_role("button", name="Close job").click()
     page.get_by_role("button", name="Confirm closure").click()
     expect(page.get_by_text("Closed", exact=True)).to_be_visible()
+    page.get_by_role("link", name="View applicants").click()
+    expect(
+        page.get_by_role("heading", name="browser-candidate@example.test")
+    ).to_be_visible()
+    expect(page.get_by_text(COVER_LETTER)).to_be_visible()
+    expect(page.get_by_role("link", name="View résumé")).to_have_attribute(
+        "href", RESUME
+    )
+    check_layout(page)
+    page.get_by_label("Application status").select_option("Reviewed")
+    page.get_by_role("button", name="Save status").click()
+    expect(page.get_by_role("status")).to_contain_text("Status updated to Reviewed")
+    candidate.reload()
+    expect(candidate.get_by_text("Reviewed", exact=True)).to_be_visible()
+    expect(candidate.get_by_role("heading", name="Senior " + title)).to_be_visible()
+    candidate.close()
     page.get_by_role("link", name="Find jobs").click()
     page.get_by_label("Job title or company").fill("North Studio")
     page.get_by_role("button", name="Search").click()
     expect(page.get_by_role("heading", name="No matching jobs")).to_be_visible()
+
+
+COVER_LETTER = "My experience includes designing energy-efficient materials."
+RESUME = "https://example.test/resume.pdf"
+
+
+def check_submission(page, detail, password, title):
+    page.goto(detail)
+    page.get_by_role("link", name="Log in as a candidate to apply").click()
+    page.get_by_label("Email address").fill("browser-candidate@example.test")
+    page.get_by_label("Password").fill(password)
+    page.get_by_role("button", name="Log in").click()
+    expect(page.get_by_role("heading", name=title)).to_be_visible()
+    page.get_by_role("link", name="My applications", exact=True).click()
+    expect(page.get_by_text("You haven’t applied for any jobs yet")).to_be_visible()
+    page.goto(detail)
+    letter = page.get_by_label("Cover letter")
+    resume = page.get_by_label("Résumé URL")
+    submit = page.get_by_role("button", name="Submit application")
+    letter.fill("Short")
+    resume.fill("ftp://example.test")
+    submit.click()
+    expect(letter).to_be_focused()
+    expect(page.get_by_role("alert")).to_have_count(2)
+    check_layout(page)
+    letter.fill(COVER_LETTER)
+    resume.fill(RESUME)
+    resume.press("Tab")
+    expect(submit).to_be_focused()
+    submit.press("Enter")
+    expect(page.get_by_role("status")).to_contain_text("Application submitted")
+    page.reload()
+    letter.fill(COVER_LETTER)
+    submit.click()
+    expect(page.get_by_role("status")).to_contain_text("already applied")
+    page.get_by_role("link", name="View my applications").click()
+    expect(page.get_by_role("heading", name=title)).to_be_visible()
+    expect(page.get_by_text("Submitted", exact=True)).to_be_visible()
+    expect(page.locator("time")).to_contain_text("Applied on")
+    expect(page.get_by_label("Application status")).to_have_count(0)
+    check_layout(page)

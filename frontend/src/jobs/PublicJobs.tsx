@@ -1,13 +1,16 @@
 import type { FormEvent } from "react";
+import ApplicationForm from "../applications/ApplicationForm";
+import type { AuthState } from "../accounts/session";
+import { LoadError, Pagination } from "../ListControls";
 import { getJob, getJobs } from "./api";
-import { JobSummary, JobTags, LoadError, Pagination } from "./JobSummary";
+import { JobSummary, JobTags } from "./JobSummary";
 import { employmentTypes, pageLink, pageNumber, searchParams, workModes } from "./model";
-import { useJobs } from "./useJobs";
+import { useResource } from "../useResource";
 
 export function PublicJobs({ params }: { params: URLSearchParams }) {
   const filters = searchParams(params);
   const page = pageNumber(params);
-  const { result, reload } = useJobs(getJobs, pageLink("/jobs", filters, page));
+  const { result, reload } = useResource(getJobs, pageLink("/jobs", filters, page));
 
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -87,8 +90,15 @@ export function PublicJobs({ params }: { params: URLSearchParams }) {
   );
 }
 
-export function JobDetail({ id, params }: { id: number; params: URLSearchParams }) {
-  const { result, reload } = useJobs(getJob, "/jobs/" + id);
+type DetailProps = {
+  id: number;
+  params: URLSearchParams;
+  state: AuthState;
+  logout: (message: string) => void;
+};
+
+export function JobDetail({ id, params, state, logout }: DetailProps) {
+  const { result, reload } = useResource(getJob, "/jobs/" + id);
   const job = result.state === "ready" ? result.data : null;
   return (
     <>
@@ -113,6 +123,14 @@ export function JobDetail({ id, params }: { id: number; params: URLSearchParams 
           <h2>Job description</h2>
           <p className="description">{job.description}</p>
         </article>
+      )}
+      {job && state.kind === "guest" && (
+        <p>
+          <a href={`#/login?job=${job.id}`}>Log in as a candidate to apply</a>
+        </p>
+      )}
+      {job && state.kind === "signedIn" && state.user.role === "Candidate" && (
+        <ApplicationForm jobId={job.id} token={state.session.token} logout={logout} />
       )}
     </>
   );

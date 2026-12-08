@@ -1,6 +1,6 @@
-# JobBoard · M3 job postings and search
+# JobBoard · M4 applications and review
 
-JobBoard runs a React and TypeScript frontend, one [layered FastAPI monolith](docs/architecture-monolith.md), and a persistent PostgreSQL database. Guests and registered users can browse and search published jobs. Employers can manage their own postings. The account and connection screens are available from the shared navigation and footer. [SRS](docs/SRS.md)
+JobBoard runs a React and TypeScript frontend, one [layered FastAPI monolith](docs/architecture-monolith.md), and a persistent PostgreSQL database. Guests and registered users can browse and search published jobs. Candidates can apply and track submissions. Employers can manage their own postings and review applicants. The account and connection screens are available from the shared navigation and footer. [SRS](docs/SRS.md)
 
 ## Start locally
 
@@ -25,7 +25,7 @@ Install Docker Desktop or Docker Engine with Docker Compose v2.20 or newer. Star
 
 Both requests should return HTTP 200 and `{"status":"ok"}`. For subsequent builds and starts, use `docker compose up -d --build --wait --wait-timeout 120`. To diagnose startup failures, run `docker compose logs --tail=100 db backend frontend`.
 
-Existing M1 and M2 installations can keep their `.env` and volume. Rebuild both applications with the command above. M3 uses the original database schema and environment variables.
+Existing M1–M3 installations can keep their `.env` and volume. Rebuild both applications with the command above. M4 uses the original database schema and environment variables.
 
 ### Configuration
 
@@ -79,6 +79,23 @@ Both lists accept positive `page` and `page_size` values, defaulting to 1 and 10
 curl -G http://127.0.0.1:8000/api/jobs --data-urlencode 'q=engineer' --data-urlencode 'location=Ferrara' --data-urlencode 'work_mode=Hybrid' --data-urlencode 'employment_type=Full-time' --data-urlencode 'page=1'
 ```
 
+## Applying and reviewing
+
+As a **Candidate**, open a published job and use **Apply for this job**. Enter a cover letter of 20–1,000 characters, optionally add a full HTTP or HTTPS résumé link, and select **Submit application**. A guest can follow the login link on a posting to return to it after signing in. [My applications](http://127.0.0.1:5173/#/me/applications) shows the job title, submission date and current status. Reopen or refresh the page to see changes made by an employer.
+
+As the **Employer** who posted the job, open **My jobs** and select **View applicants** on the posting. Each entry shows the candidate email, submission date, letter, status and any résumé link. Choose **Submitted**, **Reviewed** or **Rejected** and select **Save status**. Closing a job ends new submissions. Both parties retain access to their records, and the employer can continue reviewing them.
+
+| Bearer-authenticated request | Access | Successful response |
+| --- | --- | --- |
+| `POST /api/jobs/{id}/applications` | Candidate | 201 with the new application in `Submitted` status |
+| `GET /api/me/applications` | Candidate | 200 with the signed-in candidate’s applications, each including `job_title` |
+| `GET /api/jobs/{id}/applications` | Owning employer | 200 with the job title and a page of applications, each including `candidate_email` |
+| `PATCH /api/applications/{id}/status` | Owning employer | 200 with the updated application |
+
+Submit JSON such as `{"cover_letter":"I design accessible public services.","resume_url":"https://example.test/cv.pdf"}`. Outer letter whitespace is trimmed. Omit `resume_url` or send `null` for no link. JobBoard stores the link without fetching it. A status change accepts only `{"status":"Reviewed"}` or one of the other supported status values. Candidate identity comes from the bearer token. Successful private responses use `Cache-Control: no-store`.
+
+Both lists accept positive `page` and `page_size` values (defaults 1 and 10), with the same envelope and newest-first ordering as jobs. Submission to a closed job returns 409 with `detail` set to `job_closed`. A duplicate on a published job returns 409 with `already_applied`. Missing credentials or an invalid token return 401, the wrong role or owner returns 403, missing resources return 404, and invalid input returns 422.
+
 ## Accounts and access
 
 Open [Create account](http://127.0.0.1:5173/#/register), choose **Candidate** or **Employer**, and enter an email address and a password of at least eight characters. Registration takes you to [Log in](http://127.0.0.1:5173/#/login) with the email filled in. A successful login opens [My account](http://127.0.0.1:5173/#/account), which displays the email and role returned by the backend. **Log out** returns to login. All screens link back to [Connection status](http://127.0.0.1:5173/#/status).
@@ -110,12 +127,14 @@ PostgreSQL failures return a generic 503. Validation responses omit submitted va
 - **Account screens** use hash navigation with no new frontend dependencies. A shared [form](frontend/src/accounts/AccountForm.tsx) uses labeled fields, native radio controls, linked errors and submission feedback. [Session handling](frontend/src/accounts/useAccount.ts) and [API communication](frontend/src/accounts/api.ts) are separate. The M1 illustration yields space to the forms on narrow screens.
 - **Job postings** use the existing FastAPI role dependency and service-layer ownership checks. The data layer binds values as parameters, quotes validated patch column names, and reads rows and totals from one PostgreSQL snapshot. [Router](backend/app/api/jobs.py) · [Service](backend/app/services/jobs.py) · [Data access](backend/app/data/jobs.py)
 - **Job screens** reuse the M2 palette, focus treatment and form controls. Responsive search fields, shared job summaries and pagination, form validation, API requests and loading states are organized in [frontend/src/jobs](frontend/src/jobs). The frontend image uses `npm ci` and the checked-in lockfile.
+- **Applications** use a [router](backend/app/api/applications.py), [service](backend/app/services/applications.py) and [PostgreSQL queries](backend/app/data/applications.py) in the same backend. A single statement locks the job with `FOR SHARE`, checks publication and inserts the application. This orders submissions against concurrent closure. The existing unique job/candidate constraint handles competing submissions through `ON CONFLICT DO NOTHING`. Review writes repeat the owner check in SQL and update only status and modification time.
+- **Application screens** share the job card, pagination, request handling and focus styles. [Application components](frontend/src/applications) separate forms, list views, data validation and API calls. Text identifies each status alongside its color. No additional libraries, migrations or configuration are required.
 
 ## Verification
 
 ### Automated checks
 
-Run the backend tests in a dedicated Docker build target. These tests use an in-memory account store and simulated database connections. They exercise registration, validation, credentials, role dependencies, token expiry, safe errors, M1 health recovery, job input boundaries, access control and ownership.
+Run the backend tests in a dedicated Docker build target. These tests use an in-memory account store and simulated database connections. They exercise registration, validation, credentials, role dependencies, token expiry, safe errors, M1 health recovery, job input boundaries, application submission, duplicate and closed-job responses, candidate privacy, review permissions and ownership.
 
 ```sh
 docker build --target test -t jobboard-backend-test ./backend
@@ -128,9 +147,9 @@ With Python 3.12 installed, run the end-to-end Compose smoke test from the repos
 python3.12 tests/compose_smoke.py
 ```
 
-It uses a random project name, generated credentials, ephemeral loopback ports and a separate volume. It registers both roles, checks validation, duplicate emails, password storage, login and bearer identity, and exercises direct and proxied HTTP 200 → 503 → 200 health responses across a database outage. It also checks account recovery and persistence after container recreation. The jobs scenario checks two employers, candidate restrictions, existing application retention, filtering and stable pagination with tied timestamps. Cleanup removes only that test project's containers and volume.
+It uses a random project name, generated credentials, ephemeral loopback ports and a separate volume. It registers both roles, checks validation, duplicate emails, password storage, login and bearer identity, and exercises direct and proxied HTTP 200 → 503 → 200 health responses across a database outage. It also checks account recovery and persistence after container recreation. The jobs scenario checks two employers, candidate restrictions, existing application retention, filtering and stable pagination with tied timestamps. The [application scenario](tests/applications_smoke.py) covers two candidates and two employers, simultaneous duplicate attempts, pagination, status changes, privacy and retention after closure. The suite also reads an API-created application after a database outage and after recreating the containers. Cleanup removes only that test project's containers and volume.
 
-For an automated browser run, install Google Chrome and the optional Python Playwright package. The following commands use a dedicated virtual environment in the repository root. The browser test runs against the disposable Compose project and covers both roles, job creation through closure, public search and pagination, all four viewport widths, keyboard focus, reload and logout.
+For an automated browser run, install Google Chrome and the optional Python Playwright package. The following commands use a dedicated virtual environment in the repository root. The browser test runs against the disposable Compose project and covers both roles, job creation through closure, public search and pagination, candidate submission and tracking, review after closure, all four viewport widths, keyboard focus, reload and logout.
 
 ```sh
 python3.12 -m venv .venv
@@ -146,6 +165,13 @@ To run development checks outside Docker, use Python 3.12 and Node.js 24 with np
 ```
 
 The Node tests use the built-in test runner, mocked fetch responses and simulated session storage. They can run offline before installation. The Python account service tests can also run offline with `(cd backend && python3.12 -m unittest discover -s tests -p test_accounts.py -v)`. The frontend image build also runs the strict TypeScript check and Vite build.
+
+### Applications browser smoke test
+
+1. Check the form, validation errors, candidate dashboard and applicant cards at **320, 375, 768 and 1280 CSS pixels**. Verify focus, keyboard navigation, readable labels, status text, long emails and letters, and that controls fit without clipping or overlap.
+2. As a candidate, check the empty dashboard. Open a job, try a short letter and a relative URL, and verify focus on the first invalid field. Submit a valid letter and link, then check **My applications** for the title, date and **Submitted**. Revisit the job and retry to verify the duplicate message and single entry.
+3. As another candidate, verify a separate dashboard and apply without a link. As a different employer, verify that opening the first employer’s applicant URL is denied. A candidate should have no status controls.
+4. As the owner, inspect both entries and change one status. Close the job and reopen **View applicants**. Confirm that both records remain and that a further change to **Reviewed** appears when the candidate refreshes. A new submission from a stale detail page should show the closed-job message.
 
 ### Jobs browser smoke test
 
@@ -171,4 +197,4 @@ The Node tests use the built-in test runner, mocked fetch responses and simulate
 4. Run `docker compose up -d --wait db`. Choose **Try again**. Expect **All systems ready** and HTTP 200 without restarting the backend.
 5. Set the browser network to offline while the page is open and recheck. Verify **Connection failed**. Restore connectivity, retry and verify success.
 
-See the [M3 verification results](docs/M3-verification.md), [M2 verification results](docs/M2-verification.md) and [M1 verification results](docs/M1-verification.md) for recorded outcomes and remaining limitations.
+See the [M4 verification results](docs/M4-verification.md), [M3 verification results](docs/M3-verification.md), [M2 verification results](docs/M2-verification.md) and [M1 verification results](docs/M1-verification.md) for recorded outcomes and remaining limitations.
