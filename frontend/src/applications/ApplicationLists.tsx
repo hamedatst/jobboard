@@ -1,10 +1,12 @@
+import { ArrowLeft, ArrowUpRight, CalendarDays, Files, Users } from "lucide-react";
+import { EmptyState, Loading, Notice, StatusBadge } from "../Feedback";
 import { useState, type FormEvent } from "react";
 import { LoadError, Pagination } from "../ListControls";
 import { pageLink } from "../jobs/model";
 import { useResource } from "../useResource";
 import { getApplicants, getApplications, updateStatus } from "./api";
 import { statuses, type Access, type Applicant, type Status } from "./model";
-import { useApplicationAction } from "./useApplicationAction";
+import { useMutation } from "../useMutation";
 
 type ListProps = Access & { page: number };
 
@@ -22,10 +24,11 @@ function ApplicationHeading({
       <div>
         <h2>{title}</h2>
         <time dateTime={date}>
+          <CalendarDays size={16} aria-hidden="true" />
           Applied on {new Date(date).toLocaleDateString("en-GB", { dateStyle: "long" })}
         </time>
       </div>
-      <span className={"posting-status " + status.toLowerCase()}>{status}</span>
+      <StatusBadge value={status} />
     </div>
   );
 }
@@ -35,22 +38,29 @@ export function MyApplications({ token, logout, page }: ListProps) {
   const { result, reload } = useResource(getApplications, path, token, logout);
   return (
     <>
-      <h1>My applications</h1>
-      {result.state === "loading" && <p role="status">Loading your applications…</p>}
+      <div className="jobs-heading">
+        <div>
+          <h1>My applications</h1>
+          <p>Track the status of each application, including jobs that have closed.</p>
+        </div>
+      </div>
+      {result.state === "loading" && <Loading>Loading your applications…</Loading>}
       {result.state === "error" && <LoadError error={result.error} retry={reload} />}
       {result.state === "ready" && (
         <>
           {!result.data.items.length && (
-            <div className="empty">
-              <h2>
-                {page > 1 ? "No applications on this page" : "You haven’t applied for any jobs yet"}
-              </h2>
+            <EmptyState
+              icon={Files}
+              title={
+                page > 1 ? "No applications on this page" : "You haven’t applied for any jobs yet"
+              }
+            >
               {page === 1 && (
-                <p>
-                  <a href="#/jobs">Find jobs</a>
-                </p>
+                <a className="button" href="#/jobs">
+                  Browse jobs
+                </a>
               )}
-            </div>
+            </EmptyState>
           )}
           {result.data.items.map((item) => (
             <article key={item.id} className="job-card" aria-label={item.job_title}>
@@ -69,7 +79,7 @@ export function MyApplications({ token, logout, page }: ListProps) {
 }
 
 function ReviewCard({ item, token, logout }: Access & { item: Applicant }) {
-  const { busy, error, run } = useApplicationAction(logout);
+  const { busy, error, run, clearError } = useMutation(logout);
   const [saved, setSaved] = useState(item.status);
   const [choice, setChoice] = useState(item.status);
   const [message, setMessage] = useState("");
@@ -92,11 +102,17 @@ function ReviewCard({ item, token, logout }: Access & { item: Applicant }) {
       <h3>Cover letter</h3>
       <p className="description">{item.cover_letter}</p>
       {item.resume_url && (
-        <a href={item.resume_url} target="_blank" rel="noopener noreferrer">
-          View résumé (opens in a new tab)
+        <a className="resume-link" href={item.resume_url} target="_blank" rel="noopener noreferrer">
+          View résumé <span className="sr-only">(opens in a new tab)</span>
+          <ArrowUpRight size={17} aria-hidden="true" />
         </a>
       )}
-      <form className="management" onSubmit={save}>
+      <form
+        className="management"
+        aria-label={"Review " + item.candidate_email}
+        aria-busy={busy}
+        onSubmit={save}
+      >
         <div className="field">
           <label htmlFor={fieldId}>Application status</label>
           <select
@@ -104,7 +120,9 @@ function ReviewCard({ item, token, logout }: Access & { item: Applicant }) {
             value={choice}
             disabled={busy}
             onChange={(event) => {
-              setChoice(event.target.value as Status);
+              const next = statuses.find((status) => status === event.target.value);
+              if (next) setChoice(next);
+              clearError();
               setMessage("");
             }}
           >
@@ -120,25 +138,30 @@ function ReviewCard({ item, token, logout }: Access & { item: Applicant }) {
       {error && (
         <p role="alert">{error.status === 404 ? "Application unavailable." : error.message}</p>
       )}
-      {message && (
-        <p role="status" className="notice">
-          {message}
-        </p>
-      )}
+      {message && <Notice>{message}</Notice>}
     </article>
   );
 }
 
-export function Applicants({ jobId, token, logout, page }: ListProps & { jobId: number }) {
+export function Applicants({
+  jobId,
+  token,
+  logout,
+  page,
+  jobsPage,
+}: ListProps & { jobId: number; jobsPage: number }) {
+  const filters = new URLSearchParams();
+  if (jobsPage > 1) filters.set("jobs_page", String(jobsPage));
   const path = pageLink(`/jobs/${jobId}/applications`, new URLSearchParams(), page);
   const { result, reload } = useResource(getApplicants, path, token, logout);
   return (
     <>
-      <a className="back-link" href="#/employer/jobs">
+      <a className="back-link" href={pageLink("#/employer/jobs", new URLSearchParams(), jobsPage)}>
+        <ArrowLeft size={18} aria-hidden="true" />
         Back to my jobs
       </a>
       <h1>Applicants</h1>
-      {result.state === "loading" && <p role="status">Loading applicants…</p>}
+      {result.state === "loading" && <Loading>Loading applicants…</Loading>}
       {result.state === "error" && <LoadError error={result.error} retry={reload} />}
       {result.state === "ready" && (
         <>
@@ -149,9 +172,10 @@ export function Applicants({ jobId, token, logout, page }: ListProps & { jobId: 
             </span>
           </div>
           {!result.data.items.length && (
-            <div className="empty">
-              <h2>{page > 1 ? "No applicants on this page" : "No applications yet"}</h2>
-            </div>
+            <EmptyState
+              icon={Users}
+              title={page > 1 ? "No applicants on this page" : "No applications yet"}
+            />
           )}
           {result.data.items.map((item) => (
             <ReviewCard key={item.id} item={item} token={token} logout={logout} />
@@ -160,6 +184,7 @@ export function Applicants({ jobId, token, logout, page }: ListProps & { jobId: 
             data={result.data}
             path={`#/employer/jobs/${jobId}/applications`}
             label="Applicant pages"
+            filters={filters}
           />
         </>
       )}

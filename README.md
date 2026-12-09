@@ -1,8 +1,8 @@
-# JobBoard · M5 integrated functional evaluation
+# JobBoard · M6 UI/UX and frontend quality
 
 JobBoard runs a React and TypeScript frontend, one [layered FastAPI monolith](docs/architecture-monolith.md), and a persistent PostgreSQL database. Guests and registered users can browse and search published jobs. Candidates can apply and track submissions. Employers can manage their own postings and review applicants. The account and connection screens are available from the shared navigation and footer. [SRS](docs/SRS.md)
 
-[Start locally](#start-locally) · [Verification](#verification) · [Manual workflow](#manual-end-to-end-workflow) · [M5 results and remaining checks](docs/M5-verification.md)
+[Start locally](#start-locally) · [Verification](#verification) · [Manual workflow](#manual-end-to-end-workflow) · [M6 results and remaining checks](docs/M6-verification.md)
 
 ## Start locally
 
@@ -27,7 +27,7 @@ Install Docker Desktop or Docker Engine with Docker Compose v2.20 or newer. Star
 
 Both requests should return HTTP 200 and `{"status":"ok"}`. For subsequent builds and starts, use `docker compose up -d --build --wait --wait-timeout 120`. To diagnose startup failures, run `docker compose logs --tail=100 db backend frontend`.
 
-Existing M1–M4 installations can keep their `.env` and volume. Rebuild both applications with the command above. M5 uses the original database schema and environment variables.
+Existing M1–M5 installations can keep their `.env` and volume. Rebuild both applications with the command above. M6 uses the original database schema and environment variables.
 
 ### Configuration
 
@@ -124,13 +124,24 @@ PostgreSQL failures return a generic 503. Validation responses omit submitted va
 ## Implementation decisions
 
 - **Backend** uses Python 3.12, FastAPI, Uvicorn and Psycopg 3 in one deployable application. The [API](backend/app/api/health.py) handles JSON and HTTP status, the [service](backend/app/services/health.py) decides readiness, and the [data layer](backend/app/data/database.py) runs `SELECT 1` on a fresh connection with connection and statement timeouts. A failed probe returns HTTP 503 and `{"status":"unavailable"}` without driver details. The next request reconnects independently. Responses disable caching.
-- **Frontend** uses strict TypeScript, React and Vite. Nginx serves the built files and forwards same-origin `/api/` requests to the backend using Docker DNS. The [API client](frontend/src/health.ts) separates failed requests from database outages. [React](frontend/src/App.tsx) manages the initial check, status announcements and manual retries. [CSS](frontend/src/styles.css) uses system fonts, shared colors, a visible keyboard focus ring, and a stacked layout on smaller screens. The SVG is local and decorative. There are no external fonts or UI component libraries.
+- **Frontend** uses strict TypeScript, React and Vite. Nginx serves the built files and forwards same-origin `/api/` requests to the backend using Docker DNS. The [API client](frontend/src/health.ts) separates failed requests from database outages. [Connection status](frontend/src/ConnectionStatus.tsx) manages the initial check, status announcements and manual retries.
 - **Accounts** use a [FastAPI router](backend/app/api/auth.py) for validation and bearer dependencies, an [account service](backend/app/services/accounts.py) for identity and permissions, [security helpers](backend/app/services/security.py) for passwords and tokens, and [parameterized queries](backend/app/data/users.py) for storage. Registration uses an atomic insert with conflict handling against the existing lowercased email index.
-- **Account screens** use hash navigation with no new frontend dependencies. A shared [form](frontend/src/accounts/AccountForm.tsx) uses labeled fields, native radio controls, linked errors and submission feedback. [Session handling](frontend/src/accounts/useAccount.ts) and [API communication](frontend/src/accounts/api.ts) are separate. The M1 illustration yields space to the forms on narrow screens.
+- **Account screens** use hash navigation. A shared [form](frontend/src/accounts/AccountForm.tsx) uses labeled fields, native radio controls, linked errors and submission feedback. [Session handling](frontend/src/accounts/useAccount.ts) and [API communication](frontend/src/accounts/api.ts) are separate. The decorative illustration yields space to the forms on narrow screens.
 - **Job postings** use the existing FastAPI role dependency and service-layer ownership checks. The data layer binds values as parameters, quotes validated patch column names, and reads rows and totals from one PostgreSQL snapshot. [Router](backend/app/api/jobs.py) · [Service](backend/app/services/jobs.py) · [Data access](backend/app/data/jobs.py)
-- **Job screens** reuse the M2 palette, focus treatment and form controls. Responsive search fields, shared job summaries and pagination, form validation, API requests and loading states are organized in [frontend/src/jobs](frontend/src/jobs). The frontend image uses `npm ci` and the checked-in lockfile.
+- **Job screens** reuse the site palette, focus treatment and form controls. Responsive search fields, shared job summaries and pagination, form validation, API requests and loading states are organized in [frontend/src/jobs](frontend/src/jobs). The frontend image uses `npm ci` and the checked-in lockfile.
 - **Applications** use a [router](backend/app/api/applications.py), [service](backend/app/services/applications.py) and [PostgreSQL queries](backend/app/data/applications.py) in the same backend. A single statement locks the job with `FOR SHARE`, checks publication and inserts the application. This orders submissions against concurrent closure. The existing unique job/candidate constraint handles competing submissions through `ON CONFLICT DO NOTHING`. Review writes repeat the owner check in SQL and update only status and modification time.
-- **Application screens** share the job card, pagination, request handling and focus styles. [Application components](frontend/src/applications) separate forms, list views, data validation and API calls. Text identifies each status alongside its color. No additional libraries, migrations or configuration are required.
+- **Application screens** share the job card, pagination, request handling and focus styles. [Application components](frontend/src/applications) separate forms, list views, data validation and API calls. Each status has an icon and text label. The applicant list preserves the employer’s original jobs page in the URL when returning to **My jobs**.
+
+### Frontend design and dependencies
+
+The [shared stylesheet](frontend/src/styles.css) defines typography, spacing, surfaces, focus rings and control colors. The search page pairs a [local skyline](frontend/src/jobs/skyline.svg) with a green heading and labeled search controls. White cards and dark text keep long descriptions and application letters readable. On smaller screens the filters, application form and review actions stack. Feature-specific styles live with the account, job and application components.
+
+Two additions are pinned in the [frontend manifest](frontend/package.json) and lockfile. The existing `npm ci` step installs both. No API key, CDN, extra service or configuration is needed.
+
+- `@fontsource-variable/dm-sans` 5.2.8 provides a self-hosted variable font for headings, labels and body text with a system fallback.
+- `lucide-react` 0.577.0 provides consistent SVG icons through named imports. Icons reinforce visible text. [Vite](frontend/vite.config.ts) includes third-party license notices in `dist/licenses.md`.
+
+[SiteHeader](frontend/src/SiteHeader.tsx) includes a keyboard skip control and role-aware links. [Feedback](frontend/src/Feedback.tsx), [pagination](frontend/src/ListControls.tsx) and [long text fields](frontend/src/LongTextField.tsx) are shared. [Form validation feedback](frontend/src/useFormErrors.ts) focuses the first invalid field. [Read](frontend/src/useResource.ts) and [write](frontend/src/useMutation.ts) hooks coordinate requests, cancellation and expired sessions. Backend services remain authoritative for validation, access and ownership.
 
 ## Verification
 
@@ -152,7 +163,7 @@ python3.12 -m compileall -q backend/app backend/tests tests
 
 [Setup checks](tests/check_setup.py) render the sample Compose configuration and a custom configuration, check service wiring, ports, credentials and mounts, and verify that an empty password fails. The script ignores the local `.env` and uses only `docker compose config`. Use `docker compose config --quiet` separately to validate your local settings.
 
-The backend suite exercises FastAPI, service rules, token handling, permissions and storage calls with isolated dependencies. The Node suite uses mocked HTTP responses and session storage. The production build runs strict TypeScript checking followed by Vite. Expect 39 Python tests and 21 Node tests at M5. Optional Python lint and formatting checks use `ruff check backend tests` and `ruff format --check backend tests`.
+The backend suite exercises FastAPI, service rules, token handling, permissions and storage calls with isolated dependencies. The Node suite uses mocked HTTP responses and session storage. The production build runs strict TypeScript checking followed by Vite. Expect 39 Python tests and 26 Node tests at M6, including [contrast and frontend regression checks](frontend/tests/quality.test.mjs). Optional Python lint and formatting checks use `ruff check backend tests` and `ruff format --check backend tests`.
 
 With Docker running, the same backend tests are also available in a dedicated image target.
 
@@ -179,7 +190,7 @@ python3.12 -m venv .venv
 .venv/bin/python tests/compose_smoke.py --browser
 ```
 
-[The runner](tests/compose_smoke.py) checks empty tables and health, registers both roles, posts and finds a job, submits an application and probes [database constraints](tests/integrity.sql). It verifies that the application survives a backend restart, that an outage returns 503, and that existing sessions can read and write after database recovery. It then verifies the reviewed application after container recreation. [Jobs](tests/jobs_smoke.py) and [applications](tests/applications_smoke.py) cover additional users, invalid inputs, competing submissions, ownership, private lists, ordering, pagination and closure. [Browser checks](tests/browser_smoke.py) cover the user journeys, keyboard focus, protected routes after logout and four viewport widths. Success requires exit code zero and the corresponding completion messages.
+[The runner](tests/compose_smoke.py) checks empty tables and health, registers both roles, posts and finds a job, submits an application and probes [database constraints](tests/integrity.sql). It verifies that the application survives a backend restart, that an outage returns 503, and that existing sessions can read and write after database recovery. It then verifies the reviewed application after container recreation. [Jobs](tests/jobs_smoke.py) and [applications](tests/applications_smoke.py) cover additional users, invalid inputs, competing submissions, ownership, private lists, ordering, pagination and closure. [Browser checks](tests/browser_smoke.py) cover the user journeys, keyboard focus, error descriptions, character counts, offline retry, protected routes after logout and four viewport widths. See the [M6 review](docs/M6-verification.md) for static checks and remaining browser work. Success requires exit code zero and the corresponding completion messages.
 
 ### Manual end-to-end workflow
 
@@ -190,6 +201,14 @@ Use a disposable local installation started with the README commands. Keep the e
 3. Submit “My experience includes designing energy-efficient materials.” with an optional link such as `https://example.test/resume.pdf`. Verify **Submitted**, the title and date in **My applications**. Repeat submission from the job details and confirm a duplicate message with one dashboard entry.
 4. As the employer, select **View applicants**, verify the email and letter and save **Reviewed**. Refresh the candidate dashboard to verify the change. Close the job and verify removal from public search and continued access to both private records.
 5. Log out of each profile. Use Back, then reload its former private URL. Confirm the login form appears without private data. Repeat with the focused checks below as needed.
+
+### Frontend quality checks
+
+Repeat the relevant steps below at **320, 375, 768 and 1280 CSS pixels** with the same fixtures. Wait for fonts to load. Record the browser, viewport, page, state and any clipped content or overlap. Inspect the heading hierarchy, spacing, button order, card alignment, status labels and contrast. Include long unbroken titles, email addresses and multi-paragraph text. Verify `document.documentElement.scrollWidth <= window.innerWidth`.
+
+- From a fresh page, Tab to **Skip to main content** and press Enter. The next Tab should reach the search field. Use the keyboard to search, open a result, return to the same filters and clear them. Check that offline search shows a recoverable error and **Try again** works after reconnecting.
+- Check keyboard focus on navigation, validation, closure confirmation, cancellation and application feedback. Confirm that a screen reader announces labels, hints, errors and status changes. Verify that every badge is understandable without color.
+- Enter an overlong description or letter, verify the count and warning, then correct it. Test with reduced motion, forced colors and 200% zoom. Check that controls remain reachable and loading feedback remains understandable without animation.
 
 ### Applications browser smoke test
 

@@ -1,3 +1,4 @@
+import { RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { getHealth, type Health } from "./health";
 
@@ -50,10 +51,7 @@ export default function ConnectionStatus() {
         aria-disabled={state === "checking"}
         onClick={state === "checking" ? undefined : () => setState("checking")}
       >
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
-          strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M20 10a8 8 0 1 0-1 6M20 4v6h-6" />
-        </svg>
+        <RefreshCw size={18} aria-hidden="true" />
         {action}
       </button>
     </>

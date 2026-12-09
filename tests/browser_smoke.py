@@ -6,29 +6,92 @@ from playwright.sync_api import expect, sync_playwright
 
 
 def check_layout(page):
+    page.evaluate("document.fonts.ready.then(() => true)")
+    problems = page.evaluate("""() => {
+        const issues = [];
+        if (document.querySelectorAll('main').length !== 1 ||
+            document.querySelectorAll('h1').length !== 1) issues.push('landmarks or page title');
+        const ids = [...document.querySelectorAll('[id]')].map(el => el.id);
+        if (new Set(ids).size !== ids.length) issues.push('duplicate ID');
+        for (const el of document.querySelectorAll('input, textarea, select')) {
+            if (!el.labels?.length) issues.push('missing label on ' + el.name);
+            if (el.getAttribute('aria-invalid') === 'true' && !el.hasAttribute('aria-describedby'))
+                issues.push('missing validation message on ' + el.name);
+        }
+        for (const attr of ['aria-labelledby', 'aria-describedby']) {
+            for (const el of document.querySelectorAll('[' + attr + ']')) {
+                for (const id of el.getAttribute(attr).trim().split(/\\s+/))
+                    if (!document.getElementById(id)) issues.push('missing reference ' + id);
+            }
+        }
+        for (const el of document.querySelectorAll('button, a')) {
+            if (!el.innerText.trim() && !el.getAttribute('aria-label')) issues.push('unnamed control');
+        }
+        return issues;
+    }""")
+    if problems:
+        raise AssertionError(problems)
     for width in (320, 375, 768, 1280):
         page.set_viewport_size({"width": width, "height": 800})
-        if not page.evaluate("""() => {
-            const controls = [...document.querySelectorAll('a, button, input, select, textarea, summary, h1, dd')];
-            return document.documentElement.scrollWidth <= innerWidth &&
-                controls.every((el, index) => {
-                    const box = el.getBoundingClientRect();
-                    if (box.left < 0 || box.right > innerWidth || box.width <= 0) return false;
-                    if (!el.matches('input, textarea') && el.scrollWidth > el.clientWidth + 1) return false;
-                    return controls.slice(index + 1).every(other => {
-                        const b = other.getBoundingClientRect();
-                        return box.right <= b.left || b.right <= box.left ||
-                            box.bottom <= b.top || b.bottom <= box.top;
-                    });
-                });
-        }"""):
-            raise AssertionError(f"Overflow or inaccessible control at {width}px")
+        issue = page.evaluate("""() => {
+            if (document.documentElement.scrollWidth > innerWidth) return 'page overflows';
+            // The skip button is visually hidden until focused. Test it separately.
+            const controls = [...document.querySelectorAll(
+              'a, button:not(.skip), input, select, textarea, summary, h1, h2, dd, .badge'
+            )];
+            for (const [index, el] of controls.entries()) {
+                const box = el.getBoundingClientRect();
+                const name = el.id || el.tagName + ' ' + el.innerText.slice(0, 40);
+                if (box.left < -0.5 || box.right > innerWidth + 0.5 || box.width <= 0)
+                    return name + ' is outside the viewport';
+                if (!el.matches('input, textarea') && el.scrollWidth > el.clientWidth + 1)
+                    return name + ' clips its content';
+                for (const other of controls.slice(index + 1)) {
+                    if (el.contains(other) || other.contains(el)) continue;
+                    const b = other.getBoundingClientRect();
+                    if (box.right > b.left && b.right > box.left && box.bottom > b.top && b.bottom > box.top)
+                        return name + ' overlaps ' + other.tagName;
+                }
+            }
+        }""")
+        if issue:
+            raise AssertionError(f"{issue} at {width}px")
+
+
+def check_guest(page, frontend):
+    page.goto(frontend)
+    expect(page.get_by_role("link", name="Next", exact=True)).to_be_visible()
+    page.keyboard.press("Tab")
+    skip = page.get_by_role("button", name="Skip to main content")
+    expect(skip).to_be_focused()
+    expect(skip).to_be_in_viewport()
+    skip.press("Enter")
+    expect(page.get_by_role("main")).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(page.get_by_label("Job title or company")).to_be_focused()
+    check_layout(page)
+    # Exercise the actual fetch failure and retry controls while retaining the page.
+    page.context.set_offline(True)
+    try:
+        page.get_by_role("button", name="Search", exact=True).click()
+        expect(page.get_by_role("alert")).to_contain_text("Couldn’t reach JobBoard")
+        check_layout(page)
+    finally:
+        page.context.set_offline(False)
+    page.get_by_role("button", name="Try again").click()
+    expect(page.get_by_role("link", name="Next", exact=True)).to_be_visible()
+    page.get_by_role("article").first.get_by_role("link").click()
+    expect(
+        page.get_by_role("link", name="Log in as a candidate to apply")
+    ).to_be_visible()
+    check_layout(page)
 
 
 def check_browser(frontend):
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="chrome")
         page = browser.new_page()
+        check_guest(page, frontend)
         password = secrets.token_urlsafe(16)
         for role in ("Candidate", "Employer"):
             email = f"browser-{role.lower()}@example.test"
@@ -122,21 +185,35 @@ def check_employer(page, browser, password):
     title = "Materials engineer"
     description = "Develop and test sustainable building materials in Ferrara."
     page.get_by_role("link", name="My jobs").click()
+    expect(page.get_by_text("You haven’t posted any jobs yet")).to_be_visible()
+    check_layout(page)
     page.get_by_role("button", name="Post a job").click()
     page.get_by_role("button", name="Publish job").click()
     expect(page.get_by_label("Job title")).to_be_focused()
     expect(page.get_by_role("alert")).to_have_count(6)
+    check_layout(page)
+    description_field = page.get_by_label("Job description")
+    description_field.fill("a" * 5001)
+    expect(description_field).to_have_attribute("aria-invalid", "true")
+    expect(page.get_by_text("over limit")).to_be_visible()
     check_layout(page)
     page.get_by_label("Job title").fill(title)
     page.get_by_label("Company name").fill("North Studio")
     page.get_by_label("Location").fill("Ferrara")
     page.get_by_label("Work mode").select_option("Remote")
     page.get_by_label("Employment type").select_option("Full-time")
-    page.get_by_label("Job description").fill(description)
+    description_field.fill(description)
+    expect(description_field).to_have_attribute("aria-invalid", "false")
     page.get_by_role("button", name="Publish job").click()
     expect(page.get_by_text("Published", exact=True)).to_be_visible()
     check_layout(page)
+    page.get_by_role("link", name="View applicants").click()
+    expect(page.get_by_text("No applications yet")).to_be_visible()
+    check_layout(page)
+    page.get_by_role("link", name="Back to my jobs").click()
     page.get_by_role("button", name="Edit job").click()
+    expect(page.get_by_label("Job title")).to_have_value(title)
+    check_layout(page)
     page.get_by_label("Job title").fill("Senior " + title)
     page.get_by_role("button", name="Save changes").click()
     expect(page.get_by_role("heading", name="Senior " + title)).to_be_visible()
@@ -146,7 +223,8 @@ def check_employer(page, browser, password):
     page.get_by_label("Work mode").select_option("Remote")
     page.get_by_label("Employment type").select_option("Full-time")
     page.get_by_role("button", name="Search").click()
-    expect(page.get_by_text("1 job · Newest first")).to_be_visible()
+    expect(page.get_by_role("status")).to_contain_text("1 job")
+    expect(page.get_by_text("Newest first")).to_be_visible()
     check_layout(page)
     page.get_by_role("link", name="Senior " + title).click()
     expect(page.get_by_text(description)).to_be_visible()
@@ -158,7 +236,10 @@ def check_employer(page, browser, password):
     expect(page.get_by_label("Location")).to_have_value("rra")
     page.get_by_role("link", name="My jobs").click()
     page.get_by_role("button", name="Close job").click()
+    expect(page.get_by_role("button", name="Confirm closure")).to_be_focused()
+    check_layout(page)
     page.get_by_role("button", name="Cancel").click()
+    expect(page.get_by_role("button", name="Close job")).to_be_focused()
     page.get_by_role("button", name="Close job").click()
     page.get_by_role("button", name="Confirm closure").click()
     expect(page.get_by_text("Closed", exact=True)).to_be_visible()
@@ -182,6 +263,9 @@ def check_employer(page, browser, password):
     page.get_by_label("Job title or company").fill("North Studio")
     page.get_by_role("button", name="Search").click()
     expect(page.get_by_role("heading", name="No matching jobs")).to_be_visible()
+    check_layout(page)
+    page.get_by_role("link", name="Clear filters").click()
+    expect(page.get_by_label("Job title or company")).to_have_value("")
 
 
 COVER_LETTER = "My experience includes designing energy-efficient materials."
@@ -204,6 +288,7 @@ def check_submission(page, detail, password, title):
     expect(page.get_by_label("Employment type")).to_have_value("Full-time")
     page.get_by_role("link", name="My applications", exact=True).click()
     expect(page.get_by_text("You haven’t applied for any jobs yet")).to_be_visible()
+    check_layout(page)
     page.goto(detail)
     letter = page.get_by_label("Cover letter")
     resume = page.get_by_label("Résumé URL")
@@ -214,16 +299,21 @@ def check_submission(page, detail, password, title):
     expect(letter).to_be_focused()
     expect(page.get_by_role("alert")).to_have_count(2)
     check_layout(page)
+    letter.fill("  " + "é" * 999 + "🌍  ")
+    expect(page.get_by_text("1000 / 1000")).to_be_visible()
+    expect(letter).to_have_attribute("aria-invalid", "false")
     letter.fill(COVER_LETTER)
     resume.fill(RESUME)
     resume.press("Tab")
     expect(submit).to_be_focused()
     submit.press("Enter")
     expect(page.get_by_role("status")).to_contain_text("Application submitted")
+    check_layout(page)
     page.reload()
     letter.fill(COVER_LETTER)
     submit.click()
     expect(page.get_by_role("status")).to_contain_text("already applied")
+    check_layout(page)
     page.get_by_role("link", name="View my applications").click()
     expect(page.get_by_role("heading", name=title)).to_be_visible()
     expect(page.get_by_text("Submitted", exact=True)).to_be_visible()

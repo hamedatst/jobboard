@@ -9,6 +9,7 @@ export class ApiError extends Error {
       403: "You don’t have permission to manage this job.",
       404: "This posting is no longer available.",
       422: "Check the field values and try again.",
+      503: "JobBoard is temporarily unavailable. Please try again in a moment.",
     };
     super(messages[status] ?? "Couldn’t reach JobBoard. Please try again.");
     this.status = status;

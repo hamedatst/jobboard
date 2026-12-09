@@ -1,138 +1,75 @@
-import type { FormEvent } from "react";
-import ApplicationForm from "../applications/ApplicationForm";
-import type { AuthState } from "../accounts/session";
+import { BriefcaseBusiness, ListFilter, X } from "lucide-react";
+import { EmptyState, Loading } from "../Feedback";
 import { LoadError, Pagination } from "../ListControls";
-import { getJob, getJobs } from "./api";
-import { JobSummary, JobTags } from "./JobSummary";
-import { employmentTypes, pageLink, pageNumber, searchParams, workModes } from "./model";
 import { useResource } from "../useResource";
+import { getJobs } from "./api";
+import { JobSummary } from "./JobSummary";
+import { pageLink, pageNumber, searchParams } from "./model";
+import SearchForm from "./SearchForm";
 
-export function PublicJobs({ params }: { params: URLSearchParams }) {
+export default function PublicJobs({ params }: { params: URLSearchParams }) {
   const filters = searchParams(params);
   const page = pageNumber(params);
   const { result, reload } = useResource(getJobs, pageLink("/jobs", filters, page));
-
-  function search(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const values = searchParams(new FormData(event.currentTarget));
-    const target = pageLink("#/jobs", values, 1);
-    if (window.location.hash === target) reload();
-    else window.location.hash = target;
-  }
+  const searching = filters.size > 0;
+  const emptyTitle =
+    page > 1 ? "No jobs on this page" : searching ? "No matching jobs" : "No open jobs yet";
 
   return (
     <>
-      <h1>Find a job</h1>
-      <form className="search-panel" onSubmit={search} role="search">
-        <label>
-          Job title or company
-          <input name="q" type="search" defaultValue={filters.get("q") ?? ""} />
-        </label>
-        <label>
-          Location
-          <input name="location" type="search" defaultValue={filters.get("location") ?? ""} />
-        </label>
-        <label>
-          Work mode
-          <select name="work_mode" defaultValue={filters.get("work_mode") ?? ""}>
-            <option value="">Any mode</option>
-            {workModes.map((mode) => (
-              <option key={mode}>{mode}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Employment type
-          <select name="employment_type" defaultValue={filters.get("employment_type") ?? ""}>
-            <option value="">Any type</option>
-            {employmentTypes.map((type) => (
-              <option key={type}>{type}</option>
-            ))}
-          </select>
-        </label>
-        <button type="submit">Search</button>
-      </form>
-      <div className="results-bar">
-        <span role="status">
-          {result.state === "loading" && "Loading jobs…"}
-          {result.state === "ready" && (
-            <>
-              {result.data.total} {result.data.total === 1 ? "job" : "jobs"} · Newest first
-            </>
-          )}
-        </span>
-        {filters.size > 0 && <a href="#/jobs">Clear filters</a>}
+      <div className="search-heading">
+        <div className="container">
+          <h1>
+            Find your <span>next job</span>
+          </h1>
+          <p>Explore open roles and apply directly to employers.</p>
+        </div>
       </div>
-      {result.state === "error" && <LoadError error={result.error} retry={reload} />}
-      {result.state === "ready" && (
-        <>
-          {result.data.items.length === 0 && (
-            <div className="empty">
-              <h2>
-                {page > 1
-                  ? "No jobs on this page"
-                  : filters.size
-                    ? "No matching jobs"
-                    : "No open jobs yet"}
-              </h2>
-              {filters.size > 0 && <p>Try a shorter search or clear the filters.</p>}
+      <SearchForm filters={filters} reload={reload} />
+      <section className="container results" aria-label="Job results">
+        <div className="results-bar">
+          {result.state === "loading" && <Loading>Loading jobs…</Loading>}
+          {result.state === "ready" && (
+            <div className="results-meta" role="status">
+              <strong>
+                {result.data.total} {result.data.total === 1 ? "job" : "jobs"}
+              </strong>
+              <span className="sort-order">
+                <ListFilter size={17} aria-hidden="true" />
+                Newest first
+              </span>
             </div>
           )}
-          {result.data.items.map((job) => (
-            <article className="job-card" key={job.id}>
-              <JobSummary job={job} href={pageLink("#/jobs/" + job.id, filters, page)} />
-            </article>
-          ))}
-          <Pagination data={result.data} path="#/jobs" filters={filters} />
-        </>
-      )}
-    </>
-  );
-}
-
-type DetailProps = {
-  id: number;
-  params: URLSearchParams;
-  state: AuthState;
-  loginHref: string;
-  logout: (message: string) => void;
-};
-
-export function JobDetail({ id, params, state, loginHref, logout }: DetailProps) {
-  const { result, reload } = useResource(getJob, "/jobs/" + id);
-  const job = result.state === "ready" ? result.data : null;
-  return (
-    <>
-      <a className="back-link" href={pageLink("#/jobs", searchParams(params), pageNumber(params))}>
-        Back to jobs
-      </a>
-      {result.state === "loading" && <p role="status">Loading job…</p>}
-      {result.state === "error" && <LoadError error={result.error} retry={reload} />}
-      {job && (
-        <article className="job-card job-detail">
-          <h1>{job.title}</h1>
-          <p>
-            {job.company_name} · {job.location}
-          </p>
-          <JobTags job={job} />
-          <p>
-            Posted{" "}
-            <time dateTime={job.created_at}>
-              {new Date(job.created_at).toLocaleDateString("en-GB", { dateStyle: "long" })}
-            </time>
-          </p>
-          <h2>Job description</h2>
-          <p className="description">{job.description}</p>
-        </article>
-      )}
-      {job && state.kind === "guest" && (
-        <p>
-          <a href={loginHref}>Log in as a candidate to apply</a>
-        </p>
-      )}
-      {job && state.kind === "signedIn" && state.user.role === "Candidate" && (
-        <ApplicationForm jobId={job.id} token={state.session.token} logout={logout} />
-      )}
+          {searching && (
+            <a className="clear" href="#/jobs">
+              <X size={16} aria-hidden="true" />
+              Clear filters
+            </a>
+          )}
+        </div>
+        {result.state === "error" && <LoadError error={result.error} retry={reload} />}
+        {result.state === "ready" && (
+          <>
+            {!result.data.items.length && (
+              <EmptyState title={emptyTitle} icon={searching ? undefined : BriefcaseBusiness}>
+                {page === 1 && (
+                  <p>
+                    {searching
+                      ? "Try a different title or remove a filter to see more jobs."
+                      : "New postings will appear here as soon as employers publish them."}
+                  </p>
+                )}
+              </EmptyState>
+            )}
+            {result.data.items.map((job) => (
+              <article className="job-card public-job" key={job.id}>
+                <JobSummary job={job} href={pageLink("#/jobs/" + job.id, filters, page)} />
+              </article>
+            ))}
+            <Pagination data={result.data} path="#/jobs" filters={filters} />
+          </>
+        )}
+      </section>
     </>
   );
 }

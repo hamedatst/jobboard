@@ -36,7 +36,8 @@ export function validateJob(fields: Fields): FieldErrors {
   for (const key of Object.keys(textFields) as Array<keyof typeof textFields>) {
     const { min, max } = textFields[key];
     const size = Array.from(fields[key].trim()).length;
-    if (size < min || size > max) errors[key] = `Enter ${min}–${max} characters.`;
+    if (fields[key].includes("\0")) errors[key] = "Remove unsupported control characters.";
+    else if (size < min || size > max) errors[key] = `Enter ${min}–${max} characters.`;
   }
   if (!workModes.includes(fields.work_mode)) errors.work_mode = "Select a work mode.";
   if (!employmentTypes.includes(fields.employment_type))
@@ -53,8 +54,8 @@ export function searchParams(input: FormData | URLSearchParams) {
   return params;
 }
 
-export function pageNumber(params: URLSearchParams) {
-  const page = Number(params.get("page"));
+export function pageNumber(params: URLSearchParams, key = "page") {
+  const page = Number(params.get(key));
   return Number.isSafeInteger(page) && page > 0 ? page : 1;
 }
 

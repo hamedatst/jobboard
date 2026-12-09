@@ -2,13 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import AccountForm from "./accounts/AccountForm";
 import { pageFor } from "./accounts/session";
 import { useAccount } from "./accounts/useAccount";
-import Brand from "./Brand";
+import { Activity, LockKeyhole } from "lucide-react";
+import AccountSummary from "./accounts/AccountSummary";
+import SiteHeader from "./SiteHeader";
 import { Applicants, MyApplications } from "./applications/ApplicationLists";
 import ConnectionStatus from "./ConnectionStatus";
 import illustration from "./briefcase.svg";
 import EmployerJobs from "./jobs/EmployerJobs";
 import { accountLinks, pageNumber } from "./jobs/model";
-import { JobDetail, PublicJobs } from "./jobs/PublicJobs";
+import JobDetail from "./jobs/JobDetail";
+import PublicJobs from "./jobs/PublicJobs";
 
 const titles = {
   login: "Log in",
@@ -31,6 +34,7 @@ export default function App() {
   const page = pageFor(path, state);
   const links = accountLinks(params, page === "detail" ? path.slice("#/jobs/".length) : undefined);
   const main = useRef<HTMLElement>(null);
+  const previous = useRef({ hash, page });
 
   useEffect(() => {
     const navigate = () => setHash(window.location.hash);
@@ -40,7 +44,9 @@ export default function App() {
 
   useEffect(() => {
     document.title = titles[page] + " · JobBoard";
-    main.current?.focus();
+    if (previous.current.hash === hash && previous.current.page === page) return;
+    previous.current = { hash, page };
+    main.current?.focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }, [page, hash]);
 
@@ -71,6 +77,7 @@ export default function App() {
         <Applicants
           key={hash}
           jobId={Number(path.split("/")[3])}
+          jobsPage={pageNumber(params, "jobs_page")}
           token={state.session.token}
           page={pageNumber(params)}
           logout={logout}
@@ -89,7 +96,8 @@ export default function App() {
     if (page === "forbidden") {
       const candidateOnly = path === "#/me/applications";
       return (
-        <>
+        <section className="empty">
+          <LockKeyhole className="access-icon" aria-hidden="true" size={40} />
           <h1>{candidateOnly ? "Candidate access required" : "Employer access required"}</h1>
           <p>
             {candidateOnly
@@ -97,7 +105,7 @@ export default function App() {
               : "Only employers can manage job postings and review applicants."}
           </p>
           <a href="#/jobs">Browse jobs</a>
-        </>
+        </section>
       );
     }
     return (
@@ -116,36 +124,7 @@ export default function App() {
               onLogin={(session) => loggedIn(session, links.afterLogin)}
             />
           ) : (
-            <>
-              <h1>My account</h1>
-              {state.kind === "signedIn" && (
-                <>
-                  <p role="status" className="intro">
-                    You’re logged in to JobBoard.
-                  </p>
-                  <dl>
-                    <dt>Email address</dt>
-                    <dd>{state.user.email}</dd>
-                    <dt>Account type</dt>
-                    <dd>{state.user.role}</dd>
-                  </dl>
-                </>
-              )}
-              {state.kind === "checking" && <p role="status">Loading your account…</p>}
-              {state.kind === "offline" && (
-                <>
-                  <p role="alert">
-                    We couldn’t load your account. Check your connection and try again.
-                  </p>
-                  <button type="button" onClick={() => loggedIn(state.session)}>
-                    Try again
-                  </button>
-                </>
-              )}
-              <button type="button" onClick={() => logout()}>
-                Log out
-              </button>
-            </>
+            <AccountSummary state={state} retry={() => loggedIn(state.session)} logout={logout} />
           )}
         </section>
         <div className="art">
@@ -158,50 +137,22 @@ export default function App() {
   const accountLayout = ["login", "register", "account", "status"].includes(page);
   return (
     <>
-      <header className="site-header">
-        <div className="site-bar">
-          <a href="#/jobs" aria-label="JobBoard home">
-            <Brand />
-          </a>
-          <nav aria-label="Main">
-            <a href="#/jobs" aria-current={page === "jobs" ? "page" : undefined}>
-              Find jobs
-            </a>
-            {state.kind === "signedIn" && state.user.role === "Candidate" && (
-              <a
-                href="#/me/applications"
-                aria-current={page === "applications" ? "page" : undefined}
-              >
-                My applications
-              </a>
-            )}
-            {state.kind === "signedIn" && state.user.role === "Employer" && (
-              <a href="#/employer/jobs" aria-current={page === "employer" ? "page" : undefined}>
-                My jobs
-              </a>
-            )}
-            {state.kind === "guest" ? (
-              <>
-                <a href={links.login} aria-current={page === "login" ? "page" : undefined}>
-                  Log in
-                </a>
-                <a className="join" href={links.register}>
-                  Create account
-                </a>
-              </>
-            ) : (
-              <a href="#/account" aria-current={page === "account" ? "page" : undefined}>
-                My account
-              </a>
-            )}
-          </nav>
-        </div>
-      </header>
-      <main className={accountLayout ? "account-layout" : "jobs-layout"} ref={main} tabIndex={-1}>
+      <SiteHeader state={state} page={page} links={links} skip={() => main.current?.focus()} />
+      <main
+        className={
+          accountLayout ? "account-layout" : page === "jobs" ? "browse" : "container jobs-layout"
+        }
+        ref={main}
+        tabIndex={-1}
+      >
         {content()}
       </main>
-      <footer>
-        <a href="#/status">Connection status</a>
+      <footer className="container">
+        <span>JobBoard</span>
+        <a className="connection-link" href="#/status">
+          <Activity size={17} aria-hidden="true" />
+          Connection status
+        </a>
       </footer>
     </>
   );

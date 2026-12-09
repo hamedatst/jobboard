@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useFormErrors } from "../useFormErrors";
+import LongTextField from "../LongTextField";
+import { useEffect, useRef, type FormEvent } from "react";
 import {
   employmentTypes,
   textFields,
   validateJob,
   workModes,
-  type FieldErrors,
   type Fields,
   type Job,
 } from "./model";
@@ -18,7 +19,7 @@ type Props = {
 };
 
 export default function JobForm({ job, busy, error, onSave, onCancel }: Props) {
-  const [errors, setErrors] = useState<FieldErrors>({});
+  const { errors, hasErrors, clearField } = useFormErrors();
 
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
@@ -37,15 +38,7 @@ export default function JobForm({ job, busy, error, onSave, onCancel }: Props) {
       work_mode: value("work_mode") as Fields["work_mode"],
       employment_type: value("employment_type") as Fields["employment_type"],
     };
-    const invalid = validateJob(fields);
-    setErrors(invalid);
-    if (Object.keys(invalid).length) {
-      const selector = Object.keys(invalid)
-        .map((key) => "#" + key)
-        .join(",");
-      form.querySelector<HTMLElement>(selector)?.focus();
-      return;
-    }
+    if (hasErrors(form, validateJob(fields))) return;
     onSave(fields);
   }
 
@@ -70,17 +63,35 @@ export default function JobForm({ job, busy, error, onSave, onCancel }: Props) {
   }
 
   return (
-    <>
-      <h1 tabIndex={-1} ref={heading}>
-        {job ? "Edit job" : "Post a job"}
-      </h1>
-      <form className="job-card job-form" onSubmit={submit} noValidate aria-busy={busy}>
+    <div className="editor">
+      <div className="jobs-heading">
+        <div>
+          <h1 tabIndex={-1} ref={heading}>
+            {job ? "Edit job" : "Post a job"}
+          </h1>
+          <p>
+            All fields are required.{" "}
+            {job?.status === "Closed"
+              ? "This posting will stay closed."
+              : "Candidates will see these details on the job page."}
+          </p>
+        </div>
+      </div>
+      <form
+        className="job-card job-form"
+        onSubmit={submit}
+        onChange={clearField}
+        noValidate
+        aria-busy={busy}
+      >
         <fieldset disabled={busy}>
           {(["title", "company_name", "location"] as const).map((name) => (
             <div className="field" key={name}>
               <label htmlFor={name}>{textFields[name].label}</label>
-              <input {...inputProps(name)} type="text" />
-              {fieldError(name)}
+              <input {...inputProps(name)} type="text" aria-describedby={name + "-help"} />
+              <span id={name + "-help"} role={errors[name] ? "alert" : undefined}>
+                {errors[name] ?? textFields[name].min + "–" + textFields[name].max + " characters"}
+              </span>
             </div>
           ))}
           <div className="field">
@@ -103,19 +114,15 @@ export default function JobForm({ job, busy, error, onSave, onCancel }: Props) {
             </select>
             {fieldError("employment_type")}
           </div>
-          <div className="field description-field">
-            <label htmlFor="description">Job description</label>
-            <textarea
-              {...inputProps("description")}
-              rows={8}
-              aria-describedby={errors.description ? "description-error" : "description-hint"}
-            />
-            {errors.description ? (
-              fieldError("description")
-            ) : (
-              <span id="description-hint">30–5,000 characters</span>
-            )}
-          </div>
+          <LongTextField
+            name="description"
+            label="Job description"
+            hint="30–5,000 characters"
+            max={textFields.description.max}
+            initial={job?.description}
+            error={errors.description}
+            rows={8}
+          />
         </fieldset>
         {error && <div role="alert">{error}</div>}
         <div className="job-actions">
@@ -127,6 +134,6 @@ export default function JobForm({ job, busy, error, onSave, onCancel }: Props) {
           </button>
         </div>
       </form>
-    </>
+    </div>
   );
 }

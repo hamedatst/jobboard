@@ -1,62 +1,73 @@
-import { useState, type FormEvent } from "react";
+import { useFormErrors } from "../useFormErrors";
+import { ArrowRight, Send } from "lucide-react";
+import { Notice } from "../Feedback";
+import LongTextField from "../LongTextField";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { submitApplication } from "./api";
 import { validateSubmission, type Access } from "./model";
-import { useApplicationAction } from "./useApplicationAction";
+import { useMutation } from "../useMutation";
 
 export default function ApplicationForm({ jobId, token, logout }: Access & { jobId: number }) {
-  const { busy, error, run } = useApplicationAction(logout);
+  const { busy, error, run, clearError } = useMutation(logout);
   const [submitted, setSubmitted] = useState(false);
-  const [errors, setErrors] = useState<ReturnType<typeof validateSubmission>>({});
+  const { errors, hasErrors, clearField } = useFormErrors();
+
+  const result = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    result.current?.focus();
+  }, [submitted, error]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
+    clearError();
     const form = event.currentTarget;
     const data = new FormData(form);
     const fields = {
       cover_letter: String(data.get("cover_letter") ?? "").trim(),
       resume_url: String(data.get("resume_url") ?? "").trim() || null,
     };
-    const invalid = validateSubmission(fields);
-    setErrors(invalid);
-    const first = Object.keys(invalid)[0];
-    if (first) {
-      form.querySelector<HTMLElement>(`[name="${first}"]`)?.focus();
-      return;
-    }
+    if (hasErrors(form, validateSubmission(fields))) return;
     const saved = await run((signal) => submitApplication(jobId, fields, token, signal));
     if (saved) setSubmitted(true);
   }
 
-  if (submitted || error?.conflict === "already_applied")
+  const closed = error?.conflict === "job_closed" || error?.status === 404;
+  if (submitted || error?.conflict === "already_applied" || closed)
     return (
-      <div className="job-card application-result">
-        <p role="status" className="notice">
-          {submitted ? "Application submitted." : "You’ve already applied for this job."}
-        </p>
-        <a href="#/me/applications">View my applications</a>
+      <div className="job-card application-result" ref={result} tabIndex={-1}>
+        {closed ? (
+          <p role="alert">This job is no longer accepting applications.</p>
+        ) : (
+          <Notice>
+            {submitted ? "Application submitted." : "You’ve already applied for this job."}
+          </Notice>
+        )}
+        <a href={closed ? "#/jobs" : "#/me/applications"}>
+          {closed ? "Find other jobs" : "View my applications"}{" "}
+          <ArrowRight size={17} aria-hidden="true" />
+        </a>
       </div>
     );
-  if (error?.conflict === "job_closed" || error?.status === 404)
-    return <p role="alert">This job is no longer accepting applications.</p>;
 
   return (
-    <form className="job-card job-form" onSubmit={submit} noValidate aria-labelledby="apply-title">
+    <form
+      className="job-card application-form"
+      onSubmit={submit}
+      onChange={clearField}
+      noValidate
+      aria-labelledby="apply-title"
+      aria-busy={busy}
+    >
       <h2 id="apply-title">Apply for this job</h2>
-      <div className="field">
-        <label htmlFor="letter">Cover letter</label>
-        <textarea
-          id="letter"
-          rows={6}
-          name="cover_letter"
-          required
-          readOnly={busy}
-          aria-invalid={!!errors.cover_letter}
-          aria-describedby="letter-help"
-        />
-        <span id="letter-help" role={errors.cover_letter ? "alert" : undefined}>
-          {errors.cover_letter ?? "Write 20–1,000 characters."}
-        </span>
-      </div>
+      <LongTextField
+        name="cover_letter"
+        label="Cover letter"
+        hint="20–1,000 characters"
+        max={1000}
+        error={errors.cover_letter}
+        readOnly={busy}
+      />
       <div className="field">
         <label htmlFor="resume">Résumé URL (optional)</label>
         <input
@@ -75,6 +86,7 @@ export default function ApplicationForm({ jobId, token, logout }: Access & { job
       {error && <div role="alert">{error.message}</div>}
       <div className="job-actions">
         <button type="submit" disabled={busy}>
+          <Send size={17} aria-hidden="true" />
           {busy ? "Submitting…" : "Submit application"}
         </button>
       </div>

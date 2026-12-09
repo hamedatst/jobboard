@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { ApiError } from "../api";
-import type { Access, Application } from "./model";
+import { ApiError } from "./api";
 
-export function useApplicationAction(logout: Access["logout"]) {
+export function useMutation(logout: (message: string) => void) {
   const request = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   useEffect(() => () => request.current?.abort(), []);
 
-  async function run(action: (signal: AbortSignal) => Promise<Application>) {
+  async function run<T>(action: (signal: AbortSignal) => Promise<T>) {
     if (request.current) return;
     const controller = new AbortController();
     request.current = controller;
@@ -28,5 +27,5 @@ export function useApplicationAction(logout: Access["logout"]) {
     }
   }
 
-  return { busy, error, run };
+  return { busy, error, run, clearError: () => setError(null) };
 }
