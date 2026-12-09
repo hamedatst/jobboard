@@ -42,9 +42,9 @@ export function useAccount() {
     return () => controller.abort();
   }, [state, logout]);
 
-  function registered(email: string) {
+  function registered(email: string, loginHref: string) {
     setState({ kind: "guest", email, message: "Account created. Log in to continue." });
-    window.location.hash = "/login";
+    window.location.hash = loginHref;
   }
 
   function loggedIn(session: Session, destination = "/account") {

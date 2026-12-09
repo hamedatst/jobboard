@@ -88,3 +88,22 @@ test("HTTP failures and unexpected roles never expose server data", async (t) =>
       error instanceof AccountError && error.status === status && !error.message.includes("private"));
   }
 });
+
+test("logout guards every private route after navigation and reload for either role", (t) => {
+  const values = useStorage(t);
+  for (const [role, routes] of [
+    ["Employer", ["#/account", "#/employer/jobs", "#/employer/jobs/7/applications"]],
+    ["Candidate", ["#/account", "#/me/applications"]],
+  ]) {
+    const session = { token: "temporary", expiresAt: Date.now() + 60_000 };
+    beginSession(session);
+    const signedIn = { kind: "signedIn", session, user: { ...user, role } };
+    const guest = signOut();
+    assert.equal(values.size, 0);
+    for (const route of routes) {
+      assert.ok(!["forbidden", "login"].includes(pageFor(route, signedIn)));
+      assert.equal(pageFor(route, guest), "login");
+      assert.equal(pageFor(route, restoreSession()), "login");
+    }
+  }
+});

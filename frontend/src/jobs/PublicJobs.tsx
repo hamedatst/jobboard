@@ -94,10 +94,11 @@ type DetailProps = {
   id: number;
   params: URLSearchParams;
   state: AuthState;
+  loginHref: string;
   logout: (message: string) => void;
 };
 
-export function JobDetail({ id, params, state, logout }: DetailProps) {
+export function JobDetail({ id, params, state, loginHref, logout }: DetailProps) {
   const { result, reload } = useResource(getJob, "/jobs/" + id);
   const job = result.state === "ready" ? result.data : null;
   return (
@@ -126,7 +127,7 @@ export function JobDetail({ id, params, state, logout }: DetailProps) {
       )}
       {job && state.kind === "guest" && (
         <p>
-          <a href={`#/login?job=${job.id}`}>Log in as a candidate to apply</a>
+          <a href={loginHref}>Log in as a candidate to apply</a>
         </p>
       )}
       {job && state.kind === "signedIn" && state.user.role === "Candidate" && (

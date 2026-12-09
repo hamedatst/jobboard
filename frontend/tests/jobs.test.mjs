@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { getJob, getJobs, JobError, saveJob } from "../src/jobs/api.ts";
-import { pageLink, pageNumber, searchParams, validateJob } from "../src/jobs/model.ts";
+import {
+  accountLinks,
+  pageLink,
+  pageNumber,
+  searchParams,
+  validateJob,
+} from "../src/jobs/model.ts";
 import { pageFor } from "../src/accounts/session.ts";
 
 const fields = {
@@ -102,4 +108,31 @@ test("job API failures hide internal details and preserve status", async (t) => 
         error instanceof JobError && error.status === status && !error.message.includes("private"),
     );
   }
+});
+
+test("guest registration and login return to the posting and original search page", () => {
+  const params = new URLSearchParams(
+    "q=R%26D&location=Rome&work_mode=Remote&employment_type=Internship&page=2",
+  );
+  const guest = accountLinks(params, "17");
+  const from = (link) => accountLinks(new URLSearchParams(link.split("?")[1]));
+  const registration = from(guest.login);
+  const login = from(registration.register);
+  assert.equal(
+    guest.login,
+    "#/login?q=R%26D&location=Rome&work_mode=Remote&employment_type=Internship&job=17&page=2",
+  );
+  assert.equal(login.login, guest.login);
+  assert.equal(login.afterLogin, "#/jobs/17?" + params);
+  assert.equal(from(login.login).afterLogin, login.afterLogin);
+});
+
+test("account destinations allow only local job identifiers and search fields", () => {
+  for (const job of ["", "0", "1.5", "-7", "//example.test", "1#/account", "9".repeat(30)]) {
+    const links = accountLinks(new URLSearchParams({ job, next: "https://example.test" }));
+    assert.deepEqual(links, { login: "#/login", register: "#/register", afterLogin: "#/account" });
+  }
+  const links = accountLinks(new URLSearchParams("job=1&token=secret&page=-1&next=other"));
+  assert.equal(links.login, "#/login?job=1");
+  assert.equal(links.afterLogin, "#/jobs/1");
 });

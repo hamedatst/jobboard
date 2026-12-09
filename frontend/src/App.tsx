@@ -7,7 +7,7 @@ import { Applicants, MyApplications } from "./applications/ApplicationLists";
 import ConnectionStatus from "./ConnectionStatus";
 import illustration from "./briefcase.svg";
 import EmployerJobs from "./jobs/EmployerJobs";
-import { pageNumber } from "./jobs/model";
+import { accountLinks, pageNumber } from "./jobs/model";
 import { JobDetail, PublicJobs } from "./jobs/PublicJobs";
 
 const titles = {
@@ -29,6 +29,7 @@ export default function App() {
   const params = new URLSearchParams(query);
   const { state, registered, loggedIn, logout } = useAccount();
   const page = pageFor(path, state);
+  const links = accountLinks(params, page === "detail" ? path.slice("#/jobs/".length) : undefined);
   const main = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -51,6 +52,7 @@ export default function App() {
           key={hash}
           id={Number(path.slice("#/jobs/".length))}
           params={params}
+          loginHref={links.login}
           state={state}
           logout={logout}
         />
@@ -109,11 +111,9 @@ export default function App() {
               registering={page === "register"}
               email={state.email}
               message={state.message}
-              onRegistered={registered}
-              onLogin={(session) => {
-                const job = params.get("job");
-                loggedIn(session, job && /^\d+$/.test(job) ? "/jobs/" + job : "/account");
-              }}
+              switchHref={page === "register" ? links.login : links.register}
+              onRegistered={(email) => registered(email, links.login)}
+              onLogin={(session) => loggedIn(session, links.afterLogin)}
             />
           ) : (
             <>
@@ -182,10 +182,10 @@ export default function App() {
             )}
             {state.kind === "guest" ? (
               <>
-                <a href="#/login" aria-current={page === "login" ? "page" : undefined}>
+                <a href={links.login} aria-current={page === "login" ? "page" : undefined}>
                   Log in
                 </a>
-                <a className="join" href="#/register">
+                <a className="join" href={links.register}>
                   Create account
                 </a>
               </>

@@ -1,12 +1,11 @@
 import unittest
 from unittest.mock import patch
 
-from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from test_accounts import MemoryUsers
 
-from app.api.auth import for_role
 from app.data.database import DatabaseUnavailable
+from app.jobs import JobPage
 from app.main import app
 from app.services.accounts import Accounts, Role
 from app.services.security import TOKEN_LIFETIME
@@ -68,24 +67,21 @@ class AuthApiTests(unittest.TestCase):
             self.client.post("/api/auth/login", json=self.body).status_code, 422
         )
 
-    def test_authentication_and_role_authorization(self):
-        # Exercise the real permission dependency without adding production endpoints.
-        protected = FastAPI()
-
-        @protected.get("/employer", dependencies=[Depends(for_role(Role.EMPLOYER))])
-        def employer_only():
-            return {"ok": True}
-
-        client = self.enterContext(TestClient(protected))
-        self.assertEqual(client.get("/employer").status_code, 401)
+    @patch("app.data.jobs.owned", return_value=JobPage(items=[], total=0))
+    def test_authentication_and_role_authorization(self, owned):
+        path = "/api/employer/jobs"
+        self.assertEqual(self.client.get(path).status_code, 401)
         for role, expected in [(Role.EMPLOYER, 200), (Role.CANDIDATE, 403)]:
             email = f"{role}@example.test"
-            self.accounts.register(email, "password", role)
+            user = self.accounts.register(email, "password", role)
             token = self.accounts.login(email, "password")
-            response = client.get(
-                "/employer", headers={"Authorization": f"Bearer {token}"}
+            response = self.client.get(
+                path, headers={"Authorization": f"Bearer {token}"}
             )
             self.assertEqual(response.status_code, expected)
+            if role == Role.EMPLOYER:
+                self.assertEqual(owned.call_args.args[0], user.id)
+        owned.assert_called_once()
 
     def test_missing_invalid_and_expired_tokens(self):
         for auth in ["", "Basic abc", "Bearer", "Bearer bad-token"]:

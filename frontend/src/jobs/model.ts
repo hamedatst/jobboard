@@ -64,3 +64,20 @@ export function pageLink(path: string, filters: URLSearchParams, page: number) {
   else params.delete("page");
   return params.size ? path + "?" + params : path;
 }
+
+// Keep the selected posting and its results page across registration and login.
+// Build local destinations from known fields so a URL cannot supply a redirect.
+export function accountLinks(params: URLSearchParams, jobId = params.get("job")) {
+  if (!jobId || !/^[1-9]\d*$/.test(jobId) || !Number.isSafeInteger(Number(jobId))) {
+    return { login: "#/login", register: "#/register", afterLogin: "#/account" };
+  }
+  const filters = searchParams(params);
+  const page = pageNumber(params);
+  const afterLogin = pageLink("#/jobs/" + jobId, filters, page);
+  filters.set("job", jobId);
+  return {
+    login: pageLink("#/login", filters, page),
+    register: pageLink("#/register", filters, page),
+    afterLogin,
+  };
+}

@@ -5,8 +5,9 @@ import json
 import os
 import secrets
 import subprocess
+import time
 from pathlib import Path
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -70,6 +71,29 @@ def expect_health(base, code, status):
     print(f"{base}/api/health returned {code} {status}")
 
 
+def wait_until_ready(base):
+    # A process restart can briefly refuse connections or return a proxy error.
+    deadline = time.monotonic() + 60
+    while True:
+        try:
+            expect_health(base, 200, "ok")
+            return
+        except (URLError, ConnectionError, TimeoutError, AssertionError, ValueError):
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(1)
+
+
+def contains_credentials(value):
+    if isinstance(value, dict):
+        return bool({"password", "password_hash"} & value.keys()) or any(
+            contains_credentials(item) for item in value.values()
+        )
+    if isinstance(value, list):
+        return any(contains_credentials(item) for item in value)
+    return False
+
+
 def api(base, path, expected, body=None, token=None, method=None):
     headers = {"Content-Type": "application/json"}
     if token:
@@ -85,8 +109,8 @@ def api(base, path, expected, body=None, token=None, method=None):
         if (
             response.status
             not in (expected if isinstance(expected, tuple) else (expected,))
-            or "password" in result
-            or "password_hash" in result
+            or response.headers.get_content_type() != "application/json"
+            or contains_credentials(result)
         ):
             raise AssertionError(
                 f"{path}: expected safe HTTP {expected}, got {response.status}"
@@ -101,6 +125,7 @@ def auth(base, path, expected, body=None, token=None):
 def check_accounts(base, password):
     auth(base, "me", 401)
     auth(base, "me", 401, token="invalid")
+    sessions = {}
     for role in ["Employer", "Candidate"]:
         email = role.lower() + "@example.test"
         credentials = {"email": email, "password": password}
@@ -118,6 +143,7 @@ def check_accounts(base, password):
         ]
         if auth(base, "me", 200, token=token) != user:
             raise AssertionError("Bearer token returned a different account")
+        sessions[role] = (user, token)
     if (
         sql(
             "SELECT count(DISTINCT password_hash) FROM users WHERE password_hash LIKE 'pbkdf2_sha256$%'"
@@ -128,10 +154,97 @@ def check_accounts(base, password):
     print(
         "Account validation, registration, login, bearer authentication and password storage passed"
     )
-    return token, user
+    return sessions
+
+
+def check_persistence(frontend, password, sessions):
+    owner, employer_token = sessions["Employer"]
+    candidate, token = sessions["Candidate"]
+    fields = {
+        "title": "Test job",
+        "company_name": "Test employer",
+        "description": "Temporary persistence test description",
+        "location": "Ferrara",
+        "work_mode": "Remote",
+        "employment_type": "Full-time",
+    }
+    job = api(frontend, "jobs", 201, fields, employer_token)
+    assert job["employer_id"] == owner["id"] and job["status"] == "Published"
+    path = f"jobs/{job['id']}"
+    search = "jobs?q=EmPloyer&location=RRA&work_mode=Remote&employment_type=Full-time"
+    assert api(frontend, search, 200)["items"] == [job]
+    assert api(frontend, path, 200) == job
+    applications = path + "/applications"
+    letter = {"cover_letter": "Temporary test cover letter"}
+    entry = api(frontend, applications, 201, letter, token)
+    assert entry["status"] == "Submitted" and entry["resume_url"] is None
+    assert entry["job_id"] == job["id"] and entry["candidate_id"] == candidate["id"]
+    review = f"applications/{entry['id']}/status"
+    change = {"status": "Reviewed"}
+    sql((ROOT / "tests" / "integrity.sql").read_text())
+
+    def check_records():
+        assert api(frontend, path, 200) == job
+        assert api(frontend, "me/applications", 200, token=token)["items"] == [
+            entry | {"job_title": job["title"]}
+        ]
+        assert api(frontend, applications, 200, token=employer_token)["items"] == [
+            entry | {"candidate_email": candidate["email"]}
+        ]
+
+    def sign_in_again(user, old_token):
+        auth(frontend, "me", 401, token=old_token)
+        credentials = {"email": user["email"], "password": password}
+        fresh = auth(frontend, "login", 200, credentials)["access_token"]
+        assert auth(frontend, "me", 200, token=fresh) == user
+        return fresh
+
+    compose("restart", "backend")
+    backend = url("backend", 8000)
+    wait_until_ready(backend)
+    wait_until_ready(frontend)
+    token = sign_in_again(candidate, token)
+    employer_token = sign_in_again(owner, employer_token)
+    check_records()
+    api(frontend, applications, 409, letter, token)
+
+    compose("stop", "db")
+    expect_health(backend, 503, "unavailable")
+    expect_health(frontend, 503, "unavailable")
+    auth(backend, "me", 503, token=token)
+    api(frontend, "jobs", 503)
+    api(frontend, "me/applications", 503, token=token)
+    api(frontend, review, 503, change, employer_token, "PATCH")
+    compose("up", "--wait", "--wait-timeout", "90", "db")
+    wait_until_ready(backend)
+    wait_until_ready(frontend)
+    assert auth(backend, "me", 200, token=token) == candidate
+    check_records()
+    reviewed = api(frontend, review, 200, change, employer_token, "PATCH")
+    assert reviewed == entry | change | {"updated_at": reviewed["updated_at"]}
+    entry = reviewed
+    check_records()
+
+    compose("down")
+    compose("up", "--wait", "--wait-timeout", "120")
+    frontend = url("frontend", 80)
+    wait_until_ready(frontend)
+    token = sign_in_again(candidate, token)
+    employer_token = sign_in_again(owner, employer_token)
+    check_records()
+    api(frontend, applications, 409, letter, token)
+    assert sql("SELECT count(*) FROM applications") == "1"
+    print(
+        "API workflow, integrity, backend restart, outage recovery and volume persistence passed"
+    )
+    return frontend, token
 
 
 def main():
+    if not __debug__:
+        raise RuntimeError(
+            "Run the smoke suite without Python optimization so assertions execute."
+        )
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--browser", action="store_true", help="Also run the Playwright checks"
@@ -147,72 +260,24 @@ def main():
         with urlopen(frontend, timeout=10) as response:
             if b'<div id="root">' not in response.read():
                 raise AssertionError("Missing frontend entry point")
-        expect_health(frontend, 200, "ok")
+        wait_until_ready(frontend)
         expect_health(backend, 200, "ok")
+        assert api(frontend, "jobs", 200) == {
+            "page": 1,
+            "page_size": 10,
+            "total": 0,
+            "items": [],
+        }
+        assert sql("SELECT count(*) FROM users") == "0"
+        assert sql("SELECT count(*) FROM applications") == "0"
         password = secrets.token_urlsafe(16)
-        token, user = check_accounts(frontend, password)
-        sql("""
-            INSERT INTO jobs (employer_id, title, company_name, description, location,
-                              work_mode, employment_type)
-                SELECT id, 'Test job', 'Test employer', 'Temporary persistence test description',
-                       'Ferrara', 'Remote', 'Full-time' FROM users WHERE role = 'Employer';
-        """)
-        job_id = int(sql("SELECT id FROM jobs"))
-        submitted = api(
-            frontend,
-            f"jobs/{job_id}/applications",
-            201,
-            {"cover_letter": "Temporary test cover letter"},
-            token,
-        )
-        assert submitted["status"] == "Submitted" and submitted["resume_url"] is None
-
-        compose("stop", "db")
-        expect_health(backend, 503, "unavailable")
-        expect_health(frontend, 503, "unavailable")
-        auth(backend, "me", 503, token=token)
-        api(backend, "me/applications", 503, token=token)
-        compose("up", "--wait", "--wait-timeout", "90", "db")
-        expect_health(backend, 200, "ok")
-        expect_health(frontend, 200, "ok")
-
-        if auth(backend, "me", 200, token=token) != user:
-            raise AssertionError("Current user did not recover with PostgreSQL")
-
-        assert api(frontend, "me/applications", 200, token=token)["items"] == [
-            submitted | {"job_title": "Test job"}
-        ]
-        compose("down")
-        compose("up", "--wait", "--wait-timeout", "120")
-        expect_health(url("frontend", 80), 200, "ok")
-        result = sql("""
-            SELECT e.email, j.title, j.status, c.email, a.status
-            FROM applications a JOIN jobs j ON j.id = a.job_id
-            JOIN users e ON e.id = j.employer_id JOIN users c ON c.id = a.candidate_id;
-        """)
-        if (
-            result
-            != "employer@example.test|Test job|Published|candidate@example.test|Submitted"
-        ):
-            raise AssertionError(
-                "Related rows or their defaults did not survive recreation"
-            )
-        frontend = url("frontend", 80)
-        auth(frontend, "me", 401, token=token)
-        login = auth(
-            frontend, "login", 200, {"email": user["email"], "password": password}
-        )
-        if auth(frontend, "me", 200, token=login["access_token"]) != user:
-            raise AssertionError("Account did not survive container recreation")
-        assert api(frontend, "me/applications", 200, token=login["access_token"])[
-            "items"
-        ] == [submitted | {"job_title": "Test job"}]
-        print("Startup, recovery and persistence passed")
+        sessions = check_accounts(frontend, password)
+        frontend, token = check_persistence(frontend, password, sessions)
         from applications_smoke import check_applications
         from jobs_smoke import check_jobs
 
-        check_jobs(frontend, api, sql, password, login["access_token"])
-        check_applications(frontend, api, sql, password, login["access_token"])
+        check_jobs(frontend, api, sql, password, token)
+        check_applications(frontend, api, sql, password, token)
         if args.browser:
             from browser_smoke import check_browser
 

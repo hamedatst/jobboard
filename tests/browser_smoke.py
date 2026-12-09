@@ -75,17 +75,7 @@ def check_browser(frontend):
                 expect(
                     page.get_by_role("heading", name="Employer access required")
                 ).to_be_visible()
-            page.get_by_role("link", name="My account").click()
-            page.get_by_role("button", name="Log out").click()
-            expect(page.get_by_role("status")).to_contain_text("logged out")
-            if page.evaluate("sessionStorage.getItem('jobboard.session')") is not None:
-                raise AssertionError("Logout retained the token")
-            page.go_back()
-            expect(page.get_by_role("button", name="Log in")).to_be_visible()
-            expect(page.get_by_text(email, exact=True)).to_have_count(0)
-            page.goto(frontend + "/#/account")
-            page.reload()
-            expect(page.get_by_role("button", name="Log in")).to_be_visible()
+            check_logout(page, frontend, email)
         page.goto(frontend)
         expect(page.get_by_role("link", name="Next", exact=True)).to_be_visible()
         check_layout(page)
@@ -95,6 +85,37 @@ def check_browser(frontend):
         expect(page.get_by_text("Page 1 of 2")).to_be_visible()
         browser.close()
     print("Browser account, job, application, keyboard and four-width checks passed")
+
+
+def check_logout(page, frontend, email):
+    page.get_by_role("link", name="My account").click()
+    expect(page.get_by_text(email, exact=True)).to_be_visible()
+    token = page.evaluate(
+        "JSON.parse(sessionStorage.getItem('jobboard.session')).token"
+    )
+    page.get_by_role("button", name="Log out").click()
+    expect(page.get_by_role("status")).to_contain_text("logged out")
+    if page.evaluate("sessionStorage.getItem('jobboard.session')") is not None:
+        raise AssertionError("Logout retained the token")
+    page.go_back()
+    expect(page.get_by_role("button", name="Log in")).to_be_visible()
+    expect(page.get_by_text(email, exact=True)).to_have_count(0)
+    for path in [
+        "account",
+        "employer/jobs",
+        "employer/jobs/1/applications",
+        "me/applications",
+    ]:
+        page.goto(frontend + "/#/" + path)
+        page.reload()
+        expect(page.get_by_role("button", name="Log in")).to_be_visible()
+        expect(page.get_by_role("link", name="My account")).to_have_count(0)
+        expect(page.get_by_role("article")).to_have_count(0)
+    # Client logout must leave a separately retained token usable until expiry.
+    response = page.request.get(
+        frontend + "/api/auth/me", headers={"Authorization": "Bearer " + token}
+    )
+    assert response.status == 200 and response.json()["email"] == email
 
 
 def check_employer(page, browser, password):
@@ -170,10 +191,17 @@ RESUME = "https://example.test/resume.pdf"
 def check_submission(page, detail, password, title):
     page.goto(detail)
     page.get_by_role("link", name="Log in as a candidate to apply").click()
+    page.get_by_role("link", name="Create an account", exact=True).click()
+    page.get_by_role("main").get_by_role("link", name="Log in", exact=True).click()
     page.get_by_label("Email address").fill("browser-candidate@example.test")
     page.get_by_label("Password").fill(password)
     page.get_by_role("button", name="Log in").click()
     expect(page.get_by_role("heading", name=title)).to_be_visible()
+    page.get_by_role("link", name="Back to jobs").click()
+    expect(page.get_by_label("Job title or company")).to_have_value("NORTH")
+    expect(page.get_by_label("Location")).to_have_value("rra")
+    expect(page.get_by_label("Work mode")).to_have_value("Remote")
+    expect(page.get_by_label("Employment type")).to_have_value("Full-time")
     page.get_by_role("link", name="My applications", exact=True).click()
     expect(page.get_by_text("You haven’t applied for any jobs yet")).to_be_visible()
     page.goto(detail)

@@ -1,6 +1,8 @@
-# JobBoard · M4 applications and review
+# JobBoard · M5 integrated functional evaluation
 
 JobBoard runs a React and TypeScript frontend, one [layered FastAPI monolith](docs/architecture-monolith.md), and a persistent PostgreSQL database. Guests and registered users can browse and search published jobs. Candidates can apply and track submissions. Employers can manage their own postings and review applicants. The account and connection screens are available from the shared navigation and footer. [SRS](docs/SRS.md)
+
+[Start locally](#start-locally) · [Verification](#verification) · [Manual workflow](#manual-end-to-end-workflow) · [M5 results and remaining checks](docs/M5-verification.md)
 
 ## Start locally
 
@@ -25,7 +27,7 @@ Install Docker Desktop or Docker Engine with Docker Compose v2.20 or newer. Star
 
 Both requests should return HTTP 200 and `{"status":"ok"}`. For subsequent builds and starts, use `docker compose up -d --build --wait --wait-timeout 120`. To diagnose startup failures, run `docker compose logs --tail=100 db backend frontend`.
 
-Existing M1–M3 installations can keep their `.env` and volume. Rebuild both applications with the command above. M4 uses the original database schema and environment variables.
+Existing M1–M4 installations can keep their `.env` and volume. Rebuild both applications with the command above. M5 uses the original database schema and environment variables.
 
 ### Configuration
 
@@ -81,7 +83,7 @@ curl -G http://127.0.0.1:8000/api/jobs --data-urlencode 'q=engineer' --data-urle
 
 ## Applying and reviewing
 
-As a **Candidate**, open a published job and use **Apply for this job**. Enter a cover letter of 20–1,000 characters, optionally add a full HTTP or HTTPS résumé link, and select **Submit application**. A guest can follow the login link on a posting to return to it after signing in. [My applications](http://127.0.0.1:5173/#/me/applications) shows the job title, submission date and current status. Reopen or refresh the page to see changes made by an employer.
+As a **Candidate**, open a published job and use **Apply for this job**. Enter a cover letter of 20–1,000 characters, optionally add a full HTTP or HTTPS résumé link, and select **Submit application**. A guest can follow the login link on a posting, register if needed, and return to it after signing in. **Back to jobs** restores the original filters and page. [My applications](http://127.0.0.1:5173/#/me/applications) shows the job title, submission date and current status. Reopen or refresh the page to see changes made by an employer.
 
 As the **Employer** who posted the job, open **My jobs** and select **View applicants** on the posting. Each entry shows the candidate email, submission date, letter, status and any résumé link. Choose **Submitted**, **Reviewed** or **Rejected** and select **Save status**. Closing a job ends new submissions. Both parties retain access to their records, and the employer can continue reviewing them.
 
@@ -98,7 +100,7 @@ Both lists accept positive `page` and `page_size` values (defaults 1 and 10), wi
 
 ## Accounts and access
 
-Open [Create account](http://127.0.0.1:5173/#/register), choose **Candidate** or **Employer**, and enter an email address and a password of at least eight characters. Registration takes you to [Log in](http://127.0.0.1:5173/#/login) with the email filled in. A successful login opens [My account](http://127.0.0.1:5173/#/account), which displays the email and role returned by the backend. **Log out** returns to login. All screens link back to [Connection status](http://127.0.0.1:5173/#/status).
+Open [Create account](http://127.0.0.1:5173/#/register), choose **Candidate** or **Employer**, and enter an email address and a password of at least eight characters. Registration takes you to [Log in](http://127.0.0.1:5173/#/login) with the email filled in. A login started outside a posting opens [My account](http://127.0.0.1:5173/#/account), which displays the email and role returned by the backend. **Log out** returns to login. All screens link back to [Connection status](http://127.0.0.1:5173/#/status).
 
 ### HTTP contract
 
@@ -132,24 +134,44 @@ PostgreSQL failures return a generic 503. Validation responses omit submitted va
 
 ## Verification
 
-### Automated checks
+### Unit tests, configuration and build
 
-Run the backend tests in a dedicated Docker build target. These tests use an in-memory account store and simulated database connections. They exercise registration, validation, credentials, role dependencies, token expiry, safe errors, M1 health recovery, job input boundaries, application submission, duplicate and closed-job responses, candidate privacy, review permissions and ownership.
+Run these commands from the repository root with Python 3.12, Node.js 24 or 26, npm and the Docker Compose CLI. These checks do not start services or require a Docker engine. Use a fresh checkout for a clean install. The commands create an isolated backend environment and install frontend packages from the lockfile.
+
+```sh
+python3.12 tests/check_setup.py
+python3.12 -m venv backend/.venv
+backend/.venv/bin/python -m pip install -r backend/requirements-test.txt
+backend/.venv/bin/python -m pip check
+(cd backend && .venv/bin/python -m unittest discover -s tests -v)
+npm --prefix frontend ci --no-audit --no-fund
+npm --prefix frontend test
+npm --prefix frontend run build
+python3.12 -m compileall -q backend/app backend/tests tests
+```
+
+[Setup checks](tests/check_setup.py) render the sample Compose configuration and a custom configuration, check service wiring, ports, credentials and mounts, and verify that an empty password fails. The script ignores the local `.env` and uses only `docker compose config`. Use `docker compose config --quiet` separately to validate your local settings.
+
+The backend suite exercises FastAPI, service rules, token handling, permissions and storage calls with isolated dependencies. The Node suite uses mocked HTTP responses and session storage. The production build runs strict TypeScript checking followed by Vite. Expect 39 Python tests and 21 Node tests at M5. Optional Python lint and formatting checks use `ruff check backend tests` and `ruff format --check backend tests`.
+
+With Docker running, the same backend tests are also available in a dedicated image target.
 
 ```sh
 docker build --target test -t jobboard-backend-test ./backend
 docker run --rm jobboard-backend-test
 ```
 
-With Python 3.12 installed, run the end-to-end Compose smoke test from the repository root.
+### Integrated smoke tests for the external runner
+
+Run one of the following procedures with a working Docker engine, Compose and Python 3.12. Use Python with assertions enabled. Both procedures build the stack and use a disposable project with random credentials, ephemeral loopback ports and a new database volume. The suite stops its own database, restarts the backend and recreates its containers. Cleanup removes only that project's containers and volume.
+
+For the API, database, persistence and recovery checks, run the following command.
 
 ```sh
 python3.12 tests/compose_smoke.py
 ```
 
-It uses a random project name, generated credentials, ephemeral loopback ports and a separate volume. It registers both roles, checks validation, duplicate emails, password storage, login and bearer identity, and exercises direct and proxied HTTP 200 → 503 → 200 health responses across a database outage. It also checks account recovery and persistence after container recreation. The jobs scenario checks two employers, candidate restrictions, existing application retention, filtering and stable pagination with tied timestamps. The [application scenario](tests/applications_smoke.py) covers two candidates and two employers, simultaneous duplicate attempts, pagination, status changes, privacy and retention after closure. The suite also reads an API-created application after a database outage and after recreating the containers. Cleanup removes only that test project's containers and volume.
-
-For an automated browser run, install Google Chrome and the optional Python Playwright package. The following commands use a dedicated virtual environment in the repository root. The browser test runs against the disposable Compose project and covers both roles, job creation through closure, public search and pagination, candidate submission and tracking, review after closure, all four viewport widths, keyboard focus, reload and logout.
+To include the browser workflow in the same run, use an installed Google Chrome and install the optional Playwright package in a separate environment.
 
 ```sh
 python3.12 -m venv .venv
@@ -157,14 +179,17 @@ python3.12 -m venv .venv
 .venv/bin/python tests/compose_smoke.py --browser
 ```
 
-To run development checks outside Docker, use Python 3.12 and Node.js 24 with npm.
+[The runner](tests/compose_smoke.py) checks empty tables and health, registers both roles, posts and finds a job, submits an application and probes [database constraints](tests/integrity.sql). It verifies that the application survives a backend restart, that an outage returns 503, and that existing sessions can read and write after database recovery. It then verifies the reviewed application after container recreation. [Jobs](tests/jobs_smoke.py) and [applications](tests/applications_smoke.py) cover additional users, invalid inputs, competing submissions, ownership, private lists, ordering, pagination and closure. [Browser checks](tests/browser_smoke.py) cover the user journeys, keyboard focus, protected routes after logout and four viewport widths. Success requires exit code zero and the corresponding completion messages.
 
-```sh
-(cd backend && python3.12 -m venv .venv && .venv/bin/python -m pip install -r requirements-test.txt && .venv/bin/python -m unittest discover -s tests -v)
-(cd frontend && npm ci && npm test && npm run build)
-```
+### Manual end-to-end workflow
 
-The Node tests use the built-in test runner, mocked fetch responses and simulated session storage. They can run offline before installation. The Python account service tests can also run offline with `(cd backend && python3.12 -m unittest discover -s tests -p test_accounts.py -v)`. The frontend image build also runs the strict TypeScript check and Vite build.
+Use a disposable local installation started with the README commands. Keep the employer and candidate signed in using separate browser profiles. Use fresh addresses on repeat runs. The following example starts with an empty database.
+
+1. Register and log in as an **Employer**. In **My jobs**, publish **Materials engineer** for **North Studio** in **Ferrara**. Select **Remote** and **Full-time**. Use “Develop and test sustainable building materials in Ferrara.” as the description. Edit the title to **Senior materials engineer**.
+2. As a guest in the other profile, search for `NORTH`, location `rra`, **Remote** and **Full-time**. Open the matching job and verify its full description. Follow **Log in as a candidate to apply**, create a **Candidate** account and log in. Verify the posting reopens. Choose **Back to jobs**, verify all filters remain and reopen the posting.
+3. Submit “My experience includes designing energy-efficient materials.” with an optional link such as `https://example.test/resume.pdf`. Verify **Submitted**, the title and date in **My applications**. Repeat submission from the job details and confirm a duplicate message with one dashboard entry.
+4. As the employer, select **View applicants**, verify the email and letter and save **Reviewed**. Refresh the candidate dashboard to verify the change. Close the job and verify removal from public search and continued access to both private records.
+5. Log out of each profile. Use Back, then reload its former private URL. Confirm the login form appears without private data. Repeat with the focused checks below as needed.
 
 ### Applications browser smoke test
 
@@ -197,4 +222,4 @@ The Node tests use the built-in test runner, mocked fetch responses and simulate
 4. Run `docker compose up -d --wait db`. Choose **Try again**. Expect **All systems ready** and HTTP 200 without restarting the backend.
 5. Set the browser network to offline while the page is open and recheck. Verify **Connection failed**. Restore connectivity, retry and verify success.
 
-See the [M4 verification results](docs/M4-verification.md), [M3 verification results](docs/M3-verification.md), [M2 verification results](docs/M2-verification.md) and [M1 verification results](docs/M1-verification.md) for recorded outcomes and remaining limitations.
+See the [M5 verification results](docs/M5-verification.md), [M4 verification results](docs/M4-verification.md), [M3 verification results](docs/M3-verification.md), [M2 verification results](docs/M2-verification.md) and [M1 verification results](docs/M1-verification.md) for recorded outcomes and remaining limitations.

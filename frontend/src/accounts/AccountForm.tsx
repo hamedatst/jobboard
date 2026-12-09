@@ -4,13 +4,21 @@ import { validateFields } from "./validation";
 
 type Props = {
   registering: boolean;
+  switchHref: string;
   email?: string;
   message?: string;
   onRegistered: (email: string) => void;
   onLogin: (session: Session) => void;
 };
 
-export default function AccountForm({ registering, email, message, onRegistered, onLogin }: Props) {
+export default function AccountForm({
+  registering,
+  switchHref,
+  email,
+  message,
+  onRegistered,
+  onLogin,
+}: Props) {
   const [role, setRole] = useState<Role>("Candidate");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -96,8 +104,8 @@ export default function AccountForm({ registering, email, message, onRegistered,
         </button>
       </form>
       <p className="switch">
-        {registering ? <>Already have an account? <a href="#/login">Log in</a></>
-          : <>New to JobBoard? <a href="#/register">Create an account</a></>}
+        {registering ? <>Already have an account? <a href={switchHref}>Log in</a></>
+          : <>New to JobBoard? <a href={switchHref}>Create an account</a></>}
       </p>
     </>
   );

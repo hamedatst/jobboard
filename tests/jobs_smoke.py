@@ -25,10 +25,12 @@ def check_jobs(base, api, sql, password, candidate):
         "work_mode": "Remote",
         "employment_type": "Full-time",
     }
+    original = call("employer/jobs", token=owner)["items"][0]
+    original_path = f"jobs/{original['id']}"
     for token, expected in [(None, 401), (candidate, 403)]:
         call("jobs", expected, fields, token)
         call("employer/jobs", expected, token=token)
-        call("jobs/1", expected, {"status": "Closed"}, token, "PATCH")
+        call(original_path, expected, {"status": "Closed"}, token, "PATCH")
 
     for change in [
         {"employer_id": 1},
@@ -43,8 +45,6 @@ def check_jobs(base, api, sql, password, candidate):
         call("jobs", 422, fields | change, owner)
     for query in ["page=0", "page_size=-1", "page=abc", "work_mode=Office"]:
         call("jobs?" + query, 422)
-    original = call("employer/jobs", token=owner)["items"][0]
-    original_path = f"jobs/{original['id']}"
     call(original_path, 403, {"title": "Hijacked"}, other, "PATCH")
     call(original_path, 403, {"status": "Closed"}, other, "PATCH")
     call(original_path, 422, {"employer_id": 5}, owner, "PATCH")
@@ -66,7 +66,7 @@ def check_jobs(base, api, sql, password, candidate):
         sql("""SELECT j.title, j.status, c.email, a.status
             FROM applications a JOIN jobs j ON j.id = a.job_id
             JOIN users c ON c.id = a.candidate_id""")
-        == "Senior engineer|Closed|candidate@example.test|Submitted"
+        == "Senior engineer|Closed|candidate@example.test|Reviewed"
     )
 
     created = []
