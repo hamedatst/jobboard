@@ -178,7 +178,8 @@ button:enabled:not([aria-disabled="true"]):hover,
   background: white;
   border-color: var(--line);
 }
-button.secondary:enabled:not([aria-disabled="true"]):hover {
+button.secondary:enabled:not([aria-disabled="true"]):hover,
+.button.secondary:hover {
   color: var(--deep);
   background: var(--tint);
   border-color: var(--accent);

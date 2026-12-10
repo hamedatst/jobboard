@@ -1,7 +1,7 @@
 import { BriefcaseBusiness, Pencil, Plus, Users } from "lucide-react";
 import { EmptyState, Loading, Notice, StatusBadge } from "../Feedback";
 import { useMutation } from "../useMutation";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { LoadError, Pagination } from "../ListControls";
 import { getJobs, saveJob } from "./api";
 import JobForm from "./JobForm";
@@ -19,21 +19,26 @@ export default function EmployerJobs({ token, page, logout }: Props) {
   const [closing, setClosing] = useState<number | null>(null);
   const { busy, error, clearError, run } = useMutation(logout);
   const [message, setMessage] = useState("");
-  const cancelled = useRef<number | null>(null);
+  const returnFocus = useRef<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const confirmButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (closing !== null) confirmButton.current?.focus();
-    else if (cancelled.current !== null) {
-      document.getElementById("close-job-" + cancelled.current)?.focus();
-      cancelled.current = null;
+  useLayoutEffect(() => {
+    if (closing !== null) {
+      confirmButton.current?.focus();
+      return;
     }
-  }, [closing]);
-
-  useEffect(() => {
+    // The editor and confirmation replace their triggers. Focus the new DOM node on return.
+    if (returnFocus.current) {
+      const trigger = document.getElementById(returnFocus.current);
+      returnFocus.current = null;
+      if (trigger) {
+        trigger.focus();
+        return;
+      }
+    }
     window.scrollTo(0, 0);
-    heading.current?.focus();
-  }, [editor]);
+    heading.current?.focus({ preventScroll: true });
+  }, [editor, closing]);
 
   function showEditor(next: Editor | null) {
     setEditor(next);
@@ -42,13 +47,18 @@ export default function EmployerJobs({ token, page, logout }: Props) {
     setMessage("");
   }
 
+  function cancelEditor() {
+    returnFocus.current = editor?.kind === "edit" ? "edit-job-" + editor.job.id : "post-job";
+    showEditor(null);
+  }
+
   function submit(fields: Fields, job?: Job) {
     if (!job) return save(fields);
     const changes = Object.fromEntries(
       Object.entries(fields).filter(([key, value]) => job[key as keyof Fields] !== value),
     );
     if (Object.keys(changes).length === 0) {
-      showEditor(null);
+      cancelEditor();
       return;
     }
     return save(changes, job.id);
@@ -61,7 +71,6 @@ export default function EmployerJobs({ token, page, logout }: Props) {
     showEditor(null);
     setMessage(`“${saved.title}” ${action}.`);
     reload();
-    heading.current?.focus();
   }
 
   if (editor) {
@@ -72,7 +81,7 @@ export default function EmployerJobs({ token, page, logout }: Props) {
         busy={busy}
         error={error?.message ?? ""}
         onSave={(fields) => submit(fields, job)}
-        onCancel={() => showEditor(null)}
+        onCancel={cancelEditor}
       />
     );
   }
@@ -86,7 +95,12 @@ export default function EmployerJobs({ token, page, logout }: Props) {
           </h1>
           <p>Manage your postings and review applicants.</p>
         </div>
-        <button disabled={busy} onClick={() => showEditor({ kind: "create" })}>
+        <button
+          id="post-job"
+          type="button"
+          disabled={busy}
+          onClick={() => showEditor({ kind: "create" })}
+        >
           <Plus aria-hidden="true" size={19} />
           Post a job
         </button>
@@ -105,7 +119,7 @@ export default function EmployerJobs({ token, page, logout }: Props) {
             </EmptyState>
           )}
           {result.data.items.map((job) => (
-            <article className="job-card" key={job.id} aria-label={job.title}>
+            <article className="job-card employer-job" key={job.id} aria-label={job.title}>
               <JobSummary job={job} />
               <details>
                 <summary>Job description</summary>
@@ -119,6 +133,7 @@ export default function EmployerJobs({ token, page, logout }: Props) {
                       Close this job to new applications? Existing applications will stay available.
                     </strong>
                     <button
+                      type="button"
                       className="confirm"
                       ref={confirmButton}
                       aria-describedby={"confirm-" + job.id}
@@ -128,10 +143,11 @@ export default function EmployerJobs({ token, page, logout }: Props) {
                       {busy ? "Closing…" : "Confirm closure"}
                     </button>
                     <button
+                      type="button"
                       className="secondary"
                       disabled={busy}
                       onClick={() => {
-                        cancelled.current = job.id;
+                        returnFocus.current = "close-job-" + job.id;
                         setClosing(null);
                         clearError();
                       }}
@@ -143,6 +159,7 @@ export default function EmployerJobs({ token, page, logout }: Props) {
                 ) : (
                   <div className="job-actions">
                     <a
+                      className="button secondary"
                       href={
                         `#/employer/jobs/${job.id}/applications` +
                         (page > 1 ? "?jobs_page=" + page : "")
@@ -152,6 +169,8 @@ export default function EmployerJobs({ token, page, logout }: Props) {
                       View applicants
                     </a>
                     <button
+                      id={"edit-job-" + job.id}
+                      type="button"
                       className="secondary"
                       disabled={busy}
                       onClick={() => showEditor({ kind: "edit", job })}
@@ -162,6 +181,7 @@ export default function EmployerJobs({ token, page, logout }: Props) {
                     {job.status === "Published" && (
                       <button
                         id={"close-job-" + job.id}
+                        type="button"
                         className="secondary close-job"
                         disabled={busy}
                         onClick={() => {

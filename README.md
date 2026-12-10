@@ -225,6 +225,14 @@ Repeat the relevant steps below at **320, 375, 768 and 1280 CSS pixels** with th
 4. As a candidate, visit `/#/employer/jobs` and verify the restriction. As another employer, verify that the first employer’s jobs are absent from **My jobs**.
 5. As the owner, cancel a closure, then confirm it. Verify the closed status in **My jobs**, removal from search and the unavailable state on the old public detail link. Log out and confirm that revisiting the employer dashboard requires login.
 
+#### Employer dashboard interaction checks
+
+Repeat in Chrome and Safari with keyboard navigation enabled. Include more than one posting, a long description, a scrolled page and the four widths above. Record the browser version, viewport, zoom, posting, scroll position and any failed interaction.
+
+1. With **Job description** collapsed and expanded, move the pointer over the icon, label, center and just inside each edge of **View applicants** and **Edit job**. The hover treatment should follow the visible boundary and stop in the gap between controls. Click at the center and near the top and bottom on separate visits. Confirm that the selected posting opens every time.
+2. Use Tab and Shift+Tab to reach each action. Look for an unobscured focus ring. Press Enter to open each destination and Space to activate the edit button. Cancel editing and verify focus returns to the same posting’s **Edit job** button. Verify **Back to my jobs** restores the correct list page.
+3. In the editor, tab to **Work mode**. Check selection with the keyboard and pointer, cancel an unsaved change, then save and reopen the posting to verify persistence. Native menus can differ in size across browsers. Report clipping, unreachable choices, lost focus or an incorrect selection.
+
 ### Account browser smoke test
 
 1. Use a local test installation. At **320, 375, 768 and 1280 CSS pixels**, visit the home page, registration, login and account screens. Verify readable, unclipped content, keyboard order, visible focus, field labels, radio navigation, and screen-reader feedback for errors and status changes.

@@ -1,6 +1,21 @@
 # M6 UI/UX and frontend quality · 9 December 2026
 
-**66 unit tests passed after the logout correction.** The original 9 December run passed 65 unit tests but missed a browser regression. The results below distinguish local checks from external browser findings.
+**66 unit tests passed after the dashboard correction.** The results below distinguish local checks from external browser findings.
+
+## UI-05 and UI-07 employer dashboard correction · 10 December 2026
+
+The independent runner passed the automated runtime checks after the logout correction and reported zero violations across 72 accessibility audits. Subsequent manual tests found intermittent missed clicks, displaced hover feedback and unreliable keyboard activation on **Edit job** and **View applicants** in Chromium and Chrome. Safari successfully activated **Edit job**.
+
+Source inspection found that the applicants link occupied an entire row on narrow screens while only the icon and text identified the clickable area. Canceling an edit remounted the dashboard and sent focus to the heading. The review found no keyboard interception or whole-card link in the employer card. The enlarged public listing link applies only to public results. The cause of the intermittent Chromium behavior remains unconfirmed.
+
+- [Employer cards](../frontend/src/jobs/EmployerJobs.tsx) use separate [grid rows](../frontend/src/jobs/jobs.css) for the summary, disclosure and actions. Closed description text is explicitly excluded from layout. The native applicants link and edit button share visible boundaries, hover styling and keyboard focus rings. Decorative action icons ignore pointer input.
+- Canceling creation, editing or closure returns focus to the initiating control when it remounts. Saving an unchanged edit follows the same return path. Native button and link activation remain intact.
+- **Work mode** remains a labeled native single-select. Both search and editing use the shared control styles. The browser and operating system control the popup’s appearance. Size variation alone is expected. No evidence established a selection or access defect in Safari.
+- For UI-03 and UI-12, the existing job editor, applicant links, pagination context, access restrictions, API and layered monolith are preserved. No dependencies, backend or database files changed.
+
+**Local checks.** A clean frontend copy passed `npm --prefix frontend ci --no-audit --no-fund`, `npm --prefix frontend test` (27 passed) and `npm --prefix frontend run build` (strict TypeScript and Vite). The existing backend environment passed `pip check` and `(cd backend && .venv/bin/python -m unittest discover -s tests -v)` (39 passed). The documented ESLint, Stylelint, Python compilation, Ruff, Compose configuration, setup and diff checks also passed. The browser test was compiled only.
+
+**Deferred to external evaluation** — confirm UI-05 and UI-07 and repeat UI-03 and UI-12 regressions. The [browser suite](../tests/browser_smoke.py) now checks the topmost element and hover at five positions per action, clicks the center using pointer coordinates, verifies the destination, and checks Tab, Shift+Tab, Enter, focus outlines and cancellation. It covers the four SRS widths and a short viewport that requires scrolling. Repeat the [manual Chrome and Safari checks](../README.md#employer-dashboard-interaction-checks) with multiple postings. The 72 prior audits apply to the previous revision.
 
 ## UI-12 and M5-12 logout correction · 10 December 2026
 
@@ -11,7 +26,7 @@ The button now calls `logout()` without arguments. [Session cleanup](../frontend
 - `node --test frontend/tests/accounts.test.mjs` reproduced the invalid guest message before the fix. Five tests passed and the new test failed. All six passed after the fix.
 - `npm --prefix frontend ci --no-audit --no-fund`, `npm --prefix frontend test` and `npm --prefix frontend run build` passed in a clean frontend copy. All 27 Node tests passed. The 39 backend tests and `pip check` passed in the existing backend environment.
 - The lint, Python compilation, Compose configuration and whitespace checks listed below passed again. No browser or service was started.
-- **Deferred to external evaluation** — repeat the [browser suite](../tests/browser_smoke.py) and [manual logout checks](../README.md#account-browser-smoke-test). The suite now checks for an editable login form immediately after logout, reauthentication without reloading, direct protected navigation after a second logout, private routes before and after reload, and uncaught page errors for both roles. UI-12 and M5-12 await external confirmation.
+- The independent automated evaluation subsequently passed after this correction. The [browser suite](../tests/browser_smoke.py) checks for an editable login form immediately after logout, reauthentication without reloading, direct protected navigation after a second logout, private routes before and after reload, and uncaught page errors for both roles.
 
 ## Design decisions
 
@@ -36,7 +51,7 @@ The two new packages are pinned. DM Sans Variable via `@fontsource-variable/dm-s
 | UI-09 · Separation | Feature API modules and models stay separate from rendering. [useFormErrors](../frontend/src/useFormErrors.ts), [useMutation](../frontend/src/useMutation.ts) and [useResource](../frontend/src/useResource.ts) isolate shared behavior. |
 | UI-10 · Conventions | The [README](../README.md#frontend-design-and-dependencies) describes styling, dependencies and installation. The standard lockfile install and production build passed. |
 | UI-11 · Code quality | Strict TypeScript, React Hooks rules, dependency checks and CSS lint passed. Consolidated job and application writes, including cancellation, duplicate request guards and expired sessions. |
-| UI-12 · Preservation | The external logout check failed on the initial M6 version. The correction passes local regressions. Browser confirmation remains pending. |
+| UI-12 · Preservation | The initial logout regression passed external automated evaluation after the first correction. The dashboard changes require another runtime regression run. |
 | UI-13 · Reproducibility | [Local commands](../README.md#verification), [manual checks](../README.md#frontend-quality-checks) and [browser suite](../tests/browser_smoke.py) are documented. External results are outstanding. |
 
 ## Static responsive checks
