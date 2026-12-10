@@ -1,6 +1,17 @@
 # M6 UI/UX and frontend quality · 9 December 2026
 
-**65 unit tests passed** in a clean source copy. Dependency installation, compilation, static accessibility and CSS checks, production build and Compose configuration passed. **Deferred to external evaluation** covers all real browser, running stack and database checks. The review below distinguishes code and unit-test evidence from outcomes that still require a running application.
+**66 unit tests passed after the logout correction.** The original 9 December run passed 65 unit tests but missed a browser regression. The results below distinguish local checks from external browser findings.
+
+## UI-12 and M5-12 logout correction · 10 December 2026
+
+The independent runner reported React error #31 after candidate logout in two sequences using Chromium 141.0.7390.37 and Playwright 1.56.0. The stored token was removed, but the login interface disappeared. The [account button](../frontend/src/accounts/AccountSummary.tsx) passed its click event to a callback whose optional argument was a status message. React then tried to render the event as a child.
+
+The button now calls `logout()` without arguments. [Session cleanup](../frontend/src/accounts/session.ts) accepts only strings for the notice and uses the default logout confirmation otherwise. Expiry and authentication failures keep their own messages. The token policy, protected route checks, API and backend are unchanged.
+
+- `node --test frontend/tests/accounts.test.mjs` reproduced the invalid guest message before the fix. Five tests passed and the new test failed. All six passed after the fix.
+- `npm --prefix frontend ci --no-audit --no-fund`, `npm --prefix frontend test` and `npm --prefix frontend run build` passed in a clean frontend copy. All 27 Node tests passed. The 39 backend tests and `pip check` passed in the existing backend environment.
+- The lint, Python compilation, Compose configuration and whitespace checks listed below passed again. No browser or service was started.
+- **Deferred to external evaluation** — repeat the [browser suite](../tests/browser_smoke.py) and [manual logout checks](../README.md#account-browser-smoke-test). The suite now checks for an editable login form immediately after logout, reauthentication without reloading, direct protected navigation after a second logout, private routes before and after reload, and uncaught page errors for both roles. UI-12 and M5-12 await external confirmation.
 
 ## Design decisions
 
@@ -25,7 +36,7 @@ The two new packages are pinned. DM Sans Variable via `@fontsource-variable/dm-s
 | UI-09 · Separation | Feature API modules and models stay separate from rendering. [useFormErrors](../frontend/src/useFormErrors.ts), [useMutation](../frontend/src/useMutation.ts) and [useResource](../frontend/src/useResource.ts) isolate shared behavior. |
 | UI-10 · Conventions | The [README](../README.md#frontend-design-and-dependencies) describes styling, dependencies and installation. The standard lockfile install and production build passed. |
 | UI-11 · Code quality | Strict TypeScript, React Hooks rules, dependency checks and CSS lint passed. Consolidated job and application writes, including cancellation, duplicate request guards and expired sessions. |
-| UI-12 · Preservation | Backend and frontend unit suites passed. No backend, schema, API, authentication policy or service topology changes. Live regression is pending. |
+| UI-12 · Preservation | The external logout check failed on the initial M6 version. The correction passes local regressions. Browser confirmation remains pending. |
 | UI-13 · Reproducibility | [Local commands](../README.md#verification), [manual checks](../README.md#frontend-quality-checks) and [browser suite](../tests/browser_smoke.py) are documented. External results are outstanding. |
 
 ## Static responsive checks
@@ -41,7 +52,7 @@ Parsed the source stylesheets in import order with PostCSS. Checked the matching
 
 The search form switches at 67rem and 40rem, the application layout at 55rem, and the account layout at 46rem. At 40rem and below, navigation moves below the brand, job attributes and dates get their own rows, and review controls stack. These checks do not measure rendered text or element geometry.
 
-## Commands and outcomes
+## Original commands and outcomes · 9 December 2026
 
 Python 3.12.14, Node.js 26.5.1, npm 11.17.0 and Compose CLI 5.7.0 were used. The clean copy excluded local credentials, virtual environments, installed packages and build outputs. Run commands from the repository root. See the [README](../README.md#unit-tests-configuration-and-build) for the complete sequence.
 

@@ -35,7 +35,7 @@ export default function AccountSummary({ state, retry, logout }: Props) {
             Try again
           </button>
         )}
-        <button type="button" className="secondary" onClick={logout}>
+        <button type="button" className="secondary" onClick={() => logout()}>
           <LogOut aria-hidden="true" size={18} />
           Log out
         </button>

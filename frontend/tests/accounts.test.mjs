@@ -68,6 +68,21 @@ test("registration, login, bearer identity and logout guard", async (t) => {
   assert.equal(calls[2][1].cache, "no-store");
 });
 
+test("logout never puts a click event in the guest message", (t) => {
+  const values = useStorage(t);
+  beginSession({ token: "candidate-token", expiresAt: Date.now() + 60_000 });
+  const click = { _reactName: "onClick", nativeEvent: {}, target: {}, currentTarget: {} };
+  const guest = signOut(click);
+  assert.equal(values.has("jobboard.session"), false);
+  assert.deepEqual(guest, { kind: "guest", message: "You’ve logged out." });
+  assert.equal(pageFor("#/login", guest), "login");
+  assert.equal(pageFor("#/account", guest), "login");
+  assert.equal(pageFor("#/me/applications", restoreSession()), "login");
+  assert.deepEqual(signOut(), guest);
+  const expired = "Your session expired. Please log in again.";
+  assert.deepEqual(signOut(expired), { kind: "guest", message: expired });
+});
+
 test("expired or malformed sessions cannot restore private data", (t) => {
   const values = useStorage(t);
   beginSession({ token: "expired", expiresAt: Date.now() - 1 });

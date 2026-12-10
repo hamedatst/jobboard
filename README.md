@@ -163,7 +163,7 @@ python3.12 -m compileall -q backend/app backend/tests tests
 
 [Setup checks](tests/check_setup.py) render the sample Compose configuration and a custom configuration, check service wiring, ports, credentials and mounts, and verify that an empty password fails. The script ignores the local `.env` and uses only `docker compose config`. Use `docker compose config --quiet` separately to validate your local settings.
 
-The backend suite exercises FastAPI, service rules, token handling, permissions and storage calls with isolated dependencies. The Node suite uses mocked HTTP responses and session storage. The production build runs strict TypeScript checking followed by Vite. Expect 39 Python tests and 26 Node tests at M6, including [contrast and frontend regression checks](frontend/tests/quality.test.mjs). Optional Python lint and formatting checks use `ruff check backend tests` and `ruff format --check backend tests`.
+The backend suite exercises FastAPI, service rules, token handling, permissions and storage calls with isolated dependencies. The Node suite uses mocked HTTP responses and session storage. The production build runs strict TypeScript checking followed by Vite. Expect 39 Python tests and 27 Node tests at M6, including [account and logout checks](frontend/tests/accounts.test.mjs) and [contrast and frontend regression checks](frontend/tests/quality.test.mjs). Optional Python lint and formatting checks use `ruff check backend tests` and `ruff format --check backend tests`.
 
 With Docker running, the same backend tests are also available in a dedicated image target.
 
@@ -230,7 +230,7 @@ Repeat the relevant steps below at **320, 375, 768 and 1280 CSS pixels** with th
 1. Use a local test installation. At **320, 375, 768 and 1280 CSS pixels**, visit the home page, registration, login and account screens. Verify readable, unclipped content, keyboard order, visible focus, field labels, radio navigation, and screen-reader feedback for errors and status changes.
 2. Try a malformed email and a seven-character password. Check the inline errors and focus on the first invalid field. Register a Candidate using a fresh address and an eight-character or longer password. Try registration again with different email capitalization and expect a duplicate message.
 3. Try a wrong password, then log in with the correct password. Verify the displayed email and role. Reload and verify the login persists. Confirm the network panel shows a bearer-authenticated `GET /api/auth/me`.
-4. Choose **Log out**. Confirm the saved `jobboard.session` is gone and no logout request was made. Press Back and reopen `/#/account`. The login screen should appear without private details. Repeat with an Employer account.
+4. Choose **Log out**. Before navigating, confirm **You’ve logged out.** appears with an editable login form, the saved `jobboard.session` is gone, and there is no logout request or uncaught browser error. Press Back and sign in again without reloading. Log out and immediately open `/#/account`. Verify the login form appears without private data both before and after reload. Repeat with an Employer account.
 5. Log in again, run `docker compose restart backend`, wait for health to recover and reload the account page. Verify the expired session is cleared and a new login works with the original credentials.
 
 ### Connection browser smoke test

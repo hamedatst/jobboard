@@ -7,13 +7,13 @@ export type AuthState =
 
 const key = "jobboard.session";
 
-export function signOut(message = "You’ve logged out."): AuthState {
+export function signOut(message?: string): AuthState {
   try {
     sessionStorage.removeItem(key);
   } catch {
     // Storage may be unavailable in private browsing.
   }
-  return { kind: "guest", message };
+  return { kind: "guest", message: typeof message === "string" ? message : "You’ve logged out." };
 }
 
 export function beginSession(session: Session): AuthState {

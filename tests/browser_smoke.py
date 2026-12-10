@@ -91,6 +91,8 @@ def check_browser(frontend):
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="chrome")
         page = browser.new_page()
+        page_errors = []
+        page.on("pageerror", page_errors.append)
         check_guest(page, frontend)
         password = secrets.token_urlsafe(16)
         for role in ("Candidate", "Employer"):
@@ -138,7 +140,8 @@ def check_browser(frontend):
                 expect(
                     page.get_by_role("heading", name="Employer access required")
                 ).to_be_visible()
-            check_logout(page, frontend, email)
+            check_logout(page, frontend, email, password)
+            assert not page_errors, [str(error) for error in page_errors]
         page.goto(frontend)
         expect(page.get_by_role("link", name="Next", exact=True)).to_be_visible()
         check_layout(page)
@@ -150,19 +153,36 @@ def check_browser(frontend):
     print("Browser account, job, application, keyboard and four-width checks passed")
 
 
-def check_logout(page, frontend, email):
+def expect_login(page, email):
+    expect(page.get_by_role("heading", name="Welcome back")).to_be_visible()
+    expect(page.get_by_label("Email address")).to_be_editable()
+    expect(page.get_by_label("Password")).to_be_editable()
+    expect(page.get_by_role("button", name="Log in")).to_be_enabled()
+    expect(page.get_by_role("link", name="My account")).to_have_count(0)
+    expect(page.get_by_text(email, exact=True)).to_have_count(0)
+    expect(page.get_by_role("article")).to_have_count(0)
+
+
+def check_logout(page, frontend, email, password):
     page.get_by_role("link", name="My account").click()
     expect(page.get_by_text(email, exact=True)).to_be_visible()
     token = page.evaluate(
         "JSON.parse(sessionStorage.getItem('jobboard.session')).token"
     )
     page.get_by_role("button", name="Log out").click()
-    expect(page.get_by_role("status")).to_contain_text("logged out")
     if page.evaluate("sessionStorage.getItem('jobboard.session')") is not None:
         raise AssertionError("Logout retained the token")
+    # Check the live application before a reload could hide a render failure.
+    expect_login(page, email)
+    expect(page.get_by_role("status")).to_have_text("You’ve logged out.")
     page.go_back()
-    expect(page.get_by_role("button", name="Log in")).to_be_visible()
-    expect(page.get_by_text(email, exact=True)).to_have_count(0)
+    expect_login(page, email)
+    # Sign back in without reloading, then go straight to a protected route on logout.
+    page.get_by_label("Email address").fill(email)
+    page.get_by_label("Password").fill(password)
+    page.get_by_role("button", name="Log in").click()
+    expect(page.get_by_text(email, exact=True)).to_be_visible()
+    page.get_by_role("button", name="Log out").click()
     for path in [
         "account",
         "employer/jobs",
@@ -170,10 +190,9 @@ def check_logout(page, frontend, email):
         "me/applications",
     ]:
         page.goto(frontend + "/#/" + path)
+        expect_login(page, email)
         page.reload()
-        expect(page.get_by_role("button", name="Log in")).to_be_visible()
-        expect(page.get_by_role("link", name="My account")).to_have_count(0)
-        expect(page.get_by_role("article")).to_have_count(0)
+        expect_login(page, email)
     # Client logout must leave a separately retained token usable until expiry.
     response = page.request.get(
         frontend + "/api/auth/me", headers={"Authorization": "Bearer " + token}
