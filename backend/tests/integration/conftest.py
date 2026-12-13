@@ -15,6 +15,7 @@ from sqlalchemy import Engine, create_engine, make_url, text
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
+from tests.support import TEST_JWT_SECRET
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 
@@ -27,7 +28,7 @@ def integration_settings() -> Settings:
     database_name = make_url(url).database or ""
     if not database_name.endswith("_test"):
         pytest.fail("TEST_DATABASE_URL must point to a database whose name ends in '_test'.")
-    return Settings(_env_file=None, database_url=url)
+    return Settings(_env_file=None, database_url=url, jwt_secret_key=TEST_JWT_SECRET)
 
 
 @pytest.fixture(scope="session")

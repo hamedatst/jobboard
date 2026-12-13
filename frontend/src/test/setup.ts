@@ -7,4 +7,5 @@ document.documentElement.lang = 'en';
 
 afterEach(() => {
   cleanup();
+  window.localStorage.clear();
 });

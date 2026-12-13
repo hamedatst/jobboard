@@ -1,0 +1,90 @@
+.field {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.label {
+  font-weight: var(--font-weight-semibold);
+}
+
+.hint {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.input {
+  width: 100%;
+  min-height: var(--control-min-height);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  transition: border-color var(--transition-fast);
+}
+
+.input:hover {
+  border-color: var(--color-text-muted);
+}
+
+.input:focus-visible {
+  outline-offset: 0;
+  border-color: var(--color-focus);
+}
+
+.invalid,
+.invalid:hover {
+  border-color: var(--color-danger-text);
+}
+
+.error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-danger-text);
+}
+
+.errorIcon {
+  flex-shrink: 0;
+  margin-top: 0.15em;
+  font-size: 1rem;
+}
+
+/* Password input with a trailing show/hide button. */
+.inputGroup {
+  position: relative;
+}
+
+.inputGroup .input {
+  padding-right: calc(var(--control-min-height) + var(--space-1));
+}
+
+.trailingButton {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: inline-grid;
+  place-items: center;
+  width: var(--control-min-height);
+  height: 100%;
+  min-height: var(--control-min-height);
+  padding: 0;
+  border: 0;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+
+.trailingButton:hover {
+  color: var(--color-text);
+}
+
+.trailingButton[aria-pressed='true'] {
+  color: var(--color-primary);
+}

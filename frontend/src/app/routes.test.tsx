@@ -1,10 +1,11 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppLayout } from '../components/layout/AppLayout';
 import { RouteErrorPage } from '../pages/RouteErrorPage';
 import { expectNoAccessibilityViolations } from '../test/accessibility';
-import { jsonResponse, mockFetch } from '../test/http';
+import { CANDIDATE, storeSession, userResponse } from '../test/auth';
+import { jsonResponse, mockFetch, mockFetchByPath } from '../test/http';
 import { renderRoute } from '../test/renderRoute';
 
 function BrokenPage(): never {
@@ -89,6 +90,50 @@ describe('application routes', () => {
     expect(screen.getByRole('button', { name: 'Reload page' })).toBeInTheDocument();
     expect(screen.getByRole('banner')).toBeInTheDocument();
     expect(screen.queryByText(/internal details/)).not.toBeInTheDocument();
+  });
+
+  it('offers login and registration in the header to visitors', async () => {
+    renderRoute('/');
+
+    const navigation = screen.getByRole('navigation', { name: 'Account' });
+    expect(within(navigation).getByRole('link', { name: 'Log in' })).toHaveAttribute(
+      'href',
+      '/login',
+    );
+    expect(within(navigation).getByRole('link', { name: 'Create account' })).toHaveAttribute(
+      'href',
+      '/register',
+    );
+    await waitForStatusCheck();
+  });
+
+  it('marks the current page in the header navigation', () => {
+    renderRoute('/login');
+
+    expect(
+      within(screen.getByRole('navigation', { name: 'Account' })).getByRole('link', {
+        name: 'Log in',
+      }),
+    ).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('shows the account link and logout in the header after a stored login is confirmed', async () => {
+    storeSession();
+    mockFetchByPath({
+      '/api/auth/me': [userResponse(CANDIDATE)],
+      '/api/health': [jsonResponse(200, { status: 'ok', database: 'ok' })],
+    });
+    renderRoute('/');
+
+    expect(screen.queryByRole('navigation', { name: 'Account' })).not.toBeInTheDocument();
+    const navigation = await screen.findByRole('navigation', { name: 'Account' });
+    expect(within(navigation).getByRole('link', { name: 'My account' })).toHaveAttribute(
+      'href',
+      '/account',
+    );
+    expect(within(navigation).getByRole('button', { name: 'Log out' })).toBeInTheDocument();
+    expect(within(navigation).queryByRole('link', { name: 'Log in' })).not.toBeInTheDocument();
+    await waitForStatusCheck();
   });
 
   it.each(['/', '/no-such-page'])(

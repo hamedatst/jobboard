@@ -6,7 +6,7 @@ from alembic import context
 from sqlalchemy import create_engine, pool
 
 import app.db.models  # noqa: F401  (registers all tables on Base.metadata)
-from app.core.config import Settings, get_settings
+from app.core.config import DatabaseSettings
 from app.db.base import Base
 
 config = context.config
@@ -18,11 +18,14 @@ target_metadata = Base.metadata
 
 
 def _database_url() -> str:
-    """Use an explicitly supplied URL (e.g. from tests), otherwise DATABASE_URL."""
+    """Use an explicitly supplied URL (e.g. from tests), otherwise DATABASE_URL.
+
+    Only the database settings are loaded, so migrations do not need the API's secrets.
+    """
     explicit_url = config.attributes.get("database_url")
     if isinstance(explicit_url, str):
-        return Settings(database_url=explicit_url).database_url
-    return get_settings().database_url
+        return DatabaseSettings(database_url=explicit_url).database_url
+    return DatabaseSettings().database_url
 
 
 def run_migrations_offline() -> None:

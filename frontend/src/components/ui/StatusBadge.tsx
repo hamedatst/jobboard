@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 import { classNames } from '../../lib/classNames';
-import { CheckCircleIcon, MinusCircleIcon, SpinnerIcon, XCircleIcon } from './icons';
+import { CheckCircleIcon, MinusCircleIcon, XCircleIcon } from './icons';
+import { Spinner } from './Spinner';
 import styles from './StatusBadge.module.css';
 
 export type StatusTone = 'success' | 'danger' | 'neutral' | 'pending';
@@ -9,7 +10,7 @@ const TONE_ICONS: Record<StatusTone, ComponentType<{ className?: string }>> = {
   success: CheckCircleIcon,
   danger: XCircleIcon,
   neutral: MinusCircleIcon,
-  pending: SpinnerIcon,
+  pending: Spinner,
 };
 
 interface StatusBadgeProps {

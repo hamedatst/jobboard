@@ -32,6 +32,10 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-jobboard}:${POSTGRES_PASSWORD:-jobboard_local_dev}@db:5432/${POSTGRES_DB:-jobboard}
       DATABASE_CONNECT_TIMEOUT_SECONDS: ${DATABASE_CONNECT_TIMEOUT_SECONDS:-3}
+      # Signs access tokens. The default is for local development only; set your own secret
+      # in .env for anything else (see README, "Authentication and access tokens").
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-local-development-only-jwt-secret-change-me}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-60}
     depends_on:
       db:
         condition: service_healthy

@@ -38,3 +38,15 @@
   background-color: var(--color-warning-bg);
   border-color: var(--color-warning-border);
 }
+
+.success {
+  color: var(--color-success-text);
+  background-color: var(--color-success-bg);
+  border-color: var(--color-success-border);
+}
+
+.info {
+  color: var(--color-info-text);
+  background-color: var(--color-info-bg);
+  border-color: var(--color-info-border);
+}

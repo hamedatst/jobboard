@@ -34,13 +34,3 @@
   background-color: var(--color-neutral-bg);
   border-color: var(--color-neutral-border);
 }
-
-.pending .icon {
-  animation: spin 0.9s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}

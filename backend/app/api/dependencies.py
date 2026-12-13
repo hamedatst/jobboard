@@ -4,10 +4,17 @@ from collections.abc import Iterator
 from typing import Annotated
 
 from fastapi import Depends, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
+from app.core.passwords import PasswordHasher
+from app.core.tokens import AccessTokenCodec
 from app.db.database import Database
+from app.db.models import User
+from app.domain.errors import AuthenticationRequiredError
 from app.repositories.health_repository import HealthRepository
+from app.repositories.user_repository import UserRepository
+from app.services.auth_service import AuthService
 from app.services.health_service import HealthService
 
 
@@ -30,3 +37,44 @@ DbSession = Annotated[Session, Depends(get_db_session)]
 
 def get_health_service(database: DatabaseDep) -> HealthService:
     return HealthService(HealthRepository(database.probe_engine))
+
+
+def get_password_hasher(request: Request) -> PasswordHasher:
+    hasher: PasswordHasher = request.app.state.password_hasher
+    return hasher
+
+
+def get_token_codec(request: Request) -> AccessTokenCodec:
+    codec: AccessTokenCodec = request.app.state.token_codec
+    return codec
+
+
+def get_auth_service(
+    session: DbSession,
+    passwords: Annotated[PasswordHasher, Depends(get_password_hasher)],
+    tokens: Annotated[AccessTokenCodec, Depends(get_token_codec)],
+) -> AuthService:
+    return AuthService(UserRepository(session), session, passwords, tokens)
+
+
+AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
+
+# Reads "Authorization: Bearer <token>". Missing or non-Bearer headers yield None, so the
+# API answers 401 (not FastAPI's default 403) as the SRS requires.
+bearer_scheme = HTTPBearer(
+    auto_error=False,
+    description="Access token returned by POST /api/auth/login.",
+)
+
+
+def get_current_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+    service: AuthServiceDep,
+) -> User:
+    """Authenticate the request; raises ``AuthenticationRequiredError`` (HTTP 401)."""
+    if credentials is None:
+        raise AuthenticationRequiredError
+    return service.authenticate(credentials.credentials)
+
+
+CurrentUser = Annotated[User, Depends(get_current_user)]

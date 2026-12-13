@@ -1,13 +1,15 @@
 import type { ComponentProps } from 'react';
 import { classNames } from '../../lib/classNames';
-import { AlertTriangleIcon, XCircleIcon } from './icons';
+import { AlertTriangleIcon, CheckCircleIcon, InfoIcon, XCircleIcon } from './icons';
 import styles from './Alert.module.css';
 
-export type AlertTone = 'danger' | 'warning';
+export type AlertTone = 'danger' | 'warning' | 'success' | 'info';
 
 const TONE_ICONS = {
   danger: XCircleIcon,
   warning: AlertTriangleIcon,
+  success: CheckCircleIcon,
+  info: InfoIcon,
 } satisfies Record<AlertTone, unknown>;
 
 interface AlertProps extends ComponentProps<'div'> {
@@ -15,7 +17,10 @@ interface AlertProps extends ComponentProps<'div'> {
   title: string;
 }
 
-/** An inline message that draws attention to a problem and explains what to do next. */
+/**
+ * An inline message that reports a problem or an outcome and explains what to do next.
+ * The tone is conveyed by the icon and the wording as well as by colour.
+ */
 export function Alert({ tone, title, className, children, ...props }: AlertProps) {
   const Icon = TONE_ICONS[tone];
   return (
@@ -23,7 +28,7 @@ export function Alert({ tone, title, className, children, ...props }: AlertProps
       <Icon className={styles.icon} />
       <div className={styles.content}>
         <p className={styles.title}>{title}</p>
-        <div className={styles.body}>{children}</div>
+        {children ? <div className={styles.body}>{children}</div> : null}
       </div>
     </div>
   );

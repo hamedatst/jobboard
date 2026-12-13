@@ -1,0 +1,13 @@
+.form {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.requiredNote {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.submit {
+  width: 100%;
+}

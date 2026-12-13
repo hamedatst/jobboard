@@ -4,12 +4,14 @@ A small recruitment platform connecting employers and job seekers, built as a **
 monolith** for the thesis experiment described in [`docs/SRS.md`](docs/SRS.md) and
 [`docs/architecture-monolith.md`](docs/architecture-monolith.md).
 
-> **Project status — Milestone M1 (local startup).** The technology stack, the persistent
-> PostgreSQL service with the full SRS schema, the health endpoint, and the frontend
-> foundation are in place. Authentication, jobs, and applications (API endpoints and pages)
-> are delivered in later milestones. See
-> [`docs/milestones/M1-local-startup.md`](docs/milestones/M1-local-startup.md) for the
-> verification record and known limitations.
+> **Project status — Milestone M2 (accounts and access).** M1 delivered the technology stack,
+> the persistent PostgreSQL service with the full SRS schema, the health endpoint, and the
+> frontend foundation. M2 adds registration, login, current-user lookup, client-side logout,
+> the access-token approach, role-based authorization rules, and the login, registration, and
+> account pages. Jobs and applications (API endpoints and pages) follow in later milestones.
+> Verification records and known limitations:
+> [`docs/milestones/M1-local-startup.md`](docs/milestones/M1-local-startup.md),
+> [`docs/milestones/M2-accounts-and-access.md`](docs/milestones/M2-accounts-and-access.md).
 
 ## Contents
 
@@ -20,6 +22,7 @@ monolith** for the thesis experiment described in [`docs/SRS.md`](docs/SRS.md) a
 - [Configuration](#configuration)
 - [Database initialization and migrations](#database-initialization-and-migrations)
 - [Health endpoint](#health-endpoint)
+- [Authentication and access tokens](#authentication-and-access-tokens)
 - [Local development without Docker](#local-development-without-docker)
 - [Testing and quality checks](#testing-and-quality-checks)
 - [Frontend smoke test](#frontend-smoke-test)
@@ -33,6 +36,7 @@ monolith** for the thesis experiment described in [`docs/SRS.md`](docs/SRS.md) a
 | Frontend       | React 19, TypeScript 6, Vite 8, React Router 8, CSS Modules + design tokens   |
 | Frontend serve | nginx (static files + reverse proxy for `/api`)                               |
 | Backend        | Python 3.12, FastAPI, Uvicorn, SQLAlchemy 2.1 (psycopg 3), pydantic-settings  |
+| Security       | Argon2id password hashing (argon2-cffi), JWT access tokens (PyJWT, HS256)     |
 | Migrations     | Alembic                                                                       |
 | Database       | PostgreSQL 17                                                                 |
 | Orchestration  | Docker Compose                                                                |
@@ -57,8 +61,11 @@ FastAPI application organised in layers that communicate through in-process call
 | Schema management       | `backend/migrations/`                          | Versioned Alembic migrations                                     |
 | Shared                  | `backend/app/core/`, `backend/app/domain/`     | Settings from environment variables, domain enumerations         |
 
-Example request flow: `GET /api/health` → `api/routes/health.py` → `HealthService` →
-`HealthRepository` → PostgreSQL.
+Example request flows: `GET /api/health` → `api/routes/health.py` → `HealthService` →
+`HealthRepository` → PostgreSQL, and `POST /api/auth/login` → `api/routes/auth.py` →
+`AuthService` (password check, token issuing) → `UserRepository` → PostgreSQL. Business-rule
+violations are raised as domain errors (`app/domain/errors.py`) and translated into HTTP status
+codes in one place (`app/api/errors.py`).
 
 ```
 .
@@ -125,13 +132,22 @@ repository root; the defaults below apply when a variable is not set.
 | `POSTGRES_USER`                    | `jobboard`           | db, backend      | Database user                                   |
 | `POSTGRES_PASSWORD`                | `jobboard_local_dev` | db, backend      | Database password (local default — change it)   |
 | `DATABASE_CONNECT_TIMEOUT_SECONDS` | `3`                  | backend          | Connection timeout used by health checks (1–60) |
+| `JWT_SECRET_KEY`                   | local dev value      | backend          | Secret that signs access tokens (≥ 32 chars)    |
+| `ACCESS_TOKEN_EXPIRE_MINUTES`      | `60`                 | backend          | Access token lifetime in minutes (5–1440)       |
 | `POSTGRES_HOST_PORT`               | `5432`               | host             | Host port for PostgreSQL (bound to 127.0.0.1)   |
 | `BACKEND_HOST_PORT`                | `8000`               | host             | Host port for the API                           |
 | `FRONTEND_HOST_PORT`               | `8080`               | host             | Host port for the web application               |
 
-The backend itself reads `DATABASE_URL` (assembled by Compose from the `POSTGRES_*` values)
-and `DATABASE_CONNECT_TIMEOUT_SECONDS`. Notes:
+The backend itself reads `DATABASE_URL` (assembled by Compose from the `POSTGRES_*` values),
+`DATABASE_CONNECT_TIMEOUT_SECONDS`, `JWT_SECRET_KEY`, and `ACCESS_TOKEN_EXPIRE_MINUTES`; it
+refuses to start if `JWT_SECRET_KEY` is missing or shorter than 32 characters. Notes:
 
+- The Compose default for `JWT_SECRET_KEY` is public and meant for local development only.
+  Set your own value in `.env`, e.g. the output of
+  `python3 -c "import secrets; print(secrets.token_urlsafe(48))"`. Changing it invalidates all
+  issued tokens, so everyone has to log in again.
+- Database migrations read only the database settings, so `alembic` commands do not need the
+  token secret.
 - Use URL-safe characters in `POSTGRES_PASSWORD`; it is embedded in `DATABASE_URL`.
 - PostgreSQL applies `POSTGRES_*` only when its volume is first created. After changing them,
   recreate the volume with `docker compose down -v` (deletes data).
@@ -193,6 +209,80 @@ docker compose stop db  && curl -i http://localhost:8000/api/health   # → 503
 docker compose start db && sleep 5 && curl -i http://localhost:8000/api/health   # → 200
 ```
 
+## Authentication and access tokens
+
+Accounts have exactly one role, `Candidate` or `Employer`. Authentication is **stateless
+bearer tokens**; there is no server-side session and no logout endpoint (SRS).
+
+| Method | Endpoint             | Body                          | Success                                                        | Errors                    |
+| ------ | -------------------- | ----------------------------- | -------------------------------------------------------------- | ------------------------- |
+| POST   | `/api/auth/register` | `{email, password, role}`     | `201` `{"id", "email", "role"}`                                | `409` duplicate, `422`    |
+| POST   | `/api/auth/login`    | `{email, password}`           | `200` `{"access_token", "token_type": "bearer", "expires_in"}` | `401` incorrect, `422`    |
+| GET    | `/api/auth/me`       | — (`Authorization: Bearer …`) | `200` `{"id", "email", "role"}`                                | `401` missing/invalid/expired |
+
+```bash
+curl -i -X POST http://localhost:8000/api/auth/register -H 'Content-Type: application/json' \
+  -d '{"email": "ada@example.com", "password": "correct horse", "role": "Employer"}'   # → 201
+TOKEN=$(curl -s -X POST http://localhost:8000/api/auth/login -H 'Content-Type: application/json' \
+  -d '{"email": "ADA@example.com", "password": "correct horse"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')
+curl -i http://localhost:8000/api/auth/me -H "Authorization: Bearer $TOKEN"              # → 200
+```
+
+**Validation (HTTP 422).** `email` must look like `name@example.com` (the rule browsers use for
+`<input type="email">`, plus a dot in the domain; at most 254 characters); surrounding spaces
+are ignored and the address is stored as entered. `password` must have 8–128 characters (the
+upper bound limits hashing work per request). `role` must be exactly `Candidate` or
+`Employer`. Validation errors list the invalid fields (`loc`, `msg`, `type`) but never echo
+submitted values.
+
+**Email uniqueness** ignores case: registering `ADA@example.com` after `ada@example.com`
+returns `409`. It is enforced by the unique index on `lower(email)`; a concurrent duplicate that
+slips past the service's check is still reported as `409`. Login also matches the email
+ignoring case.
+
+**Passwords** are hashed with **Argon2id** (argon2-cffi defaults, RFC 9106 low-memory profile:
+64 MiB, 3 iterations, parallelism 4, random 16-byte salt) and only the hash is stored. Login
+answers wrong passwords and unknown emails with the same `401` message and similar timing
+(a reference hash is verified when no account matches).
+
+**Access-token approach.**
+
+- Tokens are JSON Web Tokens signed with **HS256** using `JWT_SECRET_KEY`. They contain only
+  `sub` (user id), `iat`, and `exp`. The algorithm is pinned when verifying, so unsigned or
+  differently signed tokens are rejected.
+- **Expiration policy:** a token expires `ACCESS_TOKEN_EXPIRE_MINUTES` after login (default
+  60 minutes, allowed 5–1440). There are no refresh tokens: after expiry, requests return
+  `401` and the user logs in again. `expires_in` in the login response states the lifetime in
+  seconds.
+- Every protected request loads the user from the database, so the role is always current and
+  a token for a deleted account stops working. Tokens keep working across backend restarts as
+  long as `JWT_SECRET_KEY` is unchanged (the SRS does not require this).
+- **Logout is client-side only (SRS):** the frontend discards the token and the user. The API
+  cannot revoke tokens, so a copy of a token remains valid until it expires; keep the lifetime
+  short in exposed environments.
+- Login and `/me` responses carry `Cache-Control: no-store`.
+
+**Authorization.** The API layer authenticates requests (`get_current_user` in
+`app/api/dependencies.py`: missing, malformed, expired, or forged tokens → `401` with
+`WWW-Authenticate: Bearer`). Role and ownership rules live in the service layer
+(`ensure_role` in `app/services/authorization.py`) and raise `PermissionDeniedError` → `403`.
+M2 has no role-restricted endpoint yet; the job and application endpoints of later milestones
+use these building blocks, and the tests exercise them through a test-only route.
+
+**Frontend.**
+
+- The token and its expiry time are stored in `localStorage` (`jobboard.session`), so a login
+  survives reloads and is shared by tabs. The user object is never stored: on start-up the
+  token is verified with `GET /api/auth/me`; a rejected token is discarded.
+- Logging out (header or account page) removes the token and the user and opens the login
+  page with a confirmation. Protected pages (currently **My account**) redirect to the login
+  page and return there after logging in. Logging out in one tab also logs out other tabs.
+- When the token expires, the frontend ends the session automatically and asks the user to
+  log in again.
+- Because a script injected into the page could read `localStorage`, nginx sends a strict
+  `Content-Security-Policy` that only allows the application's own scripts and styles.
+- Route guards only shape the interface; the API enforces authentication and permissions.
+
 ## Local development without Docker
 
 Run only PostgreSQL in Docker and the applications on the host:
@@ -203,7 +293,7 @@ docker compose up -d db
 # Backend (from backend/)
 python3.12 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
-cp .env.example .env                     # DATABASE_URL for the Compose database
+cp .env.example .env                     # DATABASE_URL for the Compose database + JWT settings
 .venv/bin/alembic upgrade head
 .venv/bin/uvicorn app.main:create_app --factory --reload --port 8000
 
@@ -224,15 +314,31 @@ Set `API_PROXY_TARGET` (e.g. in `frontend/.env`) if the backend runs on another 
 .venv/bin/pytest                                            # unit tests
 ```
 
-The unit tests need no database. They cover the health endpoint (200/503, recovery, no
-leaked details, a time limit when the server never answers), the service and repository,
-configuration, and a **schema drift check** that renders the Alembic migrations offline and
-compares them with the ORM model DDL. The time-limit test binds a local port and is skipped
-where that is not permitted.
+The unit tests need no database. They cover:
+
+- the health endpoint (200/503, recovery, no leaked details, a time limit when the server never
+  answers), the service and repository, and configuration;
+- **authentication:** registration (201, response without password data, case-insensitive
+  duplicates → 409, invalid email/password/role and malformed bodies → 422 without echoing
+  input), login (token shape and expiry, case-insensitive email, wrong password and unknown
+  email → identical 401), `/me` (200; missing, malformed, expired, forged, other-scheme tokens
+  and deleted accounts → 401), client-side logout semantics, 503 without details when
+  PostgreSQL is down, and a generic JSON 500;
+- **authorization:** `ensure_role` and the 401 → 403 → 200 chain through a test-only route;
+- password hashing (Argon2id, salted, parameters), token issuing/verification (tampering,
+  `alg: none`, other algorithms, missing claims), the user repository's SQL and duplicate
+  translation, and the auth service with in-memory test doubles;
+- a **schema drift check** that renders the Alembic migrations offline and compares them with
+  the ORM model DDL.
+
+API tests use a cheap Argon2 configuration and an in-memory user store; the time-limit test
+binds a local port and is skipped where that is not permitted.
 
 PostgreSQL integration tests (`tests/integration/`) apply the real migrations and verify the
 live schema, constraints (case-insensitive email, one application per job/candidate, foreign
-keys, allowed values), defaults, and the health endpoint. They are skipped unless
+keys, allowed values), defaults, the health endpoint, and the account flows against the real
+database (repository lookups ignoring case, the unique-index race path, register → login →
+`/me`, stored Argon2id hashes, and accounts and tokens surviving an application restart). They are skipped unless
 `TEST_DATABASE_URL` is set, and they refuse to run unless the database name ends in `_test`
 because they reset the schema:
 
@@ -257,7 +363,14 @@ npm run check          # all of the above in sequence
 
 Component tests cover the loading, success, warning, and error states of the service status
 panel, the API client error handling, routing (home, 404, crash fallback), focus management,
-and automated axe-core accessibility checks of each page.
+and automated axe-core accessibility checks of each page. For accounts they cover the auth
+API functions (requests, Bearer header, response validation), client-side validation rules,
+token storage, the login and registration pages (validation messages and focus, progress,
+401/409/422/network/server errors without technical details, automatic login after
+registration, return to the requested page), the account page, session restore (loading,
+rejected token, unreachable API with retry), logout from the header and the account page
+(token and user cleared, protected page requires login again), logout in another tab, token
+expiry, and the header navigation for visitors and logged-in users.
 
 ## Frontend smoke test
 
@@ -280,7 +393,31 @@ A repeatable manual procedure against the Docker Compose stack (`docker compose 
    further <kbd>Tab</kbd> presses reach **Check again**, always with a visible focus ring.
 7. Responsive: in the browser's device toolbar check widths 320, 375, 768, and 1280 px. → No
    horizontal page scrolling, no overlapping or clipped content; on narrow screens the
-   **Check again** button wraps below the card heading.
+   **Check again** button wraps below the card heading and the header links wrap below the
+   brand.
+8. Select **Create account**. Select **Create account** again without filling in anything. →
+   Messages under *Account type*, *Email address*, and *Password*; focus is on the first
+   account type option. Enter a password of 7 characters. → "This password is too short."
+9. Choose **Employer**, enter `employer1@example.com` and an 8+ character password, submit. →
+   "Creating account…", then the **My account** page with "Welcome to JobBoard!", the email,
+   *Account type: Employer*, and a *Login expires* time about 60 minutes ahead. The header
+   shows **My account** and **Log out**.
+10. Reload the page. → Still on **My account** (the stored token is verified again).
+11. Select **Log out** in the header. → Login page with "You have logged out"; the header shows
+    **Log in** and **Create account**. Open <http://localhost:8080/account>. → Redirected to the
+    login page with "Log in to continue".
+12. Register again with `EMPLOYER1@example.com` (any role). → "An account with this email
+    address already exists…" under the email field.
+13. Log in with `employer1@example.com` and a wrong password. → "Incorrect email address or
+    password". Log in with the correct password. → Back on **My account** (the page that
+    required the login).
+14. Open a second tab on <http://localhost:8080/account>, log out in the first tab, and switch
+    back. → The second tab shows the login page.
+15. Register a **Candidate** account and check that *Account type* shows *Candidate*.
+16. With **Log in** and **Create account** pages: keyboard only, every field, the **Show
+    password** toggle, the account type options (arrow keys), and the submit button are
+    reachable with a visible focus ring; error messages are read with their field by a screen
+    reader.
 
 ## Technical decisions
 
@@ -309,6 +446,21 @@ A repeatable manual procedure against the Docker Compose stack (`docker compose 
 - **Security baseline.** Secrets only through environment variables, the backend container
   runs as a non-root user, PostgreSQL is published on `127.0.0.1` only, and error responses
   and logs omit connection details.
+- **Stateless JWT access tokens (HS256, PyJWT)** satisfy the SRS's simple, documented
+  token approach with client-side logout: no token table or session store is needed, and the
+  role is re-read from the database on every request. The trade-off, no revocation before
+  expiry, is accepted by the SRS and bounded by the configurable lifetime.
+- **Argon2id via argon2-cffi** is the OWASP-recommended password hash; its encoded hashes
+  carry their parameters, so costs can be raised later.
+- **Domain errors mapped centrally to HTTP.** Services raise `EmailAlreadyRegisteredError`,
+  `InvalidCredentialsError`, `AuthenticationRequiredError`, or `PermissionDeniedError`;
+  `app/api/errors.py` maps them to 409/401/401/403 with fixed messages. Database connection
+  failures become `503` and unexpected errors a generic `500`, both without details.
+- **Authorization in the service layer** (`ensure_role`), as the architecture specification
+  requires; the API layer only authenticates.
+- **Unique-violation safety net.** Registration checks for an existing email first and inserts
+  inside a savepoint; if a concurrent request wins, the `lower(email)` unique index rejects the
+  insert and the repository reports the same `409`.
 
 ## Frontend design conventions
 
@@ -318,20 +470,31 @@ A repeatable manual procedure against the Docker Compose stack (`docker compose 
   contrast (≥ 4.5:1) and control borders meet 3:1.
 - **Organisation (UI-08, UI-09):**
   `src/components/ui` (reusable presentational components: Button, Card, StatusBadge, Alert,
-  PageHeader, PageMessage, icons) · `src/components/layout` (app shell) · `src/features`
-  (feature components and their hooks) · `src/pages` (route-level pages) · `src/api` (HTTP
-  client and endpoint functions) · `src/types` (API contract types) · `src/hooks` (shared
-  hooks) · `src/app` (routing) · `src/test` (test utilities).
+  PageHeader, PageMessage, FormField/TextField/PasswordField, ChoiceGroup, Spinner,
+  LoadingState, icons) · `src/components/layout` (app shell) · `src/features` (feature
+  components and their hooks, e.g. `features/auth`: provider, route guard, forms, validation,
+  error messages, token storage) · `src/pages` (route-level pages) · `src/api` (HTTP client
+  and endpoint functions) · `src/types` (API contract types) · `src/hooks` (shared hooks,
+  e.g. `useForm`) · `src/app` (providers and routing) · `src/test` (test utilities).
 - **State and data fetching:** local state with focused custom hooks (e.g.
-  `useServiceHealth`); no global state library is needed yet. API responses are validated
+  `useServiceHealth`, `useForm`). Authentication state is shared through React context
+  (`AuthProvider`, `useAuth`) as an explicit state machine: `restoring` → `authenticated` /
+  `anonymous` / `unverified`. No global state library is needed. API responses are validated
   with type guards instead of unchecked casts.
+- **Forms:** `useForm` validates on submit, then re-validates as the user types, moves focus to
+  the first invalid field, and keeps the submit button enabled (repeated submissions are
+  ignored while one is in progress) so focus is never lost. Fields link their hint and error
+  through `aria-describedby` and mark errors with `aria-invalid`; form-level problems use an
+  `role="alert"` message. Client-side rules mirror the API's, which stays authoritative.
 - **Accessibility (UI-07):** semantic landmarks, a skip link, a single `h1` per page,
   descriptive document titles, focus moved to the main content after navigation, a visible
   focus ring on all controls, 44 px minimum control height, status conveyed by text and icon
   (never colour alone), a polite live region for status updates, and `prefers-reduced-motion`
   support.
-- **States (UI-06):** loading ("Checking…"), success, warning, error, not-found, and an
-  unexpected-error page that hides technical details.
+- **States (UI-06):** loading ("Checking…", "Checking your login…", "Logging in…"),
+  success ("Welcome to JobBoard!", "You have logged out"), validation, warning ("Your login
+  has expired"), error (incorrect credentials, unreachable API, server problem — never with
+  technical details), not-found, and an unexpected-error page.
 - **Dependencies:** runtime — `react`, `react-dom`, `react-router`. Development — Vite,
   TypeScript, Vitest, jsdom, Testing Library, axe-core, ESLint (typescript-eslint,
   react-hooks, react-refresh, `eslint-plugin-jsx-a11y-x`), Prettier.
