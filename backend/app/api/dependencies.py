@@ -10,9 +10,11 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
 from app.db.models import User, UserRole
+from app.repositories.application_repository import ApplicationRepository
 from app.repositories.health_repository import HealthRepository
 from app.repositories.job_repository import JobRepository
 from app.repositories.user_repository import UserRepository
+from app.services.application_service import ApplicationService
 from app.services.auth_service import AuthService
 from app.services.exceptions import AuthenticationError, AuthorizationError
 from app.services.health_service import HealthService
@@ -177,3 +179,27 @@ def get_job_service(repository: JobRepositoryDep) -> JobService:
 
 
 JobServiceDep = Annotated[JobService, Depends(get_job_service)]
+
+
+def get_application_repository(session: DbSessionDep) -> ApplicationRepository:
+    """Provide ApplicationRepository instance for application persistence."""
+    return ApplicationRepository(session=session)
+
+
+ApplicationRepositoryDep = Annotated[
+    ApplicationRepository, Depends(get_application_repository)
+]
+
+
+def get_application_service(
+    application_repository: ApplicationRepositoryDep,
+    job_repository: JobRepositoryDep,
+) -> ApplicationService:
+    """Provide ApplicationService instance for submission and review workflows."""
+    return ApplicationService(
+        application_repository=application_repository,
+        job_repository=job_repository,
+    )
+
+
+ApplicationServiceDep = Annotated[ApplicationService, Depends(get_application_service)]

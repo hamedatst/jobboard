@@ -101,6 +101,11 @@ export function AccountPage() {
         </dl>
 
         <div className={styles.actions}>
+          {user.role === "Candidate" && (
+            <Link className={styles.primaryButton} to="/applications">
+              My applications
+            </Link>
+          )}
           {user.role === "Employer" && (
             <Link className={styles.primaryButton} to="/employer/jobs">
               Manage job postings
@@ -108,7 +113,7 @@ export function AccountPage() {
           )}
           <button
             type="button"
-            className={user.role === "Employer" ? styles.secondaryButton : styles.primaryButton}
+            className={styles.secondaryButton}
             onClick={handleRefreshProfile}
             disabled={isRefreshing}
           >

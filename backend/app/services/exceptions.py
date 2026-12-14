@@ -19,3 +19,11 @@ class AuthorizationError(Exception):
 
 class ResourceNotFoundError(Exception):
     """Raised when a requested domain entity does not exist."""
+
+
+class DuplicateApplicationError(Exception):
+    """Raised when a candidate attempts to apply twice to the same job."""
+
+
+class JobClosedError(Exception):
+    """Raised when attempting to apply to a closed job posting."""

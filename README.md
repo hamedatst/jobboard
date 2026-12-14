@@ -14,16 +14,20 @@ Recruitment platform connecting employers and job seekers, implemented according
   - Account UI routes: `/register`, `/login`, and protected `/account`.
 - **M3 — Job Postings and Search:**
   - Employer job management: `POST /api/jobs`, `PATCH /api/jobs/{id}`, `GET /api/employer/jobs` (including closed jobs), with strict Employer role and ownership checks (`403`).
-  - Public job search and details: `GET /api/jobs` (case-insensitive `q`, `location`, `work_mode`, `employment_type`, newest-first ordering, `page`/`page_size` pagination defaulting to 10) and `GET /api/jobs/{id}`.
+  - Public job search and details: `GET /api/jobs` (case-insensitive `q`, `location`, `work_mode`, `employment_type`, newest-first ordering, `page`/`page_size` pagination defaulting to 10) and `GET /api/jobs/{id}` (HTTP `404` for closed jobs to public callers; `200` for owning employer).
   - Job UI routes: public search on `/`, job details on `/jobs/:id`, employer dashboard on `/employer/jobs`, and create/edit forms on `/employer/jobs/new` and `/employer/jobs/:id/edit`.
+- **M4 — Applications and Review:**
+  - Candidate application submission (`POST /api/jobs/{id}/applications`) and personal tracking (`GET /api/me/applications`), enforcing Candidate-only access, open-job checks (`409` when closed), duplicate application prevention (`409` + unique DB constraint), cover letter length (`20–1,000`), and optional absolute HTTP/HTTPS résumé URL validation.
+  - Employer applicant review (`GET /api/jobs/{id}/applications`) and status updates (`PATCH /api/applications/{id}/status` to `Submitted`, `Reviewed`, or `Rejected`), enforcing job ownership (`403`) and retaining submitted applications after jobs close.
+  - Application UI routes: apply form inside `/jobs/:id` for signed-in Candidates, candidate tracking dashboard at `/applications`, and employer applicant review at `/employer/jobs/:id/applicants`.
 
 ### Layered Monolithic Backend Structure
 
 All backend capabilities live inside a single deployable FastAPI monolith (`backend/`):
 
-- **API Layer (`backend/app/api/`):** HTTP routes (`health.py`, `auth.py`, `jobs.py`), Pydantic schemas, bearer authentication/RBAC dependencies (`dependencies.py`), and HTTP error mapping.
-- **Application / Service Layer (`backend/app/services/`):** Business rules and use cases (`HealthService`, `AuthService`, `JobService`) plus domain exceptions (`exceptions.py`).
-- **Data Access Layer (`backend/app/repositories/`, `backend/app/db/`):** Persistence queries (`HealthRepository`, `UserRepository`, `JobRepository`), SQLAlchemy engine/session setup, and ORM schema models (`User`, `Job`, `Application`).
+- **API Layer (`backend/app/api/`):** HTTP routes (`health.py`, `auth.py`, `jobs.py`, `applications.py`), Pydantic schemas, bearer authentication/RBAC dependencies (`dependencies.py`), and HTTP error mapping.
+- **Application / Service Layer (`backend/app/services/`):** Business rules and use cases (`HealthService`, `AuthService`, `JobService`, `ApplicationService`) plus domain exceptions (`exceptions.py`).
+- **Data Access Layer (`backend/app/repositories/`, `backend/app/db/`):** Persistence queries (`HealthRepository`, `UserRepository`, `JobRepository`, `ApplicationRepository`), SQLAlchemy engine/session setup, and ORM schema models (`User`, `Job`, `Application`).
 - **Core (`backend/app/core/`):** Environment configuration (`config.py`) and password/JWT security helpers (`security.py`).
 
 ---
@@ -210,9 +214,10 @@ npm run dev
 
 - **Styling and libraries:** Uses React 18, TypeScript (`strict: true`), `react-router-dom`, and CSS custom properties (`src/styles/tokens.css`) paired with CSS Modules rather than heavy UI component libraries, keeping bundle size small and accessibility/contrast directly auditable.
 - **Repeatable frontend smoke-test procedure:**
-  1. Run `npm test` to execute automated component/API smoke tests covering M1 readiness states (`200`, `503`, unreachable, refresh recovery), M2 account workflows (validation, registration, duplicate `409`, login, `401` handling, session restore via `/api/auth/me`, protected route redirects, role authorization guards, and client-side logout), and M3 job workflows (public search/filtering/pagination, job details, employer job creation/editing/closure, and role/ownership guards).
+  1. Run `npm test` to execute automated component/API smoke tests covering M1 readiness states (`200`, `503`, unreachable, refresh recovery), M2 account workflows (validation, registration, duplicate `409`, login, `401` handling, session restore via `/api/auth/me`, protected route redirects, role authorization guards, and client-side logout), M3 job workflows (public search/filtering/pagination, job details, employer job creation/editing/closure, and role/ownership guards), and M4 application workflows (submission, duplicate `409`, candidate tracking dashboard, employer applicant review, and status updates).
   2. With Docker Compose running (`docker compose up -d --build`), open `http://localhost:3000` in a browser and confirm:
      - Layout renders cleanly without horizontal overflow at `320px`, `375px`, `768px`, and `1280px`.
      - Platform Readiness displays **Operational** with Backend API and PostgreSQL Database marked **Available** (and transitions to **Degraded** / back to **Operational** across `docker compose stop db` / `start db`).
      - Registering a new Candidate or Employer on `/register`, signing in on `/login`, viewing `/account` (persisting across page reload), and clicking **Log out** returns to Guest navigation and requires login again when revisiting `/account`.
-     - Signing in as an Employer, posting a new job on `/employer/jobs/new`, finding it via `/` search/filters, opening `/jobs/:id`, editing it on `/employer/jobs/:id/edit`, and closing it removes it from `/` public search while retaining it as `Closed` on `/employer/jobs`.
+     - Signing in as an Employer, posting a new job on `/employer/jobs/new`, finding it via `/` search/filters, opening `/jobs/:id`, editing it on `/employer/jobs/:id/edit`, and closing it removes it from `/` public search (and returns `404` for public `/jobs/:id`) while retaining it as `Closed` on `/employer/jobs`.
+     - Signing in as a Candidate, applying on `/jobs/:id`, confirming duplicate submission is rejected (`409`), viewing the application on `/applications`, updating status to `Reviewed` on `/employer/jobs/:id/applicants` as the owning Employer, and observing the updated status on `/applications` (including after closing the job).

@@ -236,9 +236,14 @@ export function HomePage() {
                   </Link>
                 </>
               ) : (
-                <Link className={styles.primaryLink} to="/account">
-                  Go to account
-                </Link>
+                <>
+                  <Link className={styles.primaryLink} to="/applications">
+                    My applications
+                  </Link>
+                  <Link className={styles.secondaryLink} to="/account">
+                    Account
+                  </Link>
+                </>
               )}
               <span className={styles.signedInNote}>
                 Signed in as <strong>{user.email}</strong> ({user.role})

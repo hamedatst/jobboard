@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ApiClientError } from "../api/client";
 import { fetchJobDetails } from "../api/jobs";
+import { ApplicationForm } from "../components/ApplicationForm";
 import { JobMetaChips } from "../components/JobMetaChips";
 import { JobStatusBadge } from "../components/JobStatusBadge";
 import { useAuth } from "../hooks/useAuth";
@@ -11,7 +12,7 @@ import styles from "./JobDetailPage.module.css";
 
 export function JobDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const { user, accessToken } = useAuth();
+  const { status: authStatus, user, accessToken } = useAuth();
 
   const parsedId = id && /^\d+$/.test(id) ? Number.parseInt(id, 10) : null;
 
@@ -143,13 +144,43 @@ export function JobDetailPage() {
 
           {user !== null && user.role === "Employer" && user.id === job.employer_id && (
             <div className={styles.actions}>
-              <Link className={styles.primaryLink} to={`/employer/jobs/${job.id}/edit`}>
+              <Link className={styles.primaryLink} to={`/employer/jobs/${job.id}/applicants`}>
+                View applicants
+              </Link>
+              <Link className={styles.secondaryButton} to={`/employer/jobs/${job.id}/edit`}>
                 Edit job posting
               </Link>
               <Link className={styles.secondaryButton} to="/employer/jobs">
                 Manage my jobs
               </Link>
             </div>
+          )}
+
+          {job.status === "Published" && user !== null && user.role === "Candidate" && (
+            <ApplicationForm jobId={job.id} jobTitle={job.title} />
+          )}
+
+          {job.status === "Published" && authStatus === "unauthenticated" && (
+            <section className={styles.descriptionSection} aria-labelledby="guest-apply-heading">
+              <h2 id="guest-apply-heading" className={styles.sectionTitle}>
+                Interested in this role?
+              </h2>
+              <p className={styles.description}>
+                Sign in with a Candidate account or register to submit an application.
+              </p>
+              <div className={styles.actions}>
+                <Link
+                  className={styles.primaryLink}
+                  to="/login"
+                  state={{ from: `/jobs/${job.id}` }}
+                >
+                  Log in to apply
+                </Link>
+                <Link className={styles.secondaryButton} to="/register">
+                  Create account
+                </Link>
+              </div>
+            </section>
           )}
         </article>
       )}

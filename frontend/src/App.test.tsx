@@ -671,6 +671,289 @@ describe("JobBoard M1 + M2 App", () => {
     ).toBeInTheDocument();
   });
 
+  it("allows Candidate to submit application, prevents duplicate 409, and tracks applications", async () => {
+    window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, "cand-token");
+    const candidateUser = {
+      id: 9,
+      email: "cand@example.test",
+      role: "Candidate",
+      created_at: "2026-12-14T10:00:00Z",
+    };
+    const job = {
+      id: 7,
+      employer_id: 2,
+      title: "Senior FastAPI Developer",
+      company_name: "Nordic Cloud",
+      description:
+        "Build reliable recruitment APIs with FastAPI, SQLAlchemy, and PostgreSQL.",
+      location: "Berlin",
+      work_mode: "Remote",
+      employment_type: "Full-time",
+      status: "Published",
+      created_at: "2026-12-14T12:00:00Z",
+      updated_at: "2026-12-14T12:00:00Z",
+    };
+    const candidateApps: Array<Record<string, unknown>> = [];
+
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const method = init?.method ?? "GET";
+      if (url === "/api/auth/me") {
+        return Promise.resolve(jsonResponse(candidateUser, 200));
+      }
+      if (url === "/api/jobs/7" && method === "GET") {
+        return Promise.resolve(jsonResponse(job, 200));
+      }
+      if (url === "/api/jobs/7/applications" && method === "POST") {
+        if (candidateApps.length > 0) {
+          return Promise.resolve(
+            jsonResponse({ detail: "You have already applied for this job posting." }, 409),
+          );
+        }
+        const body = JSON.parse(String(init?.body)) as {
+          cover_letter: string;
+          resume_url: string | null;
+        };
+        const created = {
+          id: 31,
+          job_id: 7,
+          candidate_id: 9,
+          cover_letter: body.cover_letter,
+          resume_url: body.resume_url,
+          status: "Submitted",
+          created_at: "2026-12-14T16:10:00Z",
+          updated_at: "2026-12-14T16:10:00Z",
+        };
+        candidateApps.push({
+          ...created,
+          job_title: job.title,
+          company_name: job.company_name,
+          job_status: "Closed",
+        });
+        return Promise.resolve(jsonResponse(created, 201));
+      }
+      if (url.startsWith("/api/me/applications")) {
+        return Promise.resolve(
+          jsonResponse(
+            {
+              items: candidateApps,
+              page: 1,
+              page_size: 10,
+              total: candidateApps.length,
+            },
+            200,
+          ),
+        );
+      }
+      return Promise.resolve(jsonResponse({}, 404));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter
+        initialEntries={["/jobs/7"]}
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Apply for Senior FastAPI Developer" }),
+    ).toBeInTheDocument();
+
+    // Client-side validation rejects short cover letter and bad resume URL
+    await user.type(screen.getByLabelText("Cover letter"), "Too short");
+    await user.type(screen.getByLabelText("Résumé URL (optional)"), "ftp://bad-scheme.test/cv");
+    await user.click(screen.getByRole("button", { name: "Submit application" }));
+
+    expect(
+      screen.getByText("Cover letter must be between 20 and 1,000 characters."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Résumé URL must be a valid HTTP or HTTPS URL."),
+    ).toBeInTheDocument();
+
+    // Valid submission succeeds
+    await user.clear(screen.getByLabelText("Cover letter"));
+    await user.type(
+      screen.getByLabelText("Cover letter"),
+      "I have built production FastAPI and React applications for several years.",
+    );
+    await user.clear(screen.getByLabelText("Résumé URL (optional)"));
+    await user.type(
+      screen.getByLabelText("Résumé URL (optional)"),
+      "https://example.test/candidate-cv.pdf",
+    );
+    await user.click(screen.getByRole("button", { name: "Submit application" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Application submitted!");
+
+    // Duplicate submission displays 409 conflict alert
+    await user.type(
+      screen.getByLabelText("Cover letter"),
+      "Attempting a second submission to the same job posting.",
+    );
+    await user.click(screen.getByRole("button", { name: "Submit application" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "You have already applied for this job posting.",
+    );
+
+    // Navigate to Candidate applications dashboard (retained even when job is Closed)
+    await user.click(screen.getByRole("link", { name: "View my applications" }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "My Applications" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Senior FastAPI Developer")).toBeInTheDocument();
+    expect(screen.getByText("Submitted")).toBeInTheDocument();
+    expect(screen.getByText("Posting status: Closed")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View submitted résumé" })).toHaveAttribute(
+      "href",
+      "https://example.test/candidate-cv.pdf",
+    );
+  });
+
+  it("allows Employer to review applicants and update application status", async () => {
+    window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, "emp-token");
+    const employerUser = {
+      id: 2,
+      email: "owner@example.test",
+      role: "Employer",
+      created_at: "2026-12-14T10:00:00Z",
+    };
+    const job = {
+      id: 11,
+      employer_id: 2,
+      title: "Backend Engineer",
+      company_name: "Acme Corp",
+      description:
+        "Maintain backend services and PostgreSQL databases cleanly across releases.",
+      location: "Remote",
+      work_mode: "Remote",
+      employment_type: "Full-time",
+      status: "Published",
+      created_at: "2026-12-14T11:00:00Z",
+      updated_at: "2026-12-14T11:00:00Z",
+    };
+    let appStatus = "Submitted";
+
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const method = init?.method ?? "GET";
+      if (url === "/api/auth/me") {
+        return Promise.resolve(jsonResponse(employerUser, 200));
+      }
+      if (url === "/api/jobs/11" && method === "GET") {
+        return Promise.resolve(jsonResponse(job, 200));
+      }
+      if (url.startsWith("/api/jobs/11/applications") && method === "GET") {
+        return Promise.resolve(
+          jsonResponse(
+            {
+              items: [
+                {
+                  id: 41,
+                  job_id: 11,
+                  candidate_id: 9,
+                  candidate_email: "cand@example.test",
+                  cover_letter: "Excited to contribute to Acme Corp backend systems.",
+                  resume_url: "https://example.test/resume.pdf",
+                  status: appStatus,
+                  created_at: "2026-12-14T15:00:00Z",
+                  updated_at: "2026-12-14T15:00:00Z",
+                },
+              ],
+              page: 1,
+              page_size: 10,
+              total: 1,
+            },
+            200,
+          ),
+        );
+      }
+      if (url === "/api/applications/41/status" && method === "PATCH") {
+        const body = JSON.parse(String(init?.body)) as { status: string };
+        appStatus = body.status;
+        return Promise.resolve(
+          jsonResponse(
+            {
+              id: 41,
+              job_id: 11,
+              candidate_id: 9,
+              cover_letter: "Excited to contribute to Acme Corp backend systems.",
+              resume_url: "https://example.test/resume.pdf",
+              status: appStatus,
+              created_at: "2026-12-14T15:00:00Z",
+              updated_at: "2026-12-14T15:05:00Z",
+            },
+            200,
+          ),
+        );
+      }
+      return Promise.resolve(jsonResponse({}, 404));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter
+        initialEntries={["/employer/jobs/11/applicants"]}
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Applicants for Backend Engineer" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("cand@example.test")).toBeInTheDocument();
+    expect(
+      screen.getByText("Excited to contribute to Acme Corp backend systems."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open résumé link" })).toHaveAttribute(
+      "href",
+      "https://example.test/resume.pdf",
+    );
+
+    await user.selectOptions(screen.getByLabelText("Status"), "Reviewed");
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Updated application status for cand@example.test to Reviewed.",
+    );
+  });
+
+  it("denies Candidate access to employer applicants review page", async () => {
+    window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, "cand-token");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse(
+          {
+            id: 9,
+            email: "cand@example.test",
+            role: "Candidate",
+            created_at: "2026-12-14T10:00:00Z",
+          },
+          200,
+        ),
+      ),
+    );
+
+    render(
+      <MemoryRouter
+        initialEntries={["/employer/jobs/11/applicants"]}
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Insufficient permissions" }),
+    ).toBeInTheDocument();
+  });
+
   it("renders a navigable 404 view for unknown routes", () => {
     render(
       <MemoryRouter

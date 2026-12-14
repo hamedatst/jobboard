@@ -196,6 +196,12 @@ export function EmployerJobsPage() {
                 </p>
 
                 <div className={styles.actions}>
+                  <Link
+                    className={styles.secondaryLink}
+                    to={`/employer/jobs/${job.id}/applicants`}
+                  >
+                    View applicants
+                  </Link>
                   <Link className={styles.secondaryLink} to={`/employer/jobs/${job.id}/edit`}>
                     Edit job
                   </Link>

@@ -90,6 +90,16 @@ export function AppShell({ children }: AppShellProps) {
 
             {status === "authenticated" && user !== null && (
               <>
+                {user.role === "Candidate" && (
+                  <NavLink
+                    to="/applications"
+                    className={({ isActive }) =>
+                      isActive ? `${styles.navLink} ${styles.navLinkActive}` : styles.navLink
+                    }
+                  >
+                    My applications
+                  </NavLink>
+                )}
                 {user.role === "Employer" && (
                   <NavLink
                     to="/employer/jobs"
