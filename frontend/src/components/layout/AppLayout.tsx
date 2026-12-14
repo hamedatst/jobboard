@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
-import { Link, NavLink } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
+import { useAuth } from "../../hooks/useAuth";
+import { Button } from "../ui/Button";
 import styles from "./AppLayout.module.css";
 
 export interface AppLayoutProps {
@@ -7,6 +9,17 @@ export interface AppLayoutProps {
 }
 
 export function AppLayout({ children }: AppLayoutProps) {
+  const { status, user, logout } = useAuth();
+  const navigate = useNavigate();
+
+  function handleLogout() {
+    logout();
+    navigate("/login", {
+      replace: true,
+      state: { notice: "You have been logged out." },
+    });
+  }
+
   return (
     <div className={styles.shell}>
       <a href="#main-content" className={styles.skipLink}>
@@ -22,7 +35,7 @@ export function AppLayout({ children }: AppLayoutProps) {
             <span>JobBoard</span>
           </Link>
 
-          <nav aria-label="Primary navigation">
+          <nav aria-label="Primary navigation" className={styles.nav}>
             <ul className={styles.navList}>
               <li>
                 <NavLink
@@ -35,6 +48,59 @@ export function AppLayout({ children }: AppLayoutProps) {
                   Overview
                 </NavLink>
               </li>
+
+              {status === "authenticated" && user ? (
+                <>
+                  <li>
+                    <NavLink
+                      to="/account"
+                      className={({ isActive }) =>
+                        isActive ? `${styles.navLink} ${styles.navLinkActive}` : styles.navLink
+                      }
+                    >
+                      Account
+                    </NavLink>
+                  </li>
+                  <li className={styles.userSummary} aria-label="Signed in user">
+                    <span className={styles.userEmail}>{user.email}</span>
+                    <span className={styles.userRole}>{user.role}</span>
+                  </li>
+                  <li>
+                    <Button
+                      variant="secondary"
+                      onClick={handleLogout}
+                      className={styles.logoutButton}
+                    >
+                      Log out
+                    </Button>
+                  </li>
+                </>
+              ) : (
+                <>
+                  <li>
+                    <NavLink
+                      to="/login"
+                      className={({ isActive }) =>
+                        isActive ? `${styles.navLink} ${styles.navLinkActive}` : styles.navLink
+                      }
+                    >
+                      Log in
+                    </NavLink>
+                  </li>
+                  <li>
+                    <NavLink
+                      to="/register"
+                      className={({ isActive }) =>
+                        isActive
+                          ? `${styles.navLink} ${styles.navLinkActive}`
+                          : styles.navLinkPrimary
+                      }
+                    >
+                      Register
+                    </NavLink>
+                  </li>
+                </>
+              )}
             </ul>
           </nav>
         </div>

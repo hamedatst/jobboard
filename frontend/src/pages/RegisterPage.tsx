@@ -1,0 +1,169 @@
+import { useState, type FormEvent } from "react";
+import { Link, Navigate, useNavigate } from "react-router-dom";
+import { registerAccount } from "../api/auth";
+import { ApiError, extractApiErrorMessage } from "../api/client";
+import { Alert } from "../components/ui/Alert";
+import { Button } from "../components/ui/Button";
+import { Card } from "../components/ui/Card";
+import { FormField } from "../components/ui/FormField";
+import { RoleSelector } from "../components/ui/RoleSelector";
+import { Spinner } from "../components/ui/Spinner";
+import { useAuth } from "../hooks/useAuth";
+import type { UserRole } from "../types/auth";
+import { validateEmailInput, validateRegistrationPassword } from "../utils/validation";
+import styles from "./AuthPage.module.css";
+
+interface FormErrors {
+  email: string | null;
+  password: string | null;
+}
+
+export function RegisterPage() {
+  const { status } = useAuth();
+  const navigate = useNavigate();
+
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [role, setRole] = useState<UserRole>("Candidate");
+  const [fieldErrors, setFieldErrors] = useState<FormErrors>({
+    email: null,
+    password: null,
+  });
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  if (status === "loading") {
+    return (
+      <div className={styles.container}>
+        <Card aria-busy="true">
+          <div className={styles.loadingBody}>
+            <Spinner label="Checking existing session" />
+            <span>Checking your session…</span>
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
+  if (status === "authenticated") {
+    return <Navigate to="/account" replace />;
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitError(null);
+
+    const emailError = validateEmailInput(email);
+    const passwordError = validateRegistrationPassword(password);
+    setFieldErrors({ email: emailError, password: passwordError });
+
+    if (emailError || passwordError) {
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const createdUser = await registerAccount({
+        email: email.trim(),
+        password,
+        role,
+      });
+
+      navigate("/login", {
+        replace: true,
+        state: {
+          registeredEmail: createdUser.email,
+          successMessage: `Account created for ${createdUser.email}. Log in to continue.`,
+        },
+      });
+    } catch (error: unknown) {
+      if (error instanceof ApiError && error.status === 409) {
+        setSubmitError(
+          extractApiErrorMessage(error, "An account with this email address already exists.")
+        );
+      } else if (error instanceof ApiError && error.status === 422) {
+        setSubmitError(
+          extractApiErrorMessage(error, "Please check your registration details and try again.")
+        );
+      } else {
+        setSubmitError("Unable to create your account right now. Please try again.");
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  return (
+    <div className={styles.container}>
+      <Card aria-labelledby="register-heading" aria-busy={isSubmitting}>
+        <div className={styles.header}>
+          <h1 id="register-heading" className={styles.title}>
+            Create an account
+          </h1>
+          <p className={styles.subtitle}>
+            Register as a Candidate to apply for jobs or as an Employer to publish opportunities.
+          </p>
+        </div>
+
+        {submitError && (
+          <div className={styles.banners}>
+            <Alert variant="error" title="Registration failed">
+              {submitError}
+            </Alert>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className={styles.form} noValidate>
+          <FormField
+            id="register-email"
+            name="email"
+            label="Email address"
+            type="email"
+            autoComplete="email"
+            placeholder="name@example.com"
+            value={email}
+            onChange={(event) => {
+              setEmail(event.target.value);
+              if (fieldErrors.email) {
+                setFieldErrors((prev) => ({ ...prev, email: null }));
+              }
+            }}
+            error={fieldErrors.email}
+            disabled={isSubmitting}
+            required
+          />
+
+          <FormField
+            id="register-password"
+            name="password"
+            label="Password"
+            type="password"
+            autoComplete="new-password"
+            hint="Use at least 8 characters."
+            value={password}
+            onChange={(event) => {
+              setPassword(event.target.value);
+              if (fieldErrors.password) {
+                setFieldErrors((prev) => ({ ...prev, password: null }));
+              }
+            }}
+            error={fieldErrors.password}
+            disabled={isSubmitting}
+            allowPasswordToggle
+            required
+          />
+
+          <RoleSelector value={role} onChange={setRole} disabled={isSubmitting} />
+
+          <Button type="submit" className={styles.submitButton} disabled={isSubmitting}>
+            {isSubmitting ? "Creating account…" : "Create account"}
+          </Button>
+        </form>
+
+        <p className={styles.footer}>
+          Already have an account? <Link to="/login">Log in</Link>
+        </p>
+      </Card>
+    </div>
+  );
+}

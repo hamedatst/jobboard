@@ -8,10 +8,33 @@ The application follows a three-component deployment with a single layered monol
 
 - **Frontend (`frontend/`)**: React + TypeScript single-page application built with Vite and served via Nginx in Docker Compose. Nginx proxies `/api/*` requests to the backend service.
 - **Backend (`backend/`)**: Single FastAPI application organized into three explicit layers:
-  - **API Layer (`backend/app/api/`)**: HTTP route handlers, request/response schemas, dependency injection, and error handlers. Route handlers delegate operations to services and never query the database directly.
-  - **Application / Service Layer (`backend/app/services/`)**: Business logic, coordination, and domain results.
-  - **Data Access Layer (`backend/app/db/`, `backend/app/repositories/`)**: SQLAlchemy 2.0 engine/sessions, ORM models (`User`, `Job`, `Application`), repositories, and Alembic schema migrations.
+  - **API Layer (`backend/app/api/`)**: HTTP route handlers, request/response schemas, dependency injection (`get_current_user`, `require_roles`, `require_candidate`, `require_employer`), and domain-to-HTTP exception handlers. Route handlers delegate business operations to services and never query the database directly.
+  - **Application / Service Layer (`backend/app/services/`)**: Business rules, registration/login/session logic, role & ownership enforcement, and health coordination.
+  - **Data Access Layer (`backend/app/db/`, `backend/app/repositories/`)**: SQLAlchemy 2.0 engine/sessions, ORM models (`User`, `Job`, `Application`), repositories (`HealthRepository`, `UserRepository`), and Alembic schema migrations.
 - **Database (`db` service)**: Persistent PostgreSQL 16 database backed by the named Docker volume `pgdata`.
+
+## Authentication and Access-Token Design
+
+Authentication follows a stateless, signed bearer access-token model matching `docs/SRS.md`:
+
+- **Password hashing (`backend/app/core/security.py`)**: Passwords are never stored in plaintext. Each password is hashed with Python's OpenSSL-backed `hashlib.scrypt` (`N=16384`, `r=8`, `p=1`, 32-byte derived key, unique 16-byte random salt per password) and verified in constant time using `hmac.compare_digest`.
+- **Email uniqueness**: Emails are normalized (trimmed and lowercased) and checked case-insensitively at both the service layer and PostgreSQL level via the functional unique index `ix_users_email_lower_unique`.
+- **Access tokens (RFC 7519 HS256 JWT)**:
+  - `POST /api/auth/login` verifies credentials and returns a signed `HS256` JWT containing `sub` (user ID), `role` (`Candidate` or `Employer`), `iat`, and `exp`.
+  - Tokens are signed with `SECRET_KEY` (supplied via environment variable) and verified using constant-time HMAC-SHA256 comparison.
+  - **Expiration policy**: Tokens expire after `ACCESS_TOKEN_EXPIRE_MINUTES` (default: `60` minutes). Expired, tampered, malformed, or missing tokens return HTTP `401 Unauthorized` with `WWW-Authenticate: Bearer`.
+  - **Protected requests**: Clients pass `Authorization: Bearer <access_token>`. `GET /api/auth/me` validates the token and loads the user record, returning `id`, `email`, `role`, and `created_at` (never `password` or `password_hash`).
+  - **Role-based authorization**: Backend dependencies (`require_roles`, `require_candidate`, `require_employer`) and service helpers (`AuthService.ensure_role`, `AuthService.ensure_owner`) return HTTP `403 Forbidden` when an authenticated user lacks the required role or resource ownership.
+- **Client-side logout**: Per the SRS, logout has no backend API endpoint. Clicking **Log out** in the frontend removes the stored access token from `localStorage` and clears React authentication state, so protected frontend routes immediately require logging in again. Previously issued access tokens remain valid until expiration.
+
+### Implemented API Endpoints
+
+| Method | Endpoint | Auth | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/api/health` | Public | Application and PostgreSQL health check (`200` / `503`) |
+| `POST` | `/api/auth/register` | Public | Register a `Candidate` or `Employer` account (`201` / `409` / `422`) |
+| `POST` | `/api/auth/login` | Public | Authenticate with email/password and issue bearer `access_token` (`200` / `401` / `422`) |
+| `GET` | `/api/auth/me` | Bearer token | Retrieve currently authenticated user (`200` / `401`) |
 
 ## Prerequisites
 
@@ -28,7 +51,7 @@ Copy the shareable environment template before starting the stack:
 cp .env.example .env
 ```
 
-Review and adjust `.env` as needed. Do not commit `.env` to version control.
+Review and adjust `.env` as needed (especially `SECRET_KEY` and `POSTGRES_PASSWORD`). Do not commit `.env` to version control.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -40,7 +63,7 @@ Review and adjust `.env` as needed. Do not commit `.env` to version control.
 | `FRONTEND_PORT` | `3000` | Host port mapped to Nginx frontend |
 | `APP_ENV` | `development` | Application environment name |
 | `LOG_LEVEL` | `INFO` | Backend logging verbosity |
-| `SECRET_KEY` | `replace-with-a-random-local-secret-key` | Application secret key (override locally) |
+| `SECRET_KEY` | `replace-with-a-random-local-secret-key` | HMAC signing key for HS256 access tokens (override locally) |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `60` | Access token lifetime in minutes |
 | `DB_CONNECT_TIMEOUT` | `3` | PostgreSQL connection timeout in seconds (enables fast `503` reporting during outages) |
 | `RUN_MIGRATIONS_ON_STARTUP` | `true` | Runs `alembic upgrade head` automatically when the backend container starts |
@@ -55,7 +78,7 @@ Build the images and start PostgreSQL, the FastAPI monolith, and the React front
 docker compose up --build
 ```
 
-To run in the background (detached mode):
+To run in detached mode:
 
 ```bash
 docker compose up --build -d
@@ -73,7 +96,7 @@ Service endpoints once running:
 The database schema (`users`, `jobs`, `applications`, foreign keys, check constraints, case-insensitive email uniqueness index, and unique `(job_id, candidate_id)` application constraint) is managed with **Alembic** (`backend/alembic/`).
 
 - **Automatic initialization**: By default (`RUN_MIGRATIONS_ON_STARTUP=true`), the backend entrypoint runs `alembic upgrade head` automatically once PostgreSQL passes its health check. If PostgreSQL is intentionally unavailable during an outage test, the backend logs a warning and still starts so `GET /api/health` returns `503`.
-- **Manual / explicit initialization**: You can run migrations explicitly at any time (idempotent and repeatable):
+- **Manual / explicit initialization**:
 
 ```bash
 docker compose exec backend alembic upgrade head
@@ -86,54 +109,17 @@ docker compose up -d db
 docker compose run --rm backend alembic upgrade head
 ```
 
-To check the current applied migration revision:
-
-```bash
-docker compose exec backend alembic current
-```
-
 ### Stopping, Restarting, and Persistence
 
-- **Restart backend only** (verifies data survives restarts):
-
-  ```bash
-  docker compose restart backend
-  ```
-
-- **Stop and remove containers while preserving PostgreSQL data** (`pgdata` volume is retained):
-
-  ```bash
-  docker compose down
-  ```
-
-- **Stop and wipe all database data** (destructive reset):
-
-  ```bash
-  docker compose down -v
-  ```
+- **Restart backend only**: `docker compose restart backend`
+- **Stop containers while preserving PostgreSQL data** (`pgdata` volume retained): `docker compose down`
+- **Stop and wipe all database data** (destructive reset): `docker compose down -v`
 
 ### Verifying Health and Outage Recovery
 
-1. Verify healthy state (`HTTP 200`):
-
-   ```bash
-   curl -i http://localhost:8000/api/health
-   curl -i http://localhost:3000/api/health
-   ```
-
-2. Simulate a temporary database outage (`HTTP 503` without exposing credentials):
-
-   ```bash
-   docker compose stop db
-   curl -i http://localhost:8000/api/health
-   ```
-
-3. Restore PostgreSQL and verify automatic recovery (`HTTP 200`, data intact):
-
-   ```bash
-   docker compose start db
-   curl -i http://localhost:8000/api/health
-   ```
+1. Healthy state (`HTTP 200`): `curl -i http://localhost:8000/api/health`
+2. Temporary database outage (`HTTP 503`): `docker compose stop db && curl -i http://localhost:8000/api/health`
+3. Recovery (`HTTP 200`, data intact): `docker compose start db && curl -i http://localhost:8000/api/health`
 
 ## 3. Automated Testing and Static Verification
 
@@ -148,8 +134,8 @@ pip install -e ".[dev]"
 # Static analysis
 ruff check app tests alembic
 
-# Unit, API, schema, and architecture-layer tests
-pytest
+# Unit, API, auth, schema, and architecture-layer tests
+pytest -v
 ```
 
 ### Frontend Type-Checking, Linting, Unit Tests, and Build
@@ -181,34 +167,28 @@ docker compose config
 
 After starting the application with `docker compose up --build`:
 
-1. Open `http://localhost:3000` in a browser.
-2. Confirm the page loads with the **JobBoard** header, primary navigation, overview hero, and **System Health** card.
-3. Confirm the **System Health** card displays **Operational**, backend service name `JobBoard API`, PostgreSQL status `Connected`, and HTTP response `200 OK`.
-4. Click **Refresh status** and confirm the card briefly transitions through the checking state and updates the last-checked timestamp.
-5. Simulate a database outage (`docker compose stop db`), click **Refresh status**, and confirm the UI displays **Database unavailable** with a clear warning banner and HTTP response `503 Service Unavailable`.
-6. Restore the database (`docker compose start db`), click **Refresh status**, and confirm the UI recovers to **Operational**.
-7. Navigate to an unknown route (e.g., `http://localhost:3000/nonexistent`), verify the 404 page renders cleanly, and click **Return to overview** to return to `/`.
-8. Check responsive layouts at viewport widths **320 px**, **375 px**, **768 px**, and **1280 px** to confirm zero horizontal page overflow, readable typography, and accessible controls.
-9. Test keyboard navigation (`Tab` / `Shift+Tab` / `Enter`) to verify the **Skip to main content** link and visible focus indicators across all interactive elements.
+1. **System health (M1)**: Open `http://localhost:3000`, verify **System Health** displays **Operational** (`200 OK`, PostgreSQL `Connected`), click **Refresh status**, and confirm timestamp updates.
+2. **Registration validation & duplicate handling (M2)**: Click **Register**, submit an invalid email and short password (`< 8` characters), and verify inline validation errors appear. Register a `Candidate` account (e.g., `candidate@example.com`), confirm redirect to `/login` with a success banner, then attempt to register `CANDIDATE@example.com` and confirm a duplicate-email error alert appears (`409`).
+3. **Login & current-user lookup (M2)**: Log in with wrong credentials and verify a clear error alert (`401`). Log in with valid credentials, confirm navigation updates to show **Account**, user email/role, and **Log out**, and confirm `/account` displays your verified account details. Reload the page and confirm session hydration via `GET /api/auth/me` preserves access to `/account`. Click **Verify session** and confirm success feedback.
+4. **Logout & protected route enforcement (M2)**: Click **Log out**, confirm redirect to `/login` and guest navigation state, then navigate directly to `http://localhost:3000/account` and confirm redirect back to `/login`.
+5. **Employer registration & login (M2)**: Register an `Employer` account, log in, and confirm `/account` displays role `Employer`.
+6. **Responsive & accessibility checks**: Verify `/`, `/register`, `/login`, and `/account` at **320 px**, **375 px**, **768 px**, and **1280 px** viewports with zero unintended horizontal overflow, accessible labels, and keyboard navigation (`Tab` / `Shift+Tab` / `Enter` including the **Skip to main content** link).
 
 ## 5. Frontend Libraries and Design Decisions
 
-- **React 19 + TypeScript + Vite 6**: Fast builds, strict TypeScript checking, and clean separation of modules.
-- **React Router 7**: Standard client-side routing prepared for all SRS workflows.
-- **CSS Design Tokens + CSS Modules (`src/styles/tokens.css`, `*.module.css`)**: Minimal dependency footprint with high-contrast WCAG-conscious color tokens, consistent spacing/typography scales, visible focus rings, `prefers-reduced-motion` support, and status badges pairing icons with text labels (never color alone).
-- **Vitest + React Testing Library + jsdom**: Fast, repeatable component and integration tests.
+- **React 19 + TypeScript + Vite 6**: Strict TypeScript checking and modular build pipeline.
+- **React Router 7**: Client-side routing with `ProtectedRoute` supporting authentication and role-based route guards.
+- **CSS Design Tokens + CSS Modules (`src/styles/tokens.css`, `*.module.css`)**: Coherent high-contrast color palette, accessible form controls (`FormField`, `RoleSelector`), status badges pairing icons with explicit text (never color alone), visible `:focus-visible` indicators, and `prefers-reduced-motion` support.
+- **Vitest + React Testing Library + jsdom**: Automated component and user-flow regression tests.
 
-## 6. Current Scope (M1 — Local Startup) and Known Limitations
+## 6. Current Scope (M1 + M2) and Known Limitations
 
-Implemented in M1:
+Implemented through M2:
 
-- Full React + TypeScript, FastAPI layered monolith, PostgreSQL 16, and Docker Compose stack.
-- Persistent PostgreSQL storage (`pgdata` named volume) and Alembic schema migration (`0001_initial_schema`) defining `users`, `jobs`, and `applications` with SRS constraints.
-- `GET /api/health` endpoint returning `200` when PostgreSQL is reachable and `503` when unavailable, with automatic recovery.
-- Frontend shell, design system, and live System Health view connected to `/api/health`.
+- **M1**: React + TypeScript, FastAPI layered monolith, PostgreSQL 16 with persistent `pgdata` volume, Alembic `0001_initial_schema` migration, `GET /api/health` (`200`/`503` + recovery), Docker Compose orchestration, and frontend shell/status view.
+- **M2**: `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`, salted `scrypt` password hashing, HS256 JWT access tokens with configurable expiration, reusable backend role/ownership authorization guards (`401`/`403`), client-side logout, and Register, Login, and protected Account frontend pages.
 
 Not yet implemented (scheduled for subsequent milestones):
 
-- User registration, login, and `/api/auth/*` endpoints.
-- Job publishing, editing, closing, public search/filtering, and `/api/jobs/*` endpoints.
-- Candidate application submission, tracking, and employer review workflows.
+- Job publishing, editing, closing, public search/filtering, and `/api/jobs/*` + `/api/employer/jobs` endpoints and frontend pages (M3).
+- Candidate application submission, tracking, employer applicant review, and `/api/jobs/{id}/applications`, `/api/me/applications`, `/api/applications/{id}/status` endpoints and frontend pages (M4).

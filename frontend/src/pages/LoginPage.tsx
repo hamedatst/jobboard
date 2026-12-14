@@ -1,0 +1,192 @@
+import { useState, type FormEvent } from "react";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { ApiError, extractApiErrorMessage } from "../api/client";
+import { Alert } from "../components/ui/Alert";
+import { Button } from "../components/ui/Button";
+import { Card } from "../components/ui/Card";
+import { FormField } from "../components/ui/FormField";
+import { Spinner } from "../components/ui/Spinner";
+import { useAuth } from "../hooks/useAuth";
+import { validateEmailInput, validateLoginPassword } from "../utils/validation";
+import styles from "./AuthPage.module.css";
+
+interface LoginLocationState {
+  registeredEmail?: string;
+  successMessage?: string;
+  notice?: string;
+  from?: string;
+}
+
+interface FormErrors {
+  email: string | null;
+  password: string | null;
+}
+
+function readLocationState(state: unknown): LoginLocationState {
+  if (typeof state !== "object" || state === null) {
+    return {};
+  }
+  const record = state as Record<string, unknown>;
+  return {
+    registeredEmail:
+      typeof record.registeredEmail === "string" ? record.registeredEmail : undefined,
+    successMessage: typeof record.successMessage === "string" ? record.successMessage : undefined,
+    notice: typeof record.notice === "string" ? record.notice : undefined,
+    from: typeof record.from === "string" ? record.from : undefined,
+  };
+}
+
+function getSafeRedirectPath(from: string | undefined): string {
+  if (from && from.startsWith("/") && !from.startsWith("//") && from !== "/login") {
+    return from;
+  }
+  return "/account";
+}
+
+export function LoginPage() {
+  const { status, login } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const navState = readLocationState(location.state);
+
+  const [email, setEmail] = useState(navState.registeredEmail ?? "");
+  const [password, setPassword] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<FormErrors>({
+    email: null,
+    password: null,
+  });
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  if (status === "loading") {
+    return (
+      <div className={styles.container}>
+        <Card aria-busy="true">
+          <div className={styles.loadingBody}>
+            <Spinner label="Checking existing session" />
+            <span>Checking your session…</span>
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
+  if (status === "authenticated") {
+    return <Navigate to={getSafeRedirectPath(navState.from)} replace />;
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitError(null);
+
+    const emailError = validateEmailInput(email);
+    const passwordError = validateLoginPassword(password);
+    setFieldErrors({ email: emailError, password: passwordError });
+
+    if (emailError || passwordError) {
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      await login({
+        email: email.trim(),
+        password,
+      });
+      navigate(getSafeRedirectPath(navState.from), { replace: true });
+    } catch (error: unknown) {
+      if (error instanceof ApiError && error.status === 401) {
+        setSubmitError(extractApiErrorMessage(error, "Invalid email or password."));
+      } else if (error instanceof ApiError && error.status === 422) {
+        setSubmitError(
+          extractApiErrorMessage(error, "Please check your login details and try again.")
+        );
+      } else {
+        setSubmitError("Unable to sign in right now. Please try again.");
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  return (
+    <div className={styles.container}>
+      <Card aria-labelledby="login-heading" aria-busy={isSubmitting}>
+        <div className={styles.header}>
+          <h1 id="login-heading" className={styles.title}>
+            Log in to JobBoard
+          </h1>
+          <p className={styles.subtitle}>
+            Sign in with your registered email address and password.
+          </p>
+        </div>
+
+        {(navState.successMessage || navState.notice || submitError) && (
+          <div className={styles.banners}>
+            {navState.successMessage && !submitError && (
+              <Alert variant="success" title="Registration complete">
+                {navState.successMessage}
+              </Alert>
+            )}
+            {navState.notice && !submitError && (
+              <Alert variant="info">{navState.notice}</Alert>
+            )}
+            {submitError && (
+              <Alert variant="error" title="Sign in failed">
+                {submitError}
+              </Alert>
+            )}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className={styles.form} noValidate>
+          <FormField
+            id="login-email"
+            name="email"
+            label="Email address"
+            type="email"
+            autoComplete="email"
+            placeholder="name@example.com"
+            value={email}
+            onChange={(event) => {
+              setEmail(event.target.value);
+              if (fieldErrors.email) {
+                setFieldErrors((prev) => ({ ...prev, email: null }));
+              }
+            }}
+            error={fieldErrors.email}
+            disabled={isSubmitting}
+            required
+          />
+
+          <FormField
+            id="login-password"
+            name="password"
+            label="Password"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => {
+              setPassword(event.target.value);
+              if (fieldErrors.password) {
+                setFieldErrors((prev) => ({ ...prev, password: null }));
+              }
+            }}
+            error={fieldErrors.password}
+            disabled={isSubmitting}
+            allowPasswordToggle
+            required
+          />
+
+          <Button type="submit" className={styles.submitButton} disabled={isSubmitting}>
+            {isSubmitting ? "Signing in…" : "Log in"}
+          </Button>
+        </form>
+
+        <p className={styles.footer}>
+          New to JobBoard? <Link to="/register">Create an account</Link>
+        </p>
+      </Card>
+    </div>
+  );
+}
