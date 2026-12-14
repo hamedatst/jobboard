@@ -30,6 +30,24 @@ All backend capabilities live inside a single deployable FastAPI monolith (`back
 - **Data Access Layer (`backend/app/repositories/`, `backend/app/db/`):** Persistence queries (`HealthRepository`, `UserRepository`, `JobRepository`, `ApplicationRepository`), SQLAlchemy engine/session setup, and ORM schema models (`User`, `Job`, `Application`).
 - **Core (`backend/app/core/`):** Environment configuration (`config.py`) and password/JWT security helpers (`security.py`).
 
+### API Endpoints Summary
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| `GET` | `/api/health` | Public | Application & database readiness (`200` / `503`) |
+| `POST` | `/api/auth/register` | Public | Register Candidate or Employer (`201` / `409` / `422`) |
+| `POST` | `/api/auth/login` | Public | Authenticate and issue Bearer JWT (`200` / `401`) |
+| `GET` | `/api/auth/me` | Authenticated | Return current user profile (`200` / `401`) |
+| `GET` | `/api/jobs` | Public | Search, filter, and paginate published jobs |
+| `GET` | `/api/jobs/{id}` | Public / Owner | Published job details (`404` for closed jobs unless owner) |
+| `POST` | `/api/jobs` | Employer | Publish a new job posting (`201`) |
+| `PATCH` | `/api/jobs/{id}` | Owning Employer | Edit or close an owned job (`200` / `403` / `404`) |
+| `GET` | `/api/employer/jobs` | Employer | List owned published & closed jobs |
+| `POST` | `/api/jobs/{id}/applications` | Candidate | Apply to a published job (`201` / `409` if closed or duplicate) |
+| `GET` | `/api/me/applications` | Candidate | List candidate's submitted applications |
+| `GET` | `/api/jobs/{id}/applications` | Owning Employer | List applicants for an owned job |
+| `PATCH` | `/api/applications/{id}/status` | Owning Employer | Update status (`Submitted`, `Reviewed`, `Rejected`) |
+
 ---
 
 ## Authentication and Access-Token Design
