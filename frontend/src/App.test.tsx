@@ -141,8 +141,8 @@ describe("JobBoard M1 + M2 App", () => {
   it("validates registration inputs and completes registration -> login -> account flow", async () => {
     const registeredUser = {
       id: 10,
-      email: "jane@example.com",
-      role: "Employer",
+      email: "browser-candidate@example.test",
+      role: "Candidate",
       created_at: "2026-12-14T15:10:00Z",
     };
 
@@ -187,30 +187,37 @@ describe("JobBoard M1 + M2 App", () => {
     expect(screen.getByText("Password must be at least 8 characters.")).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
 
-    // Valid Employer registration redirects to /login with prefilled email
+    // Valid Candidate registration with .test domain redirects to /login with confirmation
     await user.clear(screen.getByLabelText("Email address"));
-    await user.type(screen.getByLabelText("Email address"), "jane@example.com");
+    await user.type(
+      screen.getByLabelText("Email address"),
+      "browser-candidate@example.test",
+    );
     await user.clear(screen.getByLabelText("Password"));
-    await user.type(screen.getByLabelText("Password"), "EmployerPass123");
-    await user.click(screen.getByRole("radio", { name: /Employer/i }));
+    await user.type(screen.getByLabelText("Password"), "CandidatePass123456");
+    await user.click(screen.getByRole("radio", { name: /Candidate/i }));
     await user.click(screen.getByRole("button", { name: "Create account" }));
 
     expect(
       await screen.findByRole("heading", { level: 1, name: "Sign in to JobBoard" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Account created for jane@example.com (Employer).",
+      "Account created for browser-candidate@example.test (Candidate).",
     );
-    expect(screen.getByLabelText("Email address")).toHaveValue("jane@example.com");
+    expect(screen.getByLabelText("Email address")).toHaveValue("");
 
     // Sign in stores token and navigates to /account
-    await user.type(screen.getByLabelText("Password"), "EmployerPass123");
+    await user.type(
+      screen.getByLabelText("Email address"),
+      "browser-candidate@example.test",
+    );
+    await user.type(screen.getByLabelText("Password"), "CandidatePass123456");
     await user.click(screen.getByRole("button", { name: "Log in" }));
 
     expect(
       await screen.findByRole("heading", { level: 1, name: "Account Overview" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("jane@example.com")).toBeInTheDocument();
+    expect(screen.getByText("browser-candidate@example.test")).toBeInTheDocument();
     expect(window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)).toBe("jwt-token-xyz");
   });
 

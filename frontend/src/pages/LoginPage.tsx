@@ -20,7 +20,7 @@ export function LoginPage() {
   const locationState = (location.state as LoginLocationState | null) ?? null;
   const redirectTarget = locationState?.from || "/account";
 
-  const [email, setEmail] = useState(locationState?.registeredEmail ?? "");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [emailError, setEmailError] = useState<string | null>(null);

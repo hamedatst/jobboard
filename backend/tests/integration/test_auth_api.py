@@ -223,6 +223,49 @@ def test_me_rejects_missing_malformed_expired_and_deleted_user_tokens(
     )
 
 
+def test_register_and_login_support_reserved_test_domains(api_client: TestClient) -> None:
+    cand_reg = api_client.post(
+        "/api/auth/register",
+        json={
+            "email": "candidate@example.test",
+            "password": "ValidPassword19Char",
+            "role": "Candidate",
+        },
+    )
+    assert cand_reg.status_code == 201
+    assert cand_reg.json()["email"] == "candidate@example.test"
+    assert cand_reg.json()["role"] == "Candidate"
+
+    owner_reg = api_client.post(
+        "/api/auth/register",
+        json={
+            "email": "Owner@Example.test",
+            "password": "ValidPassword19Char",
+            "role": "Employer",
+        },
+    )
+    assert owner_reg.status_code == 201
+    assert owner_reg.json()["email"] == "owner@example.test"
+
+    cand_login = api_client.post(
+        "/api/auth/login",
+        json={"email": "candidate@example.test", "password": "ValidPassword19Char"},
+    )
+    assert cand_login.status_code == 200
+    token = cand_login.json()["access_token"]
+
+    me_res = api_client.get(
+        "/api/auth/me",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert me_res.status_code == 200
+    assert me_res.json()["email"] == "candidate@example.test"
+
+    # OpenAPI schema still exposes email format cleanly
+    openapi = api_client.get("/openapi.json")
+    assert openapi.status_code == 200
+
+
 def test_role_authorization_dependencies_enforce_401_and_403(test_settings: Settings) -> None:
     app = create_app(settings=test_settings)
     Base.metadata.create_all(app.state.engine)

@@ -2,7 +2,16 @@
 
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, Field, field_validator
+from email_validator import EmailNotValidError, validate_email
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    WithJsonSchema,
+    field_validator,
+)
 
 from app.api.schemas.common import UtcDateTime
 from app.db.models import UserRole
@@ -14,7 +23,26 @@ def _strip_string(value: Any) -> Any:
     return value
 
 
-NormalizedEmail = Annotated[EmailStr, BeforeValidator(_strip_string)]
+def _validate_and_normalize_email(value: str) -> str:
+    """Validate email syntax while allowing RFC 2606 .test / example.* domains."""
+    try:
+        validated = validate_email(
+            value,
+            check_deliverability=False,
+            test_environment=True,
+        )
+    except EmailNotValidError as exc:
+        raise ValueError(f"Invalid email address: {exc}") from exc
+    return validated.normalized.lower()
+
+
+NormalizedEmail = Annotated[
+    str,
+    BeforeValidator(_strip_string),
+    Field(min_length=3, max_length=320),
+    AfterValidator(_validate_and_normalize_email),
+    WithJsonSchema({"type": "string", "format": "email"}),
+]
 
 
 class RegisterRequest(BaseModel):
