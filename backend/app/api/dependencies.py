@@ -1,15 +1,22 @@
 """FastAPI dependency providers wiring API routes to services and repositories."""
 
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from typing import Annotated, cast
 
-from fastapi import Depends, Request
+from fastapi import Depends, HTTPException, Request, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
+from app.db.models import User, UserRole
 from app.repositories.health_repository import HealthRepository
+from app.repositories.user_repository import UserRepository
+from app.services.auth_service import AuthService
+from app.services.exceptions import AuthenticationError, AuthorizationError
 from app.services.health_service import HealthService
+
+bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def get_app_settings(request: Request) -> Settings:
@@ -57,3 +64,77 @@ def get_health_service(
 
 
 HealthServiceDep = Annotated[HealthService, Depends(get_health_service)]
+
+
+def get_user_repository(session: DbSessionDep) -> UserRepository:
+    """Provide UserRepository instance for account persistence."""
+    return UserRepository(session=session)
+
+
+UserRepositoryDep = Annotated[UserRepository, Depends(get_user_repository)]
+
+
+def get_auth_service(
+    repository: UserRepositoryDep,
+    settings: SettingsDep,
+) -> AuthService:
+    """Provide AuthService instance for registration, login, and authorization."""
+    return AuthService(
+        repository=repository,
+        jwt_secret_key=settings.jwt_secret_key,
+        access_token_expire_minutes=settings.access_token_expire_minutes,
+    )
+
+
+AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
+
+
+def get_current_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+    auth_service: AuthServiceDep,
+) -> User:
+    """Authenticate the caller via Bearer JWT and return the active User."""
+    if (
+        credentials is None
+        or credentials.scheme.lower() != "bearer"
+        or not credentials.credentials.strip()
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    try:
+        return auth_service.get_current_user(credentials.credentials)
+    except AuthenticationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(exc),
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from exc
+
+
+CurrentUserDep = Annotated[User, Depends(get_current_user)]
+
+
+def require_roles(*allowed_roles: UserRole) -> Callable[[CurrentUserDep, AuthServiceDep], User]:
+    """Create a FastAPI dependency enforcing that the caller holds one of allowed_roles."""
+
+    def _role_dependency(
+        current_user: CurrentUserDep,
+        auth_service: AuthServiceDep,
+    ) -> User:
+        try:
+            return auth_service.ensure_role(current_user, allowed_roles)
+        except AuthorizationError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=str(exc),
+            ) from exc
+
+    return _role_dependency
+
+
+RequireCandidateDep = Annotated[User, Depends(require_roles(UserRole.CANDIDATE))]
+RequireEmployerDep = Annotated[User, Depends(require_roles(UserRole.EMPLOYER))]

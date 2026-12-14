@@ -1,22 +1,47 @@
+import { Link } from "react-router-dom";
 import { HealthStatusCard } from "../components/HealthStatusCard";
+import { useAuth } from "../hooks/useAuth";
 import { useHealthStatus } from "../hooks/useHealthStatus";
 import styles from "./HomePage.module.css";
 
 export function HomePage() {
   const { phase, isRefreshing, data, errorMessage, lastCheckedAt, refresh } =
     useHealthStatus();
+  const { status, user } = useAuth();
 
   return (
     <div className={styles.page}>
       <section className={styles.intro} aria-labelledby="platform-title">
-        <p className={styles.eyebrow}>Local Startup Verification</p>
+        <p className={styles.eyebrow}>Recruitment Platform</p>
         <h1 id="platform-title" className={styles.title}>
           JobBoard Recruitment Platform
         </h1>
         <p className={styles.lead}>
-          A recruitment platform connecting employers and job seekers, powered by React,
-          TypeScript, FastAPI, and persistent PostgreSQL storage.
+          Connect employers publishing job opportunities with candidates searching for
+          positions and tracking applications.
         </p>
+
+        <div className={styles.ctaRow}>
+          {status === "authenticated" && user !== null ? (
+            <>
+              <Link className={styles.primaryLink} to="/account">
+                Go to account
+              </Link>
+              <span className={styles.signedInNote}>
+                Signed in as <strong>{user.email}</strong> ({user.role})
+              </span>
+            </>
+          ) : (
+            <>
+              <Link className={styles.primaryLink} to="/register">
+                Create account
+              </Link>
+              <Link className={styles.secondaryLink} to="/login">
+                Log in
+              </Link>
+            </>
+          )}
+        </div>
       </section>
 
       <HealthStatusCard

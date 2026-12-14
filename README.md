@@ -2,15 +2,48 @@
 
 Recruitment platform connecting employers and job seekers, implemented according to [`docs/SRS.md`](docs/SRS.md) and [`docs/architecture-monolith.md`](docs/architecture-monolith.md).
 
-## Current Milestone Scope (M1 — Local Startup)
+## Implemented Milestones
 
-- **Technology stack:** React + TypeScript (Vite + Nginx), Python 3.12 + FastAPI + SQLAlchemy 2.0 + Alembic, PostgreSQL 16, Docker Compose.
-- **Layered monolithic backend:** Single FastAPI application organized into:
-  - **API Layer (`backend/app/api/`):** HTTP routes, Pydantic schemas, dependency wiring, and response status handling (`GET /api/health`).
-  - **Application / Service Layer (`backend/app/services/`):** Business use cases and readiness evaluation (`HealthService`).
-  - **Data Access Layer (`backend/app/repositories/`, `backend/app/db/`):** Database connectivity checks (`HealthRepository`), SQLAlchemy engine/session setup, and ORM schema models (`User`, `Job`, `Application`).
-- **Persistent PostgreSQL service:** Configured with a named Docker volume (`pgdata`) and repeatable Alembic schema migrations (`0001_initial_schema`).
-- **Health endpoint & recovery:** `GET /api/health` returns HTTP `200` when the backend and PostgreSQL are available, HTTP `503` when PostgreSQL is unavailable, and recovers automatically once PostgreSQL returns.
+- **M1 — Local Startup:**
+  - React + TypeScript (Vite + Nginx), Python 3.12 + FastAPI + SQLAlchemy 2.0 + Alembic, PostgreSQL 16, Docker Compose.
+  - Persistent PostgreSQL volume (`pgdata`) and repeatable Alembic schema migrations (`0001_initial_schema`).
+  - `GET /api/health` returning HTTP `200` when backend and database are available, HTTP `503` when PostgreSQL is unavailable, and automatic recovery.
+- **M2 — Accounts and Access:**
+  - Registration (`POST /api/auth/register`), login (`POST /api/auth/login`), current-user lookup (`GET /api/auth/me`), and client-side logout.
+  - Role-based access control helpers (`Candidate`, `Employer`) in backend service/API layers and frontend route guards.
+  - Account UI routes: `/register`, `/login`, and protected `/account`.
+
+### Layered Monolithic Backend Structure
+
+All backend capabilities live inside a single deployable FastAPI monolith (`backend/`):
+
+- **API Layer (`backend/app/api/`):** HTTP routes (`health.py`, `auth.py`), Pydantic schemas, bearer authentication/RBAC dependencies (`dependencies.py`), and HTTP error mapping.
+- **Application / Service Layer (`backend/app/services/`):** Business rules and use cases (`HealthService`, `AuthService`) plus domain exceptions (`exceptions.py`).
+- **Data Access Layer (`backend/app/repositories/`, `backend/app/db/`):** Persistence queries (`HealthRepository`, `UserRepository`), SQLAlchemy engine/session setup, and ORM schema models (`User`, `Job`, `Application`).
+- **Core (`backend/app/core/`):** Environment configuration (`config.py`) and password/JWT security helpers (`security.py`).
+
+---
+
+## Authentication and Access-Token Design
+
+1. **Password Hashing & Validation:**
+   - Passwords must be at least 8 characters and non-blank (`RegisterRequest`).
+   - Passwords are hashed with **Argon2id** (`pwdlib` + `argon2-cffi`) before persistence and are never stored or returned in API responses.
+   - Emails are trimmed, normalized to lowercase, and enforced case-insensitively unique at both service and database levels (`uq_users_email_lower`). Duplicate emails return HTTP `409`.
+   - Roles are restricted to `Candidate` and `Employer`. Invalid inputs return HTTP `422` (with submitted `password` values redacted from validation error details).
+
+2. **Access Tokens (Stateless Bearer JWT):**
+   - `POST /api/auth/login` verifies credentials case-insensitively by email and returns HTTP `200` with `access_token`, `token_type: "bearer"`, `expires_in`, and the public `user` object.
+   - Access tokens are signed with **HMAC-SHA256 (`HS256`)** via `PyJWT` using `JWT_SECRET_KEY` supplied through environment variables.
+   - Token claims include `sub` (string user ID), `role` (`Candidate` or `Employer`), `iat` (issued-at timestamp), and `exp` (expiration timestamp).
+   - **Expiration policy:** Tokens expire after `ACCESS_TOKEN_EXPIRE_MINUTES` (default `60` minutes). Expired, tampered, malformed, or missing tokens return HTTP `401` (`WWW-Authenticate: Bearer`).
+   - Protected backend endpoints (`GET /api/auth/me` and role-guarded endpoints) read `Authorization: Bearer <access_token>` and resolve the active user record from PostgreSQL. Insufficient role permissions return HTTP `403`.
+
+3. **Client-Side Logout & Session Restoration:**
+   - The frontend stores the bearer token in `localStorage` (`jobboard_access_token`) and validates active sessions on page load via `GET /api/auth/me`.
+   - Logging out removes the stored token from `localStorage` and clears in-memory authenticated user state.
+   - In accordance with [`docs/SRS.md`](docs/SRS.md), logout is client-side only; no backend logout endpoint is required, and previously issued tokens remain valid until `exp`.
+   - After logout (or a `401` expiry response), protected routes such as `/account` redirect unauthenticated users back to `/login`.
 
 ---
 
@@ -36,7 +69,7 @@ Review and customize `.env` if needed (especially `JWT_SECRET_KEY` and `POSTGRES
 | `DB_CONNECT_TIMEOUT_SECONDS` | `3` | PostgreSQL connection timeout used by SQLAlchemy |
 | `BACKEND_PORT` | `8000` | Host port exposed for FastAPI |
 | `FRONTEND_PORT` | `3000` | Host port exposed for the frontend Nginx server |
-| `JWT_SECRET_KEY` | *(required in backend)* | Secret key for token signing (`>= 16` chars) |
+| `JWT_SECRET_KEY` | *(required in backend)* | Secret key for signing JWT access tokens (`>= 16` chars) |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `60` | Access token lifetime in minutes |
 | `CORS_ORIGINS` | `http://localhost:3000,...` | Allowed browser origins (comma-separated or JSON list) |
 
@@ -173,9 +206,8 @@ npm run dev
 
 - **Styling and libraries:** Uses React 18, TypeScript (`strict: true`), `react-router-dom`, and CSS custom properties (`src/styles/tokens.css`) paired with CSS Modules rather than heavy UI component libraries, keeping bundle size small and accessibility/contrast directly auditable.
 - **Repeatable frontend smoke-test procedure:**
-  1. Run `npm test` to execute automated component/API smoke tests covering loading, `200` operational, `503` degraded, network error, manual refresh recovery, semantic landmarks, and `404` routing.
+  1. Run `npm test` to execute automated component/API smoke tests covering M1 readiness states (`200`, `503`, unreachable, refresh recovery) and M2 account workflows (validation, registration, duplicate `409`, login, `401` handling, session restore via `/api/auth/me`, protected route redirects, role authorization guards, and client-side logout).
   2. With Docker Compose running (`docker compose up -d --build`), open `http://localhost:3000` in a browser and confirm:
-     - The header, main readiness card, and footer render cleanly without horizontal overflow at `320px`, `375px`, `768px`, and `1280px`.
-     - Platform Readiness displays **Operational** with both Backend API and PostgreSQL Database marked **Available**.
-     - Stopping PostgreSQL (`docker compose stop db`) and clicking **Refresh status** transitions the UI to **Degraded** (Backend API **Available**, PostgreSQL Database **Unavailable**).
-     - Restarting PostgreSQL (`docker compose start db`) and clicking **Refresh status** transitions the UI back to **Operational**.
+     - Layout renders cleanly without horizontal overflow at `320px`, `375px`, `768px`, and `1280px`.
+     - Platform Readiness displays **Operational** with Backend API and PostgreSQL Database marked **Available** (and transitions to **Degraded** / back to **Operational** across `docker compose stop db` / `start db`).
+     - Registering a new Candidate or Employer on `/register`, signing in on `/login`, viewing `/account` (persisting across page reload), and clicking **Log out** returns to Guest navigation and requires login again when revisiting `/account`.

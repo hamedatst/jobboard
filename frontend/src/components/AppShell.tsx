@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
+import { useAuth } from "../hooks/useAuth";
 import styles from "./AppShell.module.css";
 
 interface AppShellProps {
@@ -7,6 +8,14 @@ interface AppShellProps {
 }
 
 export function AppShell({ children }: AppShellProps) {
+  const { status, user, logout } = useAuth();
+  const navigate = useNavigate();
+
+  const handleLogout = () => {
+    logout();
+    navigate("/login", { replace: true });
+  };
+
   return (
     <div className={styles.shell}>
       <a className="skip-link" href="#main-content">
@@ -39,7 +48,63 @@ export function AppShell({ children }: AppShellProps) {
             <span>JobBoard</span>
           </Link>
 
-          <span className={styles.contextLabel}>Recruitment Platform</span>
+          <nav className={styles.nav} aria-label="Primary navigation">
+            <NavLink
+              to="/"
+              end
+              className={({ isActive }) =>
+                isActive ? `${styles.navLink} ${styles.navLinkActive}` : styles.navLink
+              }
+            >
+              Home
+            </NavLink>
+
+            {status === "loading" && (
+              <span className={styles.sessionText} role="status">
+                Checking session...
+              </span>
+            )}
+
+            {status === "unauthenticated" && (
+              <>
+                <NavLink
+                  to="/login"
+                  className={({ isActive }) =>
+                    isActive ? `${styles.navLink} ${styles.navLinkActive}` : styles.navLink
+                  }
+                >
+                  Log in
+                </NavLink>
+                <NavLink
+                  to="/register"
+                  className={({ isActive }) =>
+                    isActive
+                      ? `${styles.navLink} ${styles.navLinkActive}`
+                      : styles.navPrimaryLink
+                  }
+                >
+                  Register
+                </NavLink>
+              </>
+            )}
+
+            {status === "authenticated" && user !== null && (
+              <>
+                <NavLink
+                  to="/account"
+                  className={({ isActive }) =>
+                    isActive ? `${styles.navLink} ${styles.navLinkActive}` : styles.navLink
+                  }
+                >
+                  Account
+                </NavLink>
+                <span className={styles.roleTag}>{user.role}</span>
+                <button type="button" className={styles.logoutButton} onClick={handleLogout}>
+                  Log out
+                </button>
+              </>
+            )}
+          </nav>
         </div>
       </header>
 
