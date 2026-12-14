@@ -78,6 +78,12 @@
   display: flex;
   align-items: stretch;
   gap: 0.5rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.inputGroup .input {
+  flex: 1 1 0%;
 }
 
 .input {

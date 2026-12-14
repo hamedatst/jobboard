@@ -108,6 +108,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: 100%;
+  max-width: 100%;
   min-height: 2.75rem;
   padding: 0.625rem 1rem;
   border-radius: var(--radius-md);
@@ -142,5 +144,10 @@
 @media (min-width: 640px) {
   .card {
     padding: 1.75rem;
+  }
+
+  .primaryLink,
+  .secondaryButton {
+    width: auto;
   }
 }

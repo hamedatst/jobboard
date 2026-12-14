@@ -275,7 +275,7 @@
 .postedDate {
   font-size: 0.8125rem;
   color: var(--color-text-muted);
-  white-space: nowrap;
+  max-width: 100%;
 }
 
 .excerpt {
