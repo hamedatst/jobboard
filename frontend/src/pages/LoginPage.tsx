@@ -6,11 +6,19 @@ import { useAuth } from "../hooks/useAuth";
 
 interface LoginLocationState {
   from?: string;
+  fromSearch?: string;
   notice?: string;
   registeredEmail?: string;
 }
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function getSafeRedirectTarget(rawFrom: string | undefined): string {
+  if (!rawFrom || !rawFrom.startsWith("/") || rawFrom.startsWith("//")) {
+    return "/account";
+  }
+  return rawFrom;
+}
 
 export function LoginPage() {
   const { status, login, sessionNotice, clearSessionNotice } = useAuth();
@@ -18,7 +26,11 @@ export function LoginPage() {
   const navigate = useNavigate();
 
   const locationState = (location.state as LoginLocationState | null) ?? null;
-  const redirectTarget = locationState?.from || "/account";
+  const redirectTarget = getSafeRedirectTarget(locationState?.from);
+  const preservedAuthState = {
+    ...(locationState?.from ? { from: locationState.from } : {}),
+    ...(locationState?.fromSearch ? { fromSearch: locationState.fromSearch } : {}),
+  };
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -29,7 +41,13 @@ export function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (status === "authenticated") {
-    return <Navigate to={redirectTarget} replace />;
+    return (
+      <Navigate
+        to={redirectTarget}
+        replace
+        state={locationState?.fromSearch ? { fromSearch: locationState.fromSearch } : undefined}
+      />
+    );
   }
 
   const noticeIsSuccess = Boolean(locationState?.registeredEmail);
@@ -76,7 +94,10 @@ export function LoginPage() {
         email: email.trim(),
         password,
       });
-      navigate(redirectTarget, { replace: true });
+      navigate(redirectTarget, {
+        replace: true,
+        state: locationState?.fromSearch ? { fromSearch: locationState.fromSearch } : undefined,
+      });
     } catch (error) {
       const message =
         error instanceof ApiClientError
@@ -184,7 +205,10 @@ export function LoginPage() {
         </form>
 
         <p className={styles.footerText}>
-          Need an account? <Link to="/register">Create an account</Link>
+          Need an account?{" "}
+          <Link to="/register" state={preservedAuthState}>
+            Create an account
+          </Link>
         </p>
       </section>
     </div>

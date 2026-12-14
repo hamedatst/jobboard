@@ -958,6 +958,186 @@ describe("JobBoard M1 + M2 App", () => {
     ).toBeInTheDocument();
   });
 
+  it("returns newly registered candidate to the originating job and restores search filters when returning to listings (M5-04)", async () => {
+    window.sessionStorage.clear();
+
+    const paginationJob = {
+      id: 42,
+      employer_id: 7,
+      title: "Pagination Test 02",
+      company: "Acme GmbH",
+      location: "Berlin",
+      work_mode: "Hybrid",
+      employment_type: "Full-time",
+      salary_range: "€70,000 - €90,000",
+      description: "Full description for Pagination Test 02.",
+      status: "Published",
+      created_at: "2026-01-01T10:00:00Z",
+      updated_at: "2026-01-01T10:00:00Z",
+    };
+
+    const requestedUrls: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      requestedUrls.push(url);
+
+      if (url.startsWith("/api/health")) {
+        return jsonResponse(
+          {
+            status: "ok",
+            service: "jobboard-backend",
+            database: "available",
+            timestamp: "2026-01-01T10:00:00Z",
+          },
+          200,
+        );
+      }
+
+      if (url.startsWith("/api/jobs/42")) {
+        return jsonResponse(paginationJob, 200);
+      }
+
+      if (url.startsWith("/api/jobs")) {
+        return jsonResponse(
+          {
+            items: [paginationJob],
+            page: 2,
+            page_size: 10,
+            total: 12,
+          },
+          200,
+        );
+      }
+
+      if (url === "/api/auth/register" && init?.method === "POST") {
+        return jsonResponse(
+          {
+            id: 99,
+            email: "browser-candidate@example.test",
+            role: "Candidate",
+            created_at: "2026-01-01T10:05:00Z",
+          },
+          201,
+        );
+      }
+
+      if (url === "/api/auth/login" && init?.method === "POST") {
+        return jsonResponse(
+          {
+            access_token: "candidate-jwt-token",
+            token_type: "bearer",
+            expires_in: 3600,
+            user: {
+              id: 99,
+              email: "browser-candidate@example.test",
+              role: "Candidate",
+              created_at: "2026-01-01T10:05:00Z",
+            },
+          },
+          200,
+        );
+      }
+
+      if (url === "/api/auth/me") {
+        return jsonResponse(
+          {
+            id: 99,
+            email: "browser-candidate@example.test",
+            role: "Candidate",
+            created_at: "2026-01-01T10:05:00Z",
+          },
+          200,
+        );
+      }
+
+      if (url.startsWith("/api/applications")) {
+        return jsonResponse([], 200);
+      }
+
+      return jsonResponse({ detail: `Unexpected request: ${url}` }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter
+        initialEntries={[
+          "/?q=Pagination&location=Berlin&work_mode=Hybrid&employment_type=Full-time&page=2",
+        ]}
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    const jobLink = await screen.findByRole("link", { name: "Pagination Test 02" });
+    expect(screen.getByText(/Page 2 of 2/i)).toBeInTheDocument();
+
+    await user.click(jobLink);
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Pagination Test 02" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "← Back to job listings" })).toHaveAttribute(
+      "href",
+      "/?q=Pagination&location=Berlin&work_mode=Hybrid&employment_type=Full-time&page=2",
+    );
+
+    await user.click(screen.getByRole("link", { name: "Log in to apply" }));
+    expect(await screen.findByRole("heading", { level: 1, name: /Sign in/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("link", { name: "Create an account" }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /Create your JobBoard account/i }),
+    ).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Email address"), "browser-candidate@example.test");
+    await user.type(screen.getByLabelText("Password"), "StrongPass123!");
+    await user.click(screen.getByRole("radio", { name: /Candidate/i }));
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+
+    expect(
+      await screen.findByText(/Account created for browser-candidate@example\.test \(Candidate\)\./i),
+    ).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Email address"), "browser-candidate@example.test");
+    await user.type(screen.getByLabelText("Password"), "StrongPass123!");
+    await user.click(screen.getByRole("button", { name: "Log in" }));
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Pagination Test 02" }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Apply for Pagination Test 02" }),
+    ).toBeInTheDocument();
+
+    const backLink = screen.getByRole("link", { name: "← Back to job listings" });
+    expect(backLink).toHaveAttribute(
+      "href",
+      "/?q=Pagination&location=Berlin&work_mode=Hybrid&employment_type=Full-time&page=2",
+    );
+    await user.click(backLink);
+
+    expect(await screen.findByRole("link", { name: "Pagination Test 02" })).toBeInTheDocument();
+    expect(screen.getByText(/Page 2 of 2/i)).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Pagination")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Berlin")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Work mode/i)).toHaveValue("Hybrid");
+    expect(screen.getByLabelText(/Employment type/i)).toHaveValue("Full-time");
+
+    const filteredPageRequests = requestedUrls.filter(
+      (url) =>
+        url.includes("q=Pagination") &&
+        url.includes("location=Berlin") &&
+        url.includes("work_mode=Hybrid") &&
+        url.includes("employment_type=Full-time") &&
+        url.includes("page=2"),
+    );
+    expect(filteredPageRequests.length).toBeGreaterThanOrEqual(2);
+
+    window.sessionStorage.clear();
+  });
+
   it("renders a navigable 404 view for unknown routes", () => {
     render(
       <MemoryRouter

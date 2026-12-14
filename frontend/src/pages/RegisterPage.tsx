@@ -1,15 +1,26 @@
 import { useState, type FormEvent } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ApiClientError } from "../api/client";
 import styles from "../components/AuthForm.module.css";
 import { useAuth } from "../hooks/useAuth";
 import type { UserRole } from "../types/auth";
 
+interface RegisterLocationState {
+  from?: string;
+  fromSearch?: string;
+}
+
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function RegisterPage() {
   const { status, register } = useAuth();
+  const location = useLocation();
   const navigate = useNavigate();
+  const locationState = (location.state as RegisterLocationState | null) ?? null;
+  const preservedAuthState = {
+    ...(locationState?.from ? { from: locationState.from } : {}),
+    ...(locationState?.fromSearch ? { fromSearch: locationState.fromSearch } : {}),
+  };
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -69,6 +80,7 @@ export function RegisterPage() {
       navigate("/login", {
         replace: true,
         state: {
+          ...preservedAuthState,
           registeredEmail: createdUser.email,
           notice: `Account created for ${createdUser.email} (${createdUser.role}). Sign in to continue.`,
         },
@@ -221,7 +233,10 @@ export function RegisterPage() {
         </form>
 
         <p className={styles.footerText}>
-          Already registered? <Link to="/login">Sign in</Link>
+          Already registered?{" "}
+          <Link to="/login" state={preservedAuthState}>
+            Sign in
+          </Link>
         </p>
       </section>
     </div>

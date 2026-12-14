@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { ApiClientError } from "../api/client";
 import { fetchJobDetails } from "../api/jobs";
 import { ApplicationForm } from "../components/ApplicationForm";
@@ -9,10 +9,35 @@ import { JobStatusBadge } from "../components/JobStatusBadge";
 import { useAuth } from "../hooks/useAuth";
 import type { Job } from "../types/job";
 import styles from "./JobDetailPage.module.css";
+import { LAST_JOB_SEARCH_STORAGE_KEY } from "./HomePage";
+
+interface JobDetailLocationState {
+  fromSearch?: string;
+}
+
+function resolveBackSearch(state: JobDetailLocationState | null): string {
+  const fromState = state?.fromSearch;
+  if (typeof fromState === "string" && fromState.startsWith("?")) {
+    return fromState;
+  }
+  try {
+    const stored = window.sessionStorage.getItem(LAST_JOB_SEARCH_STORAGE_KEY);
+    if (stored && stored.startsWith("?")) {
+      return stored;
+    }
+  } catch {
+    // Ignore storage errors gracefully
+  }
+  return "";
+}
 
 export function JobDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const location = useLocation();
   const { status: authStatus, user, accessToken } = useAuth();
+  const locationState = (location.state as JobDetailLocationState | null) ?? null;
+  const backSearch = resolveBackSearch(locationState);
+  const backToResultsPath = backSearch ? `/${backSearch}` : "/";
 
   const parsedId = id && /^\d+$/.test(id) ? Number.parseInt(id, 10) : null;
 
@@ -64,7 +89,7 @@ export function JobDetailPage() {
 
   return (
     <div className={styles.page}>
-      <Link className={styles.backLink} to="/">
+      <Link className={styles.backLink} to={backToResultsPath}>
         ← Back to job listings
       </Link>
 
@@ -176,11 +201,15 @@ export function JobDetailPage() {
                 <Link
                   className={styles.primaryLink}
                   to="/login"
-                  state={{ from: `/jobs/${job.id}` }}
+                  state={{ from: `/jobs/${job.id}`, fromSearch: backSearch }}
                 >
                   Log in to apply
                 </Link>
-                <Link className={styles.secondaryButton} to="/register">
+                <Link
+                  className={styles.secondaryButton}
+                  to="/register"
+                  state={{ from: `/jobs/${job.id}`, fromSearch: backSearch }}
+                >
                   Create account
                 </Link>
               </div>

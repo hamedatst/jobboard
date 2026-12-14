@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { ApiClientError } from "../api/client";
 import { searchPublicJobs } from "../api/jobs";
 import { FormattedTime } from "../components/FormattedTime";
@@ -18,6 +18,7 @@ import {
 import styles from "./HomePage.module.css";
 
 const DEFAULT_PAGE_SIZE = 10;
+export const LAST_JOB_SEARCH_STORAGE_KEY = "jobboard_last_job_search";
 
 function parseWorkMode(raw: string | null): WorkMode | "" {
   if (raw && (WORK_MODES as readonly string[]).includes(raw)) {
@@ -53,6 +54,7 @@ export function HomePage() {
   const { phase, isRefreshing, data, errorMessage, lastCheckedAt, refresh } =
     useHealthStatus();
   const { status: authStatus, user } = useAuth();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const activeQuery = searchParams.get("q") ?? "";
@@ -72,6 +74,18 @@ export function HomePage() {
   const [isLoadingJobs, setIsLoadingJobs] = useState(true);
   const [jobsError, setJobsError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
+
+  useEffect(() => {
+    try {
+      if (location.search) {
+        window.sessionStorage.setItem(LAST_JOB_SEARCH_STORAGE_KEY, location.search);
+      } else {
+        window.sessionStorage.removeItem(LAST_JOB_SEARCH_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage restrictions in private browsing environments
+    }
+  }, [location.search]);
 
   useEffect(() => {
     setDraftQuery(activeQuery);
@@ -421,7 +435,11 @@ export function HomePage() {
                   <div className={styles.jobCardHeader}>
                     <div className={styles.jobTitleGroup}>
                       <h4 className={styles.jobTitle}>
-                        <Link className={styles.jobTitleLink} to={`/jobs/${job.id}`}>
+                        <Link
+                          className={styles.jobTitleLink}
+                          to={`/jobs/${job.id}`}
+                          state={{ fromSearch: location.search }}
+                        >
                           {job.title}
                         </Link>
                       </h4>
@@ -441,7 +459,11 @@ export function HomePage() {
                   <p className={styles.excerpt}>{buildExcerpt(job.description)}</p>
 
                   <div className={styles.jobFooter}>
-                    <Link className={styles.detailsLink} to={`/jobs/${job.id}`}>
+                    <Link
+                      className={styles.detailsLink}
+                      to={`/jobs/${job.id}`}
+                      state={{ fromSearch: location.search }}
+                    >
                       View details
                     </Link>
                   </div>
