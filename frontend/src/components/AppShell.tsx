@@ -56,7 +56,7 @@ export function AppShell({ children }: AppShellProps) {
                 isActive ? `${styles.navLink} ${styles.navLinkActive}` : styles.navLink
               }
             >
-              Home
+              Jobs
             </NavLink>
 
             {status === "loading" && (
@@ -90,6 +90,16 @@ export function AppShell({ children }: AppShellProps) {
 
             {status === "authenticated" && user !== null && (
               <>
+                {user.role === "Employer" && (
+                  <NavLink
+                    to="/employer/jobs"
+                    className={({ isActive }) =>
+                      isActive ? `${styles.navLink} ${styles.navLinkActive}` : styles.navLink
+                    }
+                  >
+                    Manage jobs
+                  </NavLink>
+                )}
                 <NavLink
                   to="/account"
                   className={({ isActive }) =>

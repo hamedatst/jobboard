@@ -27,17 +27,25 @@ describe("JobBoard M1 + M2 App", () => {
   it("renders accessible shell landmarks and healthy platform readiness state", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(
-        jsonResponse(
-          {
-            status: "ok",
-            service: "jobboard-backend",
-            database: "available",
-            timestamp: "2026-12-14T15:00:00Z",
-          },
-          200,
-        ),
-      ),
+      vi.fn((input: RequestInfo | URL) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url === "/api/health") {
+          return Promise.resolve(
+            jsonResponse(
+              {
+                status: "ok",
+                service: "jobboard-backend",
+                database: "available",
+                timestamp: "2026-12-14T15:00:00Z",
+              },
+              200,
+            ),
+          );
+        }
+        return Promise.resolve(
+          jsonResponse({ items: [], page: 1, page_size: 10, total: 0 }, 200),
+        );
+      }),
     );
 
     render(
@@ -62,6 +70,7 @@ describe("JobBoard M1 + M2 App", () => {
     expect(screen.getAllByText("Available")).toHaveLength(2);
     expect(screen.getByRole("button", { name: "Refresh status" })).toBeEnabled();
     const nav = screen.getByRole("navigation", { name: "Primary navigation" });
+    expect(within(nav).getByRole("link", { name: "Jobs" })).toHaveAttribute("href", "/");
     expect(within(nav).getByRole("link", { name: "Log in" })).toHaveAttribute("href", "/login");
     expect(within(nav).getByRole("link", { name: "Register" })).toHaveAttribute(
       "href",
@@ -70,30 +79,40 @@ describe("JobBoard M1 + M2 App", () => {
   });
 
   it("shows degraded state on HTTP 503 and recovers cleanly on manual refresh", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(
-        jsonResponse(
-          {
-            status: "degraded",
-            service: "jobboard-backend",
-            database: "unavailable",
-            timestamp: "2026-12-14T15:01:00Z",
-          },
-          503,
-        ),
-      )
-      .mockResolvedValueOnce(
-        jsonResponse(
-          {
-            status: "ok",
-            service: "jobboard-backend",
-            database: "available",
-            timestamp: "2026-12-14T15:02:00Z",
-          },
-          200,
-        ),
+    let healthCalls = 0;
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/health") {
+        healthCalls += 1;
+        if (healthCalls === 1) {
+          return Promise.resolve(
+            jsonResponse(
+              {
+                status: "degraded",
+                service: "jobboard-backend",
+                database: "unavailable",
+                timestamp: "2026-12-14T15:01:00Z",
+              },
+              503,
+            ),
+          );
+        }
+        return Promise.resolve(
+          jsonResponse(
+            {
+              status: "ok",
+              service: "jobboard-backend",
+              database: "available",
+              timestamp: "2026-12-14T15:02:00Z",
+            },
+            200,
+          ),
+        );
+      }
+      return Promise.resolve(
+        jsonResponse({ items: [], page: 1, page_size: 10, total: 0 }, 200),
       );
+    });
     vi.stubGlobal("fetch", fetchMock);
 
     const user = userEvent.setup();
@@ -116,7 +135,7 @@ describe("JobBoard M1 + M2 App", () => {
     await waitFor(() => {
       expect(screen.getByText("Operational")).toBeInTheDocument();
     });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(healthCalls).toBe(2);
   });
 
   it("shows clear error alert when backend is unreachable", async () => {
@@ -132,9 +151,14 @@ describe("JobBoard M1 + M2 App", () => {
     );
 
     expect(await screen.findByText("Unreachable")).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Unable to reach the backend API. Confirm the backend container is running.",
-    );
+    const alerts = screen.getAllByRole("alert");
+    expect(
+      alerts.some((el) =>
+        el.textContent?.includes(
+          "Unable to reach the backend API. Confirm the backend container is running.",
+        ),
+      ),
+    ).toBe(true);
     expect(screen.getByRole("button", { name: "Refresh status" })).toBeEnabled();
   });
 
@@ -387,6 +411,257 @@ describe("JobBoard M1 + M2 App", () => {
       await screen.findByRole("heading", { level: 1, name: "Sign in to JobBoard" }),
     ).toBeInTheDocument();
     expect(window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)).toBeNull();
+  });
+
+  it("supports public job search, filtering, pagination, and job details", async () => {
+    const sampleJob = {
+      id: 7,
+      employer_id: 2,
+      title: "Senior FastAPI Developer",
+      company_name: "Nordic Cloud",
+      description:
+        "Build reliable recruitment APIs with FastAPI, SQLAlchemy, and PostgreSQL.",
+      location: "Berlin",
+      work_mode: "Remote",
+      employment_type: "Full-time",
+      status: "Published",
+      created_at: "2026-12-14T12:00:00Z",
+      updated_at: "2026-12-14T12:00:00Z",
+    };
+
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/health") {
+        return Promise.resolve(
+          jsonResponse(
+            {
+              status: "ok",
+              service: "jobboard-backend",
+              database: "available",
+              timestamp: "2026-12-14T15:00:00Z",
+            },
+            200,
+          ),
+        );
+      }
+      if (url === "/api/jobs/7") {
+        return Promise.resolve(jsonResponse(sampleJob, 200));
+      }
+      if (url.startsWith("/api/jobs")) {
+        const parsed = new URL(url, "http://localhost");
+        if (parsed.searchParams.get("q") === "Nonexistent") {
+          return Promise.resolve(
+            jsonResponse({ items: [], page: 1, page_size: 10, total: 0 }, 200),
+          );
+        }
+        return Promise.resolve(
+          jsonResponse({ items: [sampleJob], page: 1, page_size: 10, total: 15 }, 200),
+        );
+      }
+      return Promise.resolve(jsonResponse({}, 404));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter
+        initialEntries={["/"]}
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Senior FastAPI Developer")).toBeInTheDocument();
+    expect(screen.getByText("15 published jobs")).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/jobs?page=2&page_size=10",
+        expect.anything(),
+      );
+    });
+
+    await user.type(screen.getByLabelText("Title or company"), "Nonexistent");
+    await user.click(screen.getByRole("button", { name: "Search" }));
+    expect(
+      await screen.findByText(
+        "No published jobs match your current search or filter criteria.",
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Reset search" }));
+    expect(await screen.findByText("Senior FastAPI Developer")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("link", { name: "View details" }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Senior FastAPI Developer" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Build reliable recruitment APIs with FastAPI, SQLAlchemy, and PostgreSQL.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Edit job posting" })).not.toBeInTheDocument();
+  });
+
+  it("enforces employer role and supports job creation, editing, and closure", async () => {
+    window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, "emp-token");
+    const employerUser = {
+      id: 2,
+      email: "owner@example.test",
+      role: "Employer",
+      created_at: "2026-12-14T10:00:00Z",
+    };
+    const jobsStore = [
+      {
+        id: 11,
+        employer_id: 2,
+        title: "Existing Job",
+        company_name: "Acme Corp",
+        description:
+          "Maintain backend services and PostgreSQL databases cleanly across releases.",
+        location: "Remote",
+        work_mode: "Remote",
+        employment_type: "Full-time",
+        status: "Published",
+        created_at: "2026-12-14T11:00:00Z",
+        updated_at: "2026-12-14T11:00:00Z",
+      },
+    ];
+
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const method = init?.method ?? "GET";
+      if (url === "/api/auth/me") {
+        return Promise.resolve(jsonResponse(employerUser, 200));
+      }
+      if (url.startsWith("/api/employer/jobs")) {
+        return Promise.resolve(
+          jsonResponse(
+            { items: [...jobsStore], page: 1, page_size: 10, total: jobsStore.length },
+            200,
+          ),
+        );
+      }
+      if (url === "/api/jobs" && method === "POST") {
+        const body = JSON.parse(String(init?.body)) as Record<string, string>;
+        const created = {
+          id: 12,
+          employer_id: 2,
+          title: body.title ?? "",
+          company_name: body.company_name ?? "",
+          description: body.description ?? "",
+          location: body.location ?? "",
+          work_mode: body.work_mode ?? "Remote",
+          employment_type: body.employment_type ?? "Full-time",
+          status: "Published",
+          created_at: "2026-12-14T12:00:00Z",
+          updated_at: "2026-12-14T12:00:00Z",
+        };
+        jobsStore.unshift(created);
+        return Promise.resolve(jsonResponse(created, 201));
+      }
+      if (url === "/api/jobs/11" && method === "GET") {
+        return Promise.resolve(jsonResponse(jobsStore[jobsStore.length - 1], 200));
+      }
+      if (url === "/api/jobs/11" && method === "PATCH") {
+        const patch = JSON.parse(String(init?.body)) as Record<string, string>;
+        const target = jobsStore.find((j) => j.id === 11);
+        if (target) {
+          Object.assign(target, patch);
+          return Promise.resolve(jsonResponse({ ...target }, 200));
+        }
+      }
+      return Promise.resolve(jsonResponse({}, 404));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter
+        initialEntries={["/employer/jobs"]}
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "My Job Postings" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Existing Job")).toBeInTheDocument();
+
+    // Navigate to create job form and verify client-side validation first
+    await user.click(screen.getByRole("link", { name: "Post a new job" }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Post a New Job" }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Publish job" }));
+    expect(screen.getByText("Title must be between 3 and 120 characters.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Description must be between 30 and 5,000 characters."),
+    ).toBeInTheDocument();
+
+    // Submit valid job
+    await user.type(screen.getByLabelText("Job title"), "Frontend Lead");
+    await user.type(screen.getByLabelText("Company name"), "Acme Corp");
+    await user.type(screen.getByLabelText("Location"), "Milan");
+    await user.selectOptions(screen.getByLabelText("Work mode"), "Hybrid");
+    await user.selectOptions(screen.getByLabelText("Employment type"), "Full-time");
+    await user.type(
+      screen.getByLabelText("Description"),
+      "Lead React and TypeScript architecture with strong accessibility standards.",
+    );
+    await user.click(screen.getByRole("button", { name: "Publish job" }));
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "My Job Postings" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      'Published job posting "Frontend Lead".',
+    );
+    expect(screen.getByText("Frontend Lead")).toBeInTheDocument();
+
+    // Close Existing Job from dashboard
+    const existingItem = screen.getByText("Existing Job").closest("li");
+    expect(existingItem).not.toBeNull();
+    await user.click(within(existingItem!).getByRole("button", { name: "Close job" }));
+    expect(await screen.findByText("Closed")).toBeInTheDocument();
+  });
+
+  it("denies Candidate access to employer job management pages", async () => {
+    window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, "cand-token");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse(
+          {
+            id: 9,
+            email: "cand@example.test",
+            role: "Candidate",
+            created_at: "2026-12-14T10:00:00Z",
+          },
+          200,
+        ),
+      ),
+    );
+
+    render(
+      <MemoryRouter
+        initialEntries={["/employer/jobs"]}
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Insufficient permissions" }),
+    ).toBeInTheDocument();
   });
 
   it("renders a navigable 404 view for unknown routes", () => {

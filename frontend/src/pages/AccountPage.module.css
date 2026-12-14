@@ -100,6 +100,9 @@
 }
 
 .primaryButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
   min-height: 2.75rem;
   padding: 0.625rem 1rem;
@@ -110,11 +113,13 @@
   font-family: inherit;
   font-size: 0.9375rem;
   font-weight: 600;
+  text-decoration: none;
   cursor: pointer;
 }
 
 .primaryButton:hover:not(:disabled) {
   background-color: var(--color-accent-hover);
+  color: var(--color-accent-contrast);
 }
 
 .primaryButton:disabled {

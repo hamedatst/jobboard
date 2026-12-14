@@ -15,3 +15,7 @@ class AuthenticationError(Exception):
 
 class AuthorizationError(Exception):
     """Raised when an authenticated user lacks permission for an action."""
+
+
+class ResourceNotFoundError(Exception):
+    """Raised when a requested domain entity does not exist."""

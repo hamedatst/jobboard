@@ -1,20 +1,10 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { ApiClientError } from "../api/client";
 import { StatusBadge } from "../components/StatusBadge";
 import { useAuth } from "../hooks/useAuth";
+import { formatDateTime } from "../utils/date";
 import styles from "./AccountPage.module.css";
-
-function formatDate(isoString: string): string {
-  const parsed = new Date(isoString);
-  if (Number.isNaN(parsed.getTime())) {
-    return isoString;
-  }
-  return parsed.toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-}
 
 export function AccountPage() {
   const { user, refreshCurrentUser, logout } = useAuth();
@@ -102,7 +92,7 @@ export function AccountPage() {
           </div>
           <div className={styles.row}>
             <dt className={styles.term}>Registered</dt>
-            <dd className={styles.value}>{formatDate(user.created_at)}</dd>
+            <dd className={styles.value}>{formatDateTime(user.created_at)}</dd>
           </div>
           <div className={styles.row}>
             <dt className={styles.term}>Permissions</dt>
@@ -111,9 +101,14 @@ export function AccountPage() {
         </dl>
 
         <div className={styles.actions}>
+          {user.role === "Employer" && (
+            <Link className={styles.primaryButton} to="/employer/jobs">
+              Manage job postings
+            </Link>
+          )}
           <button
             type="button"
-            className={styles.primaryButton}
+            className={user.role === "Employer" ? styles.secondaryButton : styles.primaryButton}
             onClick={handleRefreshProfile}
             disabled={isRefreshing}
           >

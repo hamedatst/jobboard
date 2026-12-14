@@ -12,14 +12,18 @@ Recruitment platform connecting employers and job seekers, implemented according
   - Registration (`POST /api/auth/register`), login (`POST /api/auth/login`), current-user lookup (`GET /api/auth/me`), and client-side logout.
   - Role-based access control helpers (`Candidate`, `Employer`) in backend service/API layers and frontend route guards.
   - Account UI routes: `/register`, `/login`, and protected `/account`.
+- **M3 — Job Postings and Search:**
+  - Employer job management: `POST /api/jobs`, `PATCH /api/jobs/{id}`, `GET /api/employer/jobs` (including closed jobs), with strict Employer role and ownership checks (`403`).
+  - Public job search and details: `GET /api/jobs` (case-insensitive `q`, `location`, `work_mode`, `employment_type`, newest-first ordering, `page`/`page_size` pagination defaulting to 10) and `GET /api/jobs/{id}`.
+  - Job UI routes: public search on `/`, job details on `/jobs/:id`, employer dashboard on `/employer/jobs`, and create/edit forms on `/employer/jobs/new` and `/employer/jobs/:id/edit`.
 
 ### Layered Monolithic Backend Structure
 
 All backend capabilities live inside a single deployable FastAPI monolith (`backend/`):
 
-- **API Layer (`backend/app/api/`):** HTTP routes (`health.py`, `auth.py`), Pydantic schemas, bearer authentication/RBAC dependencies (`dependencies.py`), and HTTP error mapping.
-- **Application / Service Layer (`backend/app/services/`):** Business rules and use cases (`HealthService`, `AuthService`) plus domain exceptions (`exceptions.py`).
-- **Data Access Layer (`backend/app/repositories/`, `backend/app/db/`):** Persistence queries (`HealthRepository`, `UserRepository`), SQLAlchemy engine/session setup, and ORM schema models (`User`, `Job`, `Application`).
+- **API Layer (`backend/app/api/`):** HTTP routes (`health.py`, `auth.py`, `jobs.py`), Pydantic schemas, bearer authentication/RBAC dependencies (`dependencies.py`), and HTTP error mapping.
+- **Application / Service Layer (`backend/app/services/`):** Business rules and use cases (`HealthService`, `AuthService`, `JobService`) plus domain exceptions (`exceptions.py`).
+- **Data Access Layer (`backend/app/repositories/`, `backend/app/db/`):** Persistence queries (`HealthRepository`, `UserRepository`, `JobRepository`), SQLAlchemy engine/session setup, and ORM schema models (`User`, `Job`, `Application`).
 - **Core (`backend/app/core/`):** Environment configuration (`config.py`) and password/JWT security helpers (`security.py`).
 
 ---
@@ -206,8 +210,9 @@ npm run dev
 
 - **Styling and libraries:** Uses React 18, TypeScript (`strict: true`), `react-router-dom`, and CSS custom properties (`src/styles/tokens.css`) paired with CSS Modules rather than heavy UI component libraries, keeping bundle size small and accessibility/contrast directly auditable.
 - **Repeatable frontend smoke-test procedure:**
-  1. Run `npm test` to execute automated component/API smoke tests covering M1 readiness states (`200`, `503`, unreachable, refresh recovery) and M2 account workflows (validation, registration, duplicate `409`, login, `401` handling, session restore via `/api/auth/me`, protected route redirects, role authorization guards, and client-side logout).
+  1. Run `npm test` to execute automated component/API smoke tests covering M1 readiness states (`200`, `503`, unreachable, refresh recovery), M2 account workflows (validation, registration, duplicate `409`, login, `401` handling, session restore via `/api/auth/me`, protected route redirects, role authorization guards, and client-side logout), and M3 job workflows (public search/filtering/pagination, job details, employer job creation/editing/closure, and role/ownership guards).
   2. With Docker Compose running (`docker compose up -d --build`), open `http://localhost:3000` in a browser and confirm:
      - Layout renders cleanly without horizontal overflow at `320px`, `375px`, `768px`, and `1280px`.
      - Platform Readiness displays **Operational** with Backend API and PostgreSQL Database marked **Available** (and transitions to **Degraded** / back to **Operational** across `docker compose stop db` / `start db`).
      - Registering a new Candidate or Employer on `/register`, signing in on `/login`, viewing `/account` (persisting across page reload), and clicking **Log out** returns to Guest navigation and requires login again when revisiting `/account`.
+     - Signing in as an Employer, posting a new job on `/employer/jobs/new`, finding it via `/` search/filters, opening `/jobs/:id`, editing it on `/employer/jobs/:id/edit`, and closing it removes it from `/` public search while retaining it as `Closed` on `/employer/jobs`.

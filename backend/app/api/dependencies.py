@@ -11,10 +11,12 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.config import Settings
 from app.db.models import User, UserRole
 from app.repositories.health_repository import HealthRepository
+from app.repositories.job_repository import JobRepository
 from app.repositories.user_repository import UserRepository
 from app.services.auth_service import AuthService
 from app.services.exceptions import AuthenticationError, AuthorizationError
 from app.services.health_service import HealthService
+from app.services.job_service import JobService
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -138,3 +140,19 @@ def require_roles(*allowed_roles: UserRole) -> Callable[[CurrentUserDep, AuthSer
 
 RequireCandidateDep = Annotated[User, Depends(require_roles(UserRole.CANDIDATE))]
 RequireEmployerDep = Annotated[User, Depends(require_roles(UserRole.EMPLOYER))]
+
+
+def get_job_repository(session: DbSessionDep) -> JobRepository:
+    """Provide JobRepository instance for job persistence and search."""
+    return JobRepository(session=session)
+
+
+JobRepositoryDep = Annotated[JobRepository, Depends(get_job_repository)]
+
+
+def get_job_service(repository: JobRepositoryDep) -> JobService:
+    """Provide JobService instance for job management and public search."""
+    return JobService(repository=repository)
+
+
+JobServiceDep = Annotated[JobService, Depends(get_job_service)]

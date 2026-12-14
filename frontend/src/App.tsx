@@ -3,7 +3,10 @@ import { AppShell } from "./components/AppShell";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { AuthProvider } from "./context/AuthContext";
 import { AccountPage } from "./pages/AccountPage";
+import { EmployerJobsPage } from "./pages/EmployerJobsPage";
 import { HomePage } from "./pages/HomePage";
+import { JobDetailPage } from "./pages/JobDetailPage";
+import { JobFormPage } from "./pages/JobFormPage";
 import { LoginPage } from "./pages/LoginPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { RegisterPage } from "./pages/RegisterPage";
@@ -14,6 +17,7 @@ export function AppRoutes() {
       <AppShell>
         <Routes>
           <Route path="/" element={<HomePage />} />
+          <Route path="/jobs/:id" element={<JobDetailPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route
@@ -21,6 +25,30 @@ export function AppRoutes() {
             element={
               <ProtectedRoute>
                 <AccountPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/employer/jobs"
+            element={
+              <ProtectedRoute allowedRoles={["Employer"]}>
+                <EmployerJobsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/employer/jobs/new"
+            element={
+              <ProtectedRoute allowedRoles={["Employer"]}>
+                <JobFormPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/employer/jobs/:id/edit"
+            element={
+              <ProtectedRoute allowedRoles={["Employer"]}>
+                <JobFormPage />
               </ProtectedRoute>
             }
           />
