@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ApiClientError } from "../api/client";
+import { FormattedTime } from "../components/FormattedTime";
 import { StatusBadge } from "../components/StatusBadge";
 import { useAuth } from "../hooks/useAuth";
-import { formatDateTime } from "../utils/date";
 import styles from "./AccountPage.module.css";
 
 export function AccountPage() {
@@ -92,7 +92,9 @@ export function AccountPage() {
           </div>
           <div className={styles.row}>
             <dt className={styles.term}>Registered</dt>
-            <dd className={styles.value}>{formatDateTime(user.created_at)}</dd>
+            <dd className={styles.value}>
+              <FormattedTime isoString={user.created_at} />
+            </dd>
           </div>
           <div className={styles.row}>
             <dt className={styles.term}>Permissions</dt>

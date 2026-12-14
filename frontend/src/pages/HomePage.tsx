@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ApiClientError } from "../api/client";
 import { searchPublicJobs } from "../api/jobs";
+import { FormattedTime } from "../components/FormattedTime";
 import { HealthStatusCard } from "../components/HealthStatusCard";
 import { JobMetaChips } from "../components/JobMetaChips";
 import { PaginationControls } from "../components/PaginationControls";
@@ -14,7 +15,6 @@ import {
   type JobListResponse,
   type WorkMode,
 } from "../types/job";
-import { formatShortDate } from "../utils/date";
 import styles from "./HomePage.module.css";
 
 const DEFAULT_PAGE_SIZE = 10;
@@ -428,7 +428,7 @@ export function HomePage() {
                       <p className={styles.companyName}>{job.company_name}</p>
                     </div>
                     <span className={styles.postedDate}>
-                      Posted {formatShortDate(job.created_at)}
+                      Posted <FormattedTime isoString={job.created_at} format="date" />
                     </span>
                   </div>
 

@@ -2,12 +2,12 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { ApiClientError } from "../api/client";
 import { fetchEmployerJobs, updateJob } from "../api/jobs";
+import { FormattedTime } from "../components/FormattedTime";
 import { JobMetaChips } from "../components/JobMetaChips";
 import { JobStatusBadge } from "../components/JobStatusBadge";
 import { PaginationControls } from "../components/PaginationControls";
 import { useAuth } from "../hooks/useAuth";
 import type { JobListResponse } from "../types/job";
-import { formatShortDate } from "../utils/date";
 import styles from "./EmployerJobsPage.module.css";
 
 interface EmployerLocationState {
@@ -191,8 +191,8 @@ export function EmployerJobsPage() {
                 />
 
                 <p className={styles.metaRow}>
-                  Posted {formatShortDate(job.created_at)} · Updated{" "}
-                  {formatShortDate(job.updated_at)}
+                  Posted <FormattedTime isoString={job.created_at} format="date" /> · Updated{" "}
+                  <FormattedTime isoString={job.updated_at} format="date" />
                 </p>
 
                 <div className={styles.actions}>

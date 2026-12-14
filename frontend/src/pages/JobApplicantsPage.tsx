@@ -4,6 +4,7 @@ import { fetchJobApplications, updateApplicationStatus } from "../api/applicatio
 import { ApiClientError } from "../api/client";
 import { fetchJobDetails } from "../api/jobs";
 import { ApplicationStatusBadge } from "../components/ApplicationStatusBadge";
+import { FormattedTime } from "../components/FormattedTime";
 import { JobStatusBadge } from "../components/JobStatusBadge";
 import { PaginationControls } from "../components/PaginationControls";
 import { useAuth } from "../hooks/useAuth";
@@ -13,7 +14,6 @@ import {
   type EmployerApplicationListResponse,
 } from "../types/application";
 import type { Job } from "../types/job";
-import { formatDateTime } from "../utils/date";
 import styles from "./JobApplicantsPage.module.css";
 
 const DEFAULT_PAGE_SIZE = 10;
@@ -254,7 +254,7 @@ export function JobApplicantsPage() {
                         <div className={styles.applicantGroup}>
                           <h2 className={styles.applicantEmail}>{item.candidate_email}</h2>
                           <span className={styles.submittedAt}>
-                            Submitted {formatDateTime(item.created_at)}
+                            Submitted <FormattedTime isoString={item.created_at} />
                           </span>
                         </div>
                         <ApplicationStatusBadge status={item.status} />

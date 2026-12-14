@@ -3,10 +3,10 @@ import { Link, useSearchParams } from "react-router-dom";
 import { fetchMyApplications } from "../api/applications";
 import { ApiClientError } from "../api/client";
 import { ApplicationStatusBadge } from "../components/ApplicationStatusBadge";
+import { FormattedTime } from "../components/FormattedTime";
 import { PaginationControls } from "../components/PaginationControls";
 import { useAuth } from "../hooks/useAuth";
 import type { CandidateApplicationListResponse } from "../types/application";
-import { formatDateTime } from "../utils/date";
 import styles from "./CandidateApplicationsPage.module.css";
 
 const DEFAULT_PAGE_SIZE = 10;
@@ -133,7 +133,9 @@ export function CandidateApplicationsPage() {
                 </div>
 
                 <div className={styles.metaRow}>
-                  <span>Submitted: {formatDateTime(item.created_at)}</span>
+                  <span>
+                    Submitted: <FormattedTime isoString={item.created_at} />
+                  </span>
                   {item.job_status === "Closed" && <span>Posting status: Closed</span>}
                 </div>
 

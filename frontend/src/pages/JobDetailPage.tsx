@@ -3,11 +3,11 @@ import { Link, useParams } from "react-router-dom";
 import { ApiClientError } from "../api/client";
 import { fetchJobDetails } from "../api/jobs";
 import { ApplicationForm } from "../components/ApplicationForm";
+import { FormattedTime } from "../components/FormattedTime";
 import { JobMetaChips } from "../components/JobMetaChips";
 import { JobStatusBadge } from "../components/JobStatusBadge";
 import { useAuth } from "../hooks/useAuth";
 import type { Job } from "../types/job";
-import { formatDateTime } from "../utils/date";
 import styles from "./JobDetailPage.module.css";
 
 export function JobDetailPage() {
@@ -131,8 +131,12 @@ export function JobDetailPage() {
           )}
 
           <div className={styles.dates}>
-            <span>Published: {formatDateTime(job.created_at)}</span>
-            <span>Updated: {formatDateTime(job.updated_at)}</span>
+            <span>
+              Published: <FormattedTime isoString={job.created_at} />
+            </span>
+            <span>
+              Updated: <FormattedTime isoString={job.updated_at} />
+            </span>
           </div>
 
           <section className={styles.descriptionSection} aria-labelledby="job-description-heading">

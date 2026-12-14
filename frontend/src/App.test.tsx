@@ -808,6 +808,9 @@ describe("JobBoard M1 + M2 App", () => {
     expect(screen.getByText("Senior FastAPI Developer")).toBeInTheDocument();
     expect(screen.getByText("Submitted")).toBeInTheDocument();
     expect(screen.getByText("Posting status: Closed")).toBeInTheDocument();
+    const candidateTimeEl = document.querySelector('time[datetime="2026-12-14T16:10:00Z"]');
+    expect(candidateTimeEl).not.toBeNull();
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "View submitted résumé" })).toHaveAttribute(
       "href",
       "https://example.test/candidate-cv.pdf",
@@ -909,6 +912,7 @@ describe("JobBoard M1 + M2 App", () => {
       await screen.findByRole("heading", { level: 1, name: "Applicants for Backend Engineer" }),
     ).toBeInTheDocument();
     expect(screen.getByText("cand@example.test")).toBeInTheDocument();
+    expect(document.querySelector('time[datetime="2026-12-14T15:00:00Z"]')).not.toBeNull();
     expect(
       screen.getByText("Excited to contribute to Acme Corp backend systems."),
     ).toBeInTheDocument();

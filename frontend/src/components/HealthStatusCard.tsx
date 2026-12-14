@@ -136,7 +136,13 @@ export function HealthStatusCard({ state, onRefresh }: HealthStatusCardProps) {
 
         <div className={styles.row}>
           <dt className={styles.term}>Last Checked</dt>
-          <dd className={styles.value}>{formatTimestamp(state.lastCheckedAt)}</dd>
+          <dd className={styles.value}>
+            {state.lastCheckedAt ? (
+              <time dateTime={state.lastCheckedAt}>{formatTimestamp(state.lastCheckedAt)}</time>
+            ) : (
+              "Not yet verified"
+            )}
+          </dd>
         </div>
       </dl>
 
