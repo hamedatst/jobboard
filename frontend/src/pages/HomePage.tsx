@@ -6,8 +6,11 @@ import { FormattedTime } from "../components/FormattedTime";
 import { HealthStatusCard } from "../components/HealthStatusCard";
 import { JobMetaChips } from "../components/JobMetaChips";
 import { PaginationControls } from "../components/PaginationControls";
+import { StatePanel } from "../components/StatePanel";
 import { useAuth } from "../hooks/useAuth";
+import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { useHealthStatus } from "../hooks/useHealthStatus";
+import ui from "../styles/ui.module.css";
 import {
   EMPLOYMENT_TYPES,
   WORK_MODES,
@@ -15,10 +18,11 @@ import {
   type JobListResponse,
   type WorkMode,
 } from "../types/job";
+import { parsePositivePage } from "../utils/navigation";
+import { LAST_JOB_SEARCH_STORAGE_KEY } from "../utils/storageKeys";
 import styles from "./HomePage.module.css";
 
 const DEFAULT_PAGE_SIZE = 10;
-export const LAST_JOB_SEARCH_STORAGE_KEY = "jobboard_last_job_search";
 
 function parseWorkMode(raw: string | null): WorkMode | "" {
   if (raw && (WORK_MODES as readonly string[]).includes(raw)) {
@@ -34,14 +38,6 @@ function parseEmploymentType(raw: string | null): EmploymentType | "" {
   return "";
 }
 
-function parsePage(raw: string | null): number {
-  if (!raw) {
-    return 1;
-  }
-  const parsed = Number.parseInt(raw, 10);
-  return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
-}
-
 function buildExcerpt(description: string, maxLength = 190): string {
   const normalized = description.replace(/\s+/g, " ").trim();
   if (normalized.length <= maxLength) {
@@ -51,6 +47,7 @@ function buildExcerpt(description: string, maxLength = 190): string {
 }
 
 export function HomePage() {
+  useDocumentTitle("Browse Published Jobs");
   const { phase, isRefreshing, data, errorMessage, lastCheckedAt, refresh } =
     useHealthStatus();
   const { status: authStatus, user } = useAuth();
@@ -61,7 +58,7 @@ export function HomePage() {
   const activeLocation = searchParams.get("location") ?? "";
   const activeWorkMode = parseWorkMode(searchParams.get("work_mode"));
   const activeEmploymentType = parseEmploymentType(searchParams.get("employment_type"));
-  const activePage = parsePage(searchParams.get("page"));
+  const activePage = parsePositivePage(searchParams.get("page"));
 
   const [draftQuery, setDraftQuery] = useState(activeQuery);
   const [draftLocation, setDraftLocation] = useState(activeLocation);
@@ -237,24 +234,24 @@ export function HomePage() {
           Search open opportunities by title, company, location, work mode, or employment type.
         </p>
 
-        <div className={styles.ctaRow}>
+        <div className={ui.actionsRow}>
           {authStatus === "authenticated" && user !== null ? (
             <>
               {user.role === "Employer" ? (
                 <>
-                  <Link className={styles.primaryLink} to="/employer/jobs/new">
+                  <Link className={ui.primaryButton} to="/employer/jobs/new">
                     Post a job
                   </Link>
-                  <Link className={styles.secondaryLink} to="/employer/jobs">
+                  <Link className={ui.secondaryButton} to="/employer/jobs">
                     Manage my jobs
                   </Link>
                 </>
               ) : (
                 <>
-                  <Link className={styles.primaryLink} to="/applications">
+                  <Link className={ui.primaryButton} to="/applications">
                     My applications
                   </Link>
-                  <Link className={styles.secondaryLink} to="/account">
+                  <Link className={ui.secondaryButton} to="/account">
                     Account
                   </Link>
                 </>
@@ -265,10 +262,10 @@ export function HomePage() {
             </>
           ) : (
             <>
-              <Link className={styles.primaryLink} to="/register">
+              <Link className={ui.primaryButton} to="/register">
                 Create account
               </Link>
-              <Link className={styles.secondaryLink} to="/login">
+              <Link className={ui.secondaryButton} to="/login">
                 Log in
               </Link>
             </>
@@ -277,7 +274,7 @@ export function HomePage() {
       </section>
 
       <section className={styles.searchSection} aria-labelledby="browse-jobs-heading">
-        <div className={styles.searchCard}>
+        <div className={`${ui.card} ${styles.searchCard}`}>
           <h2 id="browse-jobs-heading" className={styles.sectionHeading}>
             Browse Published Jobs
           </h2>
@@ -289,44 +286,44 @@ export function HomePage() {
             onSubmit={handleSearchSubmit}
           >
             <div className={styles.filterGrid}>
-              <div className={styles.field}>
-                <label className={styles.label} htmlFor="job-search-q">
+              <div className={ui.field}>
+                <label className={styles.filterLabel} htmlFor="job-search-q">
                   Title or company
                 </label>
                 <input
                   id="job-search-q"
                   name="q"
                   type="search"
-                  className={styles.input}
+                  className={ui.input}
                   placeholder="e.g. Backend Engineer or Acme"
                   value={draftQuery}
                   onChange={(event) => setDraftQuery(event.target.value)}
                 />
               </div>
 
-              <div className={styles.field}>
-                <label className={styles.label} htmlFor="job-search-location">
+              <div className={ui.field}>
+                <label className={styles.filterLabel} htmlFor="job-search-location">
                   Location
                 </label>
                 <input
                   id="job-search-location"
                   name="location"
                   type="text"
-                  className={styles.input}
+                  className={ui.input}
                   placeholder="e.g. Berlin or Remote"
                   value={draftLocation}
                   onChange={(event) => setDraftLocation(event.target.value)}
                 />
               </div>
 
-              <div className={styles.field}>
-                <label className={styles.label} htmlFor="job-search-work-mode">
+              <div className={ui.field}>
+                <label className={styles.filterLabel} htmlFor="job-search-work-mode">
                   Work mode
                 </label>
                 <select
                   id="job-search-work-mode"
                   name="work_mode"
-                  className={styles.select}
+                  className={ui.select}
                   value={draftWorkMode}
                   onChange={(event) => handleWorkModeChange(event.target.value as WorkMode | "")}
                 >
@@ -339,14 +336,14 @@ export function HomePage() {
                 </select>
               </div>
 
-              <div className={styles.field}>
-                <label className={styles.label} htmlFor="job-search-employment-type">
+              <div className={ui.field}>
+                <label className={styles.filterLabel} htmlFor="job-search-employment-type">
                   Employment type
                 </label>
                 <select
                   id="job-search-employment-type"
                   name="employment_type"
-                  className={styles.select}
+                  className={ui.select}
                   value={draftEmploymentType}
                   onChange={(event) =>
                     handleEmploymentTypeChange(event.target.value as EmploymentType | "")
@@ -362,13 +359,13 @@ export function HomePage() {
               </div>
             </div>
 
-            <div className={styles.searchActions}>
-              <button type="submit" className={styles.searchButton}>
+            <div className={ui.actionsRow}>
+              <button type="submit" className={ui.primaryButton}>
                 Search
               </button>
               <button
                 type="button"
-                className={styles.clearButton}
+                className={ui.secondaryButton}
                 onClick={handleClearFilters}
                 disabled={
                   !hasActiveFilters &&
@@ -394,44 +391,63 @@ export function HomePage() {
         </div>
 
         {isLoadingJobs && (
-          <div className={styles.stateCard} role="status" aria-live="polite" aria-busy="true">
+          <StatePanel tone="loading">
             <p>Loading published jobs...</p>
-          </div>
+          </StatePanel>
         )}
 
         {!isLoadingJobs && jobsError && (
-          <div className={`${styles.stateCard} ${styles.errorCard}`} role="alert">
+          <StatePanel
+            tone="error"
+            action={
+              <button
+                type="button"
+                className={ui.secondaryButton}
+                onClick={() => setReloadNonce((n) => n + 1)}
+              >
+                Retry search
+              </button>
+            }
+          >
             <p>{jobsError}</p>
-            <button
-              type="button"
-              className={styles.clearButton}
-              onClick={() => setReloadNonce((n) => n + 1)}
-            >
-              Retry search
-            </button>
-          </div>
+          </StatePanel>
         )}
 
         {!isLoadingJobs && !jobsError && jobsData && jobsData.items.length === 0 && (
-          <div className={styles.stateCard} role="status">
+          <StatePanel
+            tone="empty"
+            action={
+              <>
+                {hasActiveFilters && (
+                  <button type="button" className={ui.secondaryButton} onClick={handleClearFilters}>
+                    Reset search
+                  </button>
+                )}
+                {activePage > 1 && totalJobs > 0 && (
+                  <button
+                    type="button"
+                    className={ui.primaryButton}
+                    onClick={() => handlePageChange(1)}
+                  >
+                    Go to first page
+                  </button>
+                )}
+              </>
+            }
+          >
             <p>
               {hasActiveFilters
                 ? "No published jobs match your current search or filter criteria."
                 : "No job postings are published right now."}
             </p>
-            {hasActiveFilters && (
-              <button type="button" className={styles.clearButton} onClick={handleClearFilters}>
-                Reset search
-              </button>
-            )}
-          </div>
+          </StatePanel>
         )}
 
         {!isLoadingJobs && !jobsError && jobsData && jobsData.items.length > 0 && (
           <>
             <ul className={styles.jobList}>
               {jobsData.items.map((job) => (
-                <li key={job.id} className={styles.jobCard}>
+                <li key={job.id} className={`${ui.card} ${styles.jobCard}`}>
                   <div className={styles.jobCardHeader}>
                     <div className={styles.jobTitleGroup}>
                       <h4 className={styles.jobTitle}>

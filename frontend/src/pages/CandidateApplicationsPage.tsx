@@ -4,20 +4,24 @@ import { fetchMyApplications } from "../api/applications";
 import { ApiClientError } from "../api/client";
 import { ApplicationStatusBadge } from "../components/ApplicationStatusBadge";
 import { FormattedTime } from "../components/FormattedTime";
+import { ExternalLinkIcon } from "../components/Icons";
+import { PageHeader } from "../components/PageHeader";
 import { PaginationControls } from "../components/PaginationControls";
+import { StatePanel } from "../components/StatePanel";
 import { useAuth } from "../hooks/useAuth";
+import { useDocumentTitle } from "../hooks/useDocumentTitle";
+import ui from "../styles/ui.module.css";
 import type { CandidateApplicationListResponse } from "../types/application";
+import { parsePositivePage } from "../utils/navigation";
 import styles from "./CandidateApplicationsPage.module.css";
 
 const DEFAULT_PAGE_SIZE = 10;
 
 export function CandidateApplicationsPage() {
+  useDocumentTitle("My Applications");
   const { accessToken, refreshCurrentUser } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-
-  const rawPage = searchParams.get("page");
-  const parsedPage = rawPage ? Number.parseInt(rawPage, 10) : 1;
-  const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+  const page = parsePositivePage(searchParams.get("page"));
 
   const [applicationsData, setApplicationsData] =
     useState<CandidateApplicationListResponse | null>(null);
@@ -73,49 +77,71 @@ export function CandidateApplicationsPage() {
 
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <div>
-          <p className={styles.eyebrow}>Candidate Dashboard</p>
-          <h1 className={styles.title}>My Applications</h1>
-        </div>
-        <Link className={styles.primaryLink} to="/">
-          Browse published jobs
-        </Link>
-      </header>
+      <PageHeader
+        eyebrow="Candidate Dashboard"
+        title="My Applications"
+        aside={
+          <Link className={ui.primaryButton} to="/">
+            Browse published jobs
+          </Link>
+        }
+      />
 
       {isLoading && (
-        <div className={styles.stateCard} role="status" aria-live="polite" aria-busy="true">
+        <StatePanel tone="loading">
           <p>Loading your submitted applications...</p>
-        </div>
+        </StatePanel>
       )}
 
       {!isLoading && errorMessage && (
-        <div className={styles.bannerError} role="alert">
+        <StatePanel
+          tone="error"
+          action={
+            <button
+              type="button"
+              className={ui.secondaryButton}
+              onClick={() => setReloadNonce((n) => n + 1)}
+            >
+              Retry
+            </button>
+          }
+        >
           <p>{errorMessage}</p>
-          <button
-            type="button"
-            className={styles.secondaryButton}
-            onClick={() => setReloadNonce((n) => n + 1)}
-          >
-            Retry
-          </button>
-        </div>
+        </StatePanel>
       )}
 
       {!isLoading && !errorMessage && applicationsData && applicationsData.items.length === 0 && (
-        <div className={styles.stateCard} role="status">
-          <p>You have not submitted any job applications yet.</p>
-          <Link className={styles.primaryLink} to="/">
-            Find open jobs
-          </Link>
-        </div>
+        <StatePanel
+          tone="empty"
+          action={
+            page > 1 && applicationsData.total > 0 ? (
+              <button
+                type="button"
+                className={ui.primaryButton}
+                onClick={() => handlePageChange(1)}
+              >
+                Go to first page
+              </button>
+            ) : (
+              <Link className={ui.primaryButton} to="/">
+                Find open jobs
+              </Link>
+            )
+          }
+        >
+          <p>
+            {page > 1 && applicationsData.total > 0
+              ? "No applications on this page."
+              : "You have not submitted any job applications yet."}
+          </p>
+        </StatePanel>
       )}
 
       {!isLoading && !errorMessage && applicationsData && applicationsData.items.length > 0 && (
         <>
           <ul className={styles.list}>
             {applicationsData.items.map((item) => (
-              <li key={item.id} className={styles.card}>
+              <li key={item.id} className={`${ui.card} ${styles.card}`}>
                 <div className={styles.cardHeader}>
                   <div className={styles.titleGroup}>
                     <h2 className={styles.jobTitle}>
@@ -136,19 +162,25 @@ export function CandidateApplicationsPage() {
                   <span>
                     Submitted: <FormattedTime isoString={item.created_at} />
                   </span>
-                  {item.job_status === "Closed" && <span>Posting status: Closed</span>}
+                  {item.job_status === "Closed" && (
+                    <span className={styles.closedNotice}>Posting status: Closed</span>
+                  )}
                 </div>
 
-                <p className={styles.coverLetter}>{item.cover_letter}</p>
+                <div className={styles.coverLetterSection}>
+                  <p className={ui.sectionLabel}>Cover letter</p>
+                  <p className={styles.coverLetter}>{item.cover_letter}</p>
+                </div>
 
                 {item.resume_url && (
                   <a
-                    className={styles.resumeLink}
+                    className={ui.externalLink}
                     href={item.resume_url}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    View submitted résumé
+                    <span>View submitted résumé</span>
+                    <ExternalLinkIcon />
                   </a>
                 )}
               </li>

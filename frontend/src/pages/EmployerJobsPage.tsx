@@ -5,9 +5,15 @@ import { fetchEmployerJobs, updateJob } from "../api/jobs";
 import { FormattedTime } from "../components/FormattedTime";
 import { JobMetaChips } from "../components/JobMetaChips";
 import { JobStatusBadge } from "../components/JobStatusBadge";
+import { PageHeader } from "../components/PageHeader";
 import { PaginationControls } from "../components/PaginationControls";
+import { StatePanel } from "../components/StatePanel";
+import { StatusBanner } from "../components/StatusBanner";
 import { useAuth } from "../hooks/useAuth";
+import { useDocumentTitle } from "../hooks/useDocumentTitle";
+import ui from "../styles/ui.module.css";
 import type { JobListResponse } from "../types/job";
+import { parsePositivePage } from "../utils/navigation";
 import styles from "./EmployerJobsPage.module.css";
 
 interface EmployerLocationState {
@@ -17,13 +23,11 @@ interface EmployerLocationState {
 const DEFAULT_PAGE_SIZE = 10;
 
 export function EmployerJobsPage() {
+  useDocumentTitle("My Job Postings");
   const { accessToken, refreshCurrentUser } = useAuth();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
-
-  const rawPage = searchParams.get("page");
-  const parsedPage = rawPage ? Number.parseInt(rawPage, 10) : 1;
-  const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+  const page = parsePositivePage(searchParams.get("page"));
 
   const locationState = (location.state as EmployerLocationState | null) ?? null;
 
@@ -118,60 +122,79 @@ export function EmployerJobsPage() {
 
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <div>
-          <p className={styles.eyebrow}>Employer Dashboard</p>
-          <h1 className={styles.title}>My Job Postings</h1>
-        </div>
-        <Link className={styles.primaryLink} to="/employer/jobs/new">
-          Post a new job
-        </Link>
-      </header>
+      <PageHeader
+        eyebrow="Employer Dashboard"
+        title="My Job Postings"
+        aside={
+          <Link className={ui.primaryButton} to="/employer/jobs/new">
+            Post a new job
+          </Link>
+        }
+      />
 
       {noticeMessage && (
-        <div className={`${styles.banner} ${styles.bannerSuccess}`} role="status" aria-live="polite">
+        <StatusBanner tone="success" role="status">
           {noticeMessage}
-        </div>
+        </StatusBanner>
       )}
 
-      {errorMessage && (
-        <div className={`${styles.banner} ${styles.bannerError}`} role="alert">
-          {errorMessage}
-        </div>
-      )}
+      {errorMessage && jobsData && <StatusBanner tone="error">{errorMessage}</StatusBanner>}
 
       {isLoading && (
-        <div className={styles.stateCard} role="status" aria-live="polite" aria-busy="true">
+        <StatePanel tone="loading">
           <p>Loading your job postings...</p>
-        </div>
-      )}
-
-      {!isLoading && !errorMessage && jobsData && jobsData.items.length === 0 && (
-        <div className={styles.stateCard} role="status">
-          <p>You have not created any job postings yet.</p>
-          <Link className={styles.primaryLink} to="/employer/jobs/new">
-            Post your first job
-          </Link>
-        </div>
+        </StatePanel>
       )}
 
       {!isLoading && errorMessage && !jobsData && (
-        <div className={styles.stateCard}>
-          <button
-            type="button"
-            className={styles.secondaryLink}
-            onClick={() => setReloadNonce((n) => n + 1)}
-          >
-            Retry loading jobs
-          </button>
-        </div>
+        <StatePanel
+          tone="error"
+          action={
+            <button
+              type="button"
+              className={ui.secondaryButton}
+              onClick={() => setReloadNonce((n) => n + 1)}
+            >
+              Retry loading jobs
+            </button>
+          }
+        >
+          <p>{errorMessage}</p>
+        </StatePanel>
+      )}
+
+      {!isLoading && !errorMessage && jobsData && jobsData.items.length === 0 && (
+        <StatePanel
+          tone="empty"
+          action={
+            page > 1 && jobsData.total > 0 ? (
+              <button
+                type="button"
+                className={ui.primaryButton}
+                onClick={() => handlePageChange(1)}
+              >
+                Go to first page
+              </button>
+            ) : (
+              <Link className={ui.primaryButton} to="/employer/jobs/new">
+                Post your first job
+              </Link>
+            )
+          }
+        >
+          <p>
+            {page > 1 && jobsData.total > 0
+              ? "No job postings on this page."
+              : "You have not created any job postings yet."}
+          </p>
+        </StatePanel>
       )}
 
       {!isLoading && jobsData && jobsData.items.length > 0 && (
         <>
           <ul className={styles.jobList}>
             {jobsData.items.map((job) => (
-              <li key={job.id} className={styles.jobCard}>
+              <li key={job.id} className={`${ui.card} ${styles.jobCard}`}>
                 <div className={styles.jobHeader}>
                   <div className={styles.jobTitleGroup}>
                     <h2 className={styles.jobTitle}>
@@ -195,23 +218,23 @@ export function EmployerJobsPage() {
                   <FormattedTime isoString={job.updated_at} format="date" />
                 </p>
 
-                <div className={styles.actions}>
+                <div className={`${ui.actionsRow} ${styles.actions}`}>
                   <Link
-                    className={styles.secondaryLink}
+                    className={ui.secondaryButton}
                     to={`/employer/jobs/${job.id}/applicants`}
                   >
                     View applicants
                   </Link>
-                  <Link className={styles.secondaryLink} to={`/employer/jobs/${job.id}/edit`}>
+                  <Link className={ui.secondaryButton} to={`/employer/jobs/${job.id}/edit`}>
                     Edit job
                   </Link>
-                  <Link className={styles.secondaryLink} to={`/jobs/${job.id}`}>
+                  <Link className={ui.secondaryButton} to={`/jobs/${job.id}`}>
                     View details
                   </Link>
                   {job.status === "Published" && (
                     <button
                       type="button"
-                      className={styles.closeButton}
+                      className={ui.warningButton}
                       onClick={() => handleCloseJob(job.id, job.title)}
                       disabled={closingJobId === job.id}
                     >

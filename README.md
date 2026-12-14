@@ -20,6 +20,12 @@ Recruitment platform connecting employers and job seekers, implemented according
   - Candidate application submission (`POST /api/jobs/{id}/applications`) and personal tracking (`GET /api/me/applications`), enforcing Candidate-only access, open-job checks (`409` when closed), duplicate application prevention (`409` + unique DB constraint), cover letter length (`20–1,000`), and optional absolute HTTP/HTTPS résumé URL validation.
   - Employer applicant review (`GET /api/jobs/{id}/applications`) and status updates (`PATCH /api/applications/{id}/status` to `Submitted`, `Reviewed`, or `Rejected`), enforcing job ownership (`403`) and retaining submitted applications after jobs close.
   - Application UI routes: apply form inside `/jobs/:id` for signed-in Candidates, candidate tracking dashboard at `/applications`, and employer applicant review at `/employer/jobs/:id/applicants`.
+- **M5 — Integrated Functional Evaluation:**
+  - Preserves guest search filters and pagination across `/jobs/:id`, `"Log in to apply"`, `"Create an account"`, registration, login, and returning to the originating job or search results.
+  - Verified full SRS workflows, database outage/recovery, persistence across restarts, and layered monolith import boundaries via backend integration tests and frontend UI tests.
+- **M6 — UI/UX and Frontend Quality (`UI-01` through `UI-13`):**
+  - Centralized design tokens (`frontend/src/styles/tokens.css`), accessible global defaults (`global.css`), and shared surface/control styles (`ui.module.css`) targeting WCAG 2.1 AA contrast (`>= 4.5:1` text, `>= 3.0:1` interactive input borders), keyboard `:focus-visible` outlines, reduced-motion compliance, and `minmax(0, 1fr)` anti-overflow grids at `320px`, `375px`, `768px`, and `1280px`.
+  - Refactored shared UI primitives (`StatusBanner`, `StatePanel`, `PageHeader`, `BackLink`, `PasswordField`, `Icons`, `StatusBadge`, `PaginationControls`) alongside separated validation (`utils/validation.ts`), navigation/redirect safety (`utils/navigation.ts`), storage keys (`utils/storageKeys.ts`), and per-route document title management (`hooks/useDocumentTitle.ts`).
 
 ### Layered Monolithic Backend Structure
 
@@ -228,14 +234,32 @@ For local Vite dev mode (`http://localhost:5173`, proxying `/api` to `http://loc
 npm run dev
 ```
 
-### Frontend Design Decisions and Smoke-Test Procedure
+### Frontend Design Decisions, Architecture, and Verification Procedure
 
-- **Styling and libraries:** Uses React 18, TypeScript (`strict: true`), `react-router-dom`, and CSS custom properties (`src/styles/tokens.css`) paired with CSS Modules rather than heavy UI component libraries, keeping bundle size small and accessibility/contrast directly auditable.
-- **Repeatable frontend smoke-test procedure:**
-  1. Run `npm test` to execute automated component/API smoke tests covering M1 readiness states (`200`, `503`, unreachable, refresh recovery), M2 account workflows (validation, registration, duplicate `409`, login, `401` handling, session restore via `/api/auth/me`, protected route redirects, role authorization guards, and client-side logout), M3 job workflows (public search/filtering/pagination, job details, employer job creation/editing/closure, and role/ownership guards), and M4 application workflows (submission, duplicate `409`, candidate tracking dashboard, employer applicant review, and status updates).
-  2. With Docker Compose running (`docker compose up -d --build`), open `http://localhost:3000` in a browser and confirm:
-     - Layout renders cleanly without horizontal overflow at `320px`, `375px`, `768px`, and `1280px`.
-     - Platform Readiness displays **Operational** with Backend API and PostgreSQL Database marked **Available** (and transitions to **Degraded** / back to **Operational** across `docker compose stop db` / `start db`).
+- **Styling and dependencies:** Uses React 18 (`react`, `react-dom`), TypeScript (`strict: true`, `noUncheckedIndexedAccess: true`), and `react-router-dom` with **CSS Custom Properties** (`src/styles/tokens.css`) and modular stylesheets (`ui.module.css` + per-component CSS Modules) instead of external CSS/component frameworks. This avoids extra runtime dependencies, keeps bundle size minimal, ensures visual consistency across cards/forms/buttons/badges, and keeps color contrast, focus outlines, and ARIA markup directly auditable.
+- **Frontend structure (`frontend/src/`):**
+  - `api/` — typed `fetch` HTTP clients (`client.ts`, `auth.ts`, `jobs.ts`, `applications.ts`, `health.ts`).
+  - `context/` & `hooks/` — authentication state (`AuthContext.tsx`, `useAuth.ts`), health polling (`useHealthStatus.ts`), and accessible page titles (`useDocumentTitle.ts`).
+  - `components/` — layout and reusable primitives (`AppShell`, `PageHeader`, `BackLink`, `PasswordField`, `StatusBadge`, `StatusBanner`, `StatePanel`, `PaginationControls`, `JobMetaChips`, `HealthStatusCard`, `ApplicationForm`, `FormattedTime`, `ProtectedRoute`, `Icons`).
+  - `pages/` — route-level views separated cleanly from API and validation logic.
+  - `utils/` & `types/` — domain TypeScript contracts, date formatting, SRS input validators (`validation.ts`), safe redirect/page helpers (`navigation.ts`), and storage constants (`storageKeys.ts`).
+- **Accessibility & responsiveness:** Semantic landmarks (`banner`, `navigation`, `main`, `contentinfo`), one `<h1>` per page, explicit `<label>` + `aria-invalid` + `aria-describedby` associations with first-invalid-field focus on submit, `<time dateTime=...>` markup, icon+text status indicators (never color alone), viewport-bounded `.skip-link`, `:focus-visible` rings across all controls, `prefers-reduced-motion` support, and fluid grids tested for `320px`, `375px`, `768px`, and `1280px`.
+- **Repeatable verification procedure:**
+  1. Run automated frontend checks in `frontend/`:
+     - `npm run typecheck && npm run lint && npm test && npm run build`
+     - Automated tests (`42` tests across `8` test files) verify API clients, validation bounds, WCAG contrast ratios (`>= 4.5:1` text / `>= 3.0:1` UI borders), CSS responsive/focus safeguards, shared primitive ARIA roles/keyboard toggles, M1–M5 end-to-end UI workflows (under mocked `fetch` + `jsdom`), and filter/redirect preservation (`M5-04`).
+  2. Run automated backend and static checks:
+     - In `backend/`: `pytest`, `ruff check`, `mypy app tests`, `python -m compileall -q app alembic tests`.
+     - Root config: `sh -n backend/scripts/entrypoint.sh` and `docker-compose -f docker-compose.yml config -q`.
+  3. With Docker Compose running (`docker compose up -d --build`), open `http://localhost:3000` in a real browser and confirm:
+     - Pages render cleanly without horizontal overflow, clipped links, or overlapping controls at `320px`, `375px`, `768px`, and `1280px`, and keyboard `Tab` navigation reveals the skip link and visible focus rings on all links, inputs, selects, buttons, and role cards.
+     - Platform Readiness displays **Operational** with Backend API and PostgreSQL Database marked **Available** (and transitions cleanly to **Degraded** / back to **Operational** across `docker compose stop db` / `start db`).
      - Registering a new Candidate or Employer on `/register`, signing in on `/login`, viewing `/account` (persisting across page reload), and clicking **Log out** returns to Guest navigation and requires login again when revisiting `/account`.
-     - Signing in as an Employer, posting a new job on `/employer/jobs/new`, finding it via `/` search/filters, opening `/jobs/:id`, editing it on `/employer/jobs/:id/edit`, and closing it removes it from `/` public search (and returns `404` for public `/jobs/:id`) while retaining it as `Closed` on `/employer/jobs`.
-     - Signing in as a Candidate, applying on `/jobs/:id`, confirming duplicate submission is rejected (`409`), viewing the application on `/applications`, updating status to `Reviewed` on `/employer/jobs/:id/applicants` as the owning Employer, and observing the updated status on `/applications` (including after closing the job).
+     - Employer job creation (`/employer/jobs/new`), search/filtering (`/`), job details (`/jobs/:id`), editing (`/employer/jobs/:id/edit`), and closure (`Closed` retained in `/employer/jobs`, `404` on public `/jobs/:id`) work end-to-end.
+     - Guest search with filters/pagination -> job details -> `"Log in to apply"` -> `"Create an account"` -> Candidate registration -> login returns directly to the originating job with the application form, and `"← Back to job listings"` restores the originating search filters and page.
+     - Candidate application submission, duplicate prevention (`409`), Candidate tracking dashboard (`/applications`), Employer applicant review & status updates (`/employer/jobs/:id/applicants`), and application retention on closed jobs work end-to-end.
+
+### Known Limitations
+
+- **Client-side logout only:** Per [`docs/SRS.md`](docs/SRS.md), logging out clears browser token state without server-side token revocation; issued JWTs expire naturally according to `ACCESS_TOKEN_EXPIRE_MINUTES`.
+- **Browser & Docker runtime verification in sandboxed environments:** Automated frontend UI/accessibility checks run in `jsdom` with mocked HTTP responses; real Chromium viewport geometry (`320`/`375`/`768`/`1280px`), CSS grid/flex rendering in live browser engines, and containerized PostgreSQL startup are validated externally during full-stack Docker/browser evaluation.

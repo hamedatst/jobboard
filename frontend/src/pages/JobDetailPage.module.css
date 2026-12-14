@@ -1,21 +1,10 @@
 .page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.25rem;
 }
 
-.backLink {
-  justify-self: start;
-  font-size: 0.9375rem;
-  font-weight: 600;
-}
-
 .card {
-  background-color: var(--color-bg-surface);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
-  padding: 1.25rem;
-  display: grid;
   gap: 1.25rem;
 }
 
@@ -48,25 +37,6 @@
   overflow-wrap: anywhere;
 }
 
-.noticeBanner {
-  padding: 0.875rem 1rem;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-warning-border);
-  background-color: var(--color-warning-bg);
-  color: var(--color-warning-text);
-  font-size: 0.9375rem;
-  font-weight: 500;
-}
-
-.errorBanner {
-  padding: 0.875rem 1rem;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-error-border);
-  background-color: var(--color-error-bg);
-  color: var(--color-error-text);
-  font-size: 0.9375rem;
-}
-
 .dates {
   display: flex;
   flex-wrap: wrap;
@@ -90,6 +60,7 @@
 }
 
 .description {
+  max-width: 68ch;
   font-size: 1rem;
   line-height: 1.65;
   color: var(--color-text-secondary);
@@ -97,57 +68,22 @@
   overflow-wrap: anywhere;
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
+.guestCtaCard {
+  background-color: var(--color-bg-subtle);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  padding: 1.25rem;
+  display: grid;
   gap: 0.75rem;
 }
 
-.primaryLink,
-.secondaryButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  max-width: 100%;
-  min-height: 2.75rem;
-  padding: 0.625rem 1rem;
-  border-radius: var(--radius-md);
-  font-family: inherit;
+.guestLead {
   font-size: 0.9375rem;
-  font-weight: 600;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.primaryLink {
-  border: 1px solid var(--color-accent);
-  background-color: var(--color-accent);
-  color: var(--color-accent-contrast);
-}
-
-.primaryLink:hover {
-  background-color: var(--color-accent-hover);
-  color: var(--color-accent-contrast);
-}
-
-.secondaryButton {
-  border: 1px solid var(--color-border);
-  background-color: var(--color-bg-surface);
-  color: var(--color-text-primary);
-}
-
-.secondaryButton:hover {
-  background-color: var(--color-bg-subtle);
+  color: var(--color-text-secondary);
 }
 
 @media (min-width: 640px) {
   .card {
     padding: 1.75rem;
-  }
-
-  .primaryLink,
-  .secondaryButton {
-    width: auto;
   }
 }

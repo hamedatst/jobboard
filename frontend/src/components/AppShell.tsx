@@ -118,7 +118,9 @@ export function AppShell({ children }: AppShellProps) {
                 >
                   Account
                 </NavLink>
-                <span className={styles.roleTag}>{user.role}</span>
+                <span className={styles.roleTag} aria-label={`Signed in role: ${user.role}`}>
+                  {user.role}
+                </span>
                 <button type="button" className={styles.logoutButton} onClick={handleLogout}>
                   Log out
                 </button>
@@ -134,7 +136,7 @@ export function AppShell({ children }: AppShellProps) {
 
       <footer className={styles.footer}>
         <div className={styles.footerInner}>
-          <span>JobBoard</span>
+          <span>JobBoard Recruitment Platform</span>
           <span>Layered Monolithic Architecture</span>
         </div>
       </footer>

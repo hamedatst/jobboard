@@ -2,7 +2,13 @@ import { useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ApiClientError } from "../api/client";
 import styles from "../components/AuthForm.module.css";
+import { PasswordField } from "../components/PasswordField";
+import { StatusBanner } from "../components/StatusBanner";
 import { useAuth } from "../hooks/useAuth";
+import { useDocumentTitle } from "../hooks/useDocumentTitle";
+import ui from "../styles/ui.module.css";
+import { getSafeRedirectTarget } from "../utils/navigation";
+import { focusFirstField, validateEmail, validateLoginPassword } from "../utils/validation";
 
 interface LoginLocationState {
   from?: string;
@@ -11,16 +17,8 @@ interface LoginLocationState {
   registeredEmail?: string;
 }
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-function getSafeRedirectTarget(rawFrom: string | undefined): string {
-  if (!rawFrom || !rawFrom.startsWith("/") || rawFrom.startsWith("//")) {
-    return "/account";
-  }
-  return rawFrom;
-}
-
 export function LoginPage() {
+  useDocumentTitle("Sign In");
   const { status, login, sessionNotice, clearSessionNotice } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -34,7 +32,6 @@ export function LoginPage() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [emailError, setEmailError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -56,27 +53,23 @@ export function LoginPage() {
     : (sessionNotice ?? locationState?.notice);
 
   const validate = (): boolean => {
-    const trimmedEmail = email.trim();
-    let valid = true;
+    const nextEmailError = validateEmail(email);
+    const nextPasswordError = validateLoginPassword(password);
+    setEmailError(nextEmailError);
+    setPasswordError(nextPasswordError);
 
-    if (!trimmedEmail) {
-      setEmailError("Email address is required.");
-      valid = false;
-    } else if (!EMAIL_PATTERN.test(trimmedEmail)) {
-      setEmailError("Enter a valid email address.");
-      valid = false;
-    } else {
-      setEmailError(null);
+    const invalidIds: string[] = [];
+    if (nextEmailError) {
+      invalidIds.push("login-email");
     }
-
-    if (!password) {
-      setPasswordError("Password is required.");
-      valid = false;
-    } else {
-      setPasswordError(null);
+    if (nextPasswordError) {
+      invalidIds.push("login-password");
     }
-
-    return valid;
+    if (invalidIds.length > 0) {
+      focusFirstField(invalidIds);
+      return false;
+    }
+    return true;
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -111,7 +104,7 @@ export function LoginPage() {
 
   return (
     <div className={styles.wrapper}>
-      <section className={styles.card} aria-labelledby="login-heading">
+      <section className={`${ui.card} ${styles.card}`} aria-labelledby="login-heading">
         <header className={styles.header}>
           <h1 id="login-heading" className={styles.title}>
             Sign in to JobBoard
@@ -122,26 +115,16 @@ export function LoginPage() {
         </header>
 
         {noticeText && !formError && (
-          <div
-            className={`${styles.banner} ${
-              noticeIsSuccess ? styles.bannerSuccess : styles.bannerInfo
-            }`}
-            role="status"
-            aria-live="polite"
-          >
+          <StatusBanner tone={noticeIsSuccess ? "success" : "info"} role="status">
             {noticeText}
-          </div>
+          </StatusBanner>
         )}
 
-        {formError && (
-          <div className={`${styles.banner} ${styles.bannerError}`} role="alert">
-            {formError}
-          </div>
-        )}
+        {formError && <StatusBanner tone="error">{formError}</StatusBanner>}
 
         <form className={styles.form} onSubmit={handleSubmit} noValidate aria-busy={isSubmitting}>
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor="login-email">
+          <div className={ui.field}>
+            <label className={ui.label} htmlFor="login-email">
               Email address
             </label>
             <input
@@ -150,7 +133,7 @@ export function LoginPage() {
               type="email"
               autoComplete="email"
               required
-              className={styles.input}
+              className={ui.input}
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               aria-invalid={emailError !== null}
@@ -158,48 +141,26 @@ export function LoginPage() {
               disabled={isSubmitting}
             />
             {emailError && (
-              <p id="login-email-error" className={styles.fieldError}>
+              <p id="login-email-error" className={ui.fieldError}>
                 {emailError}
               </p>
             )}
           </div>
 
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor="login-password">
-              Password
-            </label>
-            <div className={styles.inputGroup}>
-              <input
-                id="login-password"
-                name="password"
-                type={showPassword ? "text" : "password"}
-                autoComplete="current-password"
-                required
-                className={styles.input}
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                aria-invalid={passwordError !== null}
-                aria-describedby={passwordError ? "login-password-error" : undefined}
-                disabled={isSubmitting}
-              />
-              <button
-                type="button"
-                className={styles.toggleButton}
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-pressed={showPassword}
-                aria-label={showPassword ? "Hide password" : "Show password"}
-              >
-                {showPassword ? "Hide" : "Show"}
-              </button>
-            </div>
-            {passwordError && (
-              <p id="login-password-error" className={styles.fieldError}>
-                {passwordError}
-              </p>
-            )}
-          </div>
+          <PasswordField
+            id="login-password"
+            autoComplete="current-password"
+            value={password}
+            onChange={setPassword}
+            error={passwordError}
+            disabled={isSubmitting}
+          />
 
-          <button type="submit" className={styles.submitButton} disabled={isSubmitting}>
+          <button
+            type="submit"
+            className={`${ui.primaryButton} ${styles.submitButton}`}
+            disabled={isSubmitting}
+          >
             {isSubmitting ? "Signing in..." : "Log in"}
           </button>
         </form>

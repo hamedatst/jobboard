@@ -4,16 +4,24 @@ import { fetchJobApplications, updateApplicationStatus } from "../api/applicatio
 import { ApiClientError } from "../api/client";
 import { fetchJobDetails } from "../api/jobs";
 import { ApplicationStatusBadge } from "../components/ApplicationStatusBadge";
+import { BackLink } from "../components/BackLink";
 import { FormattedTime } from "../components/FormattedTime";
+import { ExternalLinkIcon } from "../components/Icons";
 import { JobStatusBadge } from "../components/JobStatusBadge";
+import { PageHeader } from "../components/PageHeader";
 import { PaginationControls } from "../components/PaginationControls";
+import { StatePanel } from "../components/StatePanel";
+import { StatusBanner } from "../components/StatusBanner";
 import { useAuth } from "../hooks/useAuth";
+import { useDocumentTitle } from "../hooks/useDocumentTitle";
+import ui from "../styles/ui.module.css";
 import {
   APPLICATION_STATUSES,
   type ApplicationStatus,
   type EmployerApplicationListResponse,
 } from "../types/application";
 import type { Job } from "../types/job";
+import { parsePositivePage } from "../utils/navigation";
 import styles from "./JobApplicantsPage.module.css";
 
 const DEFAULT_PAGE_SIZE = 10;
@@ -24,10 +32,7 @@ export function JobApplicantsPage() {
 
   const { accessToken, refreshCurrentUser } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-
-  const rawPage = searchParams.get("page");
-  const parsedPage = rawPage ? Number.parseInt(rawPage, 10) : 1;
-  const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+  const page = parsePositivePage(searchParams.get("page"));
 
   const [job, setJob] = useState<Job | null>(null);
   const [applicantsData, setApplicantsData] = useState<EmployerApplicationListResponse | null>(
@@ -41,6 +46,8 @@ export function JobApplicantsPage() {
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<number | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
+
+  useDocumentTitle(job ? `Applicants — ${job.title}` : "Applicant Review");
 
   useEffect(() => {
     if (parsedId === null) {
@@ -159,89 +166,108 @@ export function JobApplicantsPage() {
 
   return (
     <div className={styles.page}>
-      <Link className={styles.backLink} to="/employer/jobs">
-        ← Back to my jobs
-      </Link>
+      <BackLink to="/employer/jobs" label="← Back to my jobs" />
 
       {isLoading && (
-        <div className={styles.stateCard} role="status" aria-live="polite" aria-busy="true">
+        <StatePanel tone="loading">
           <p>Loading job applicants...</p>
-        </div>
+        </StatePanel>
       )}
 
       {!isLoading && notFound && (
-        <section className={styles.stateCard} role="alert">
-          <h1 className={styles.title}>Job posting not found</h1>
-          <p className={styles.subtitle}>
-            The requested job posting does not exist or could not be found.
-          </p>
-          <Link className={styles.secondaryLink} to="/employer/jobs">
-            Back to my jobs
-          </Link>
-        </section>
+        <StatePanel
+          tone="error"
+          title="Job posting not found"
+          action={
+            <Link className={ui.secondaryButton} to="/employer/jobs">
+              Back to my jobs
+            </Link>
+          }
+        >
+          <p>The requested job posting does not exist or could not be found.</p>
+        </StatePanel>
       )}
 
       {!isLoading && forbidden && (
-        <section className={styles.stateCard} role="alert">
-          <h1 className={styles.title}>Insufficient permissions</h1>
-          <p className={styles.subtitle}>
-            You can only view and review applicants for job postings you own.
-          </p>
-          <Link className={styles.secondaryLink} to="/employer/jobs">
-            Back to my jobs
-          </Link>
-        </section>
+        <StatePanel
+          tone="error"
+          title="Insufficient permissions"
+          action={
+            <Link className={ui.secondaryButton} to="/employer/jobs">
+              Back to my jobs
+            </Link>
+          }
+        >
+          <p>You can only view and review applicants for job postings you own.</p>
+        </StatePanel>
       )}
 
       {!isLoading && !notFound && !forbidden && errorMessage && !applicantsData && (
-        <div className={`${styles.banner} ${styles.bannerError}`} role="alert">
+        <StatePanel
+          tone="error"
+          action={
+            <button
+              type="button"
+              className={ui.secondaryButton}
+              onClick={() => setReloadNonce((n) => n + 1)}
+            >
+              Retry
+            </button>
+          }
+        >
           <p>{errorMessage}</p>
-          <button
-            type="button"
-            className={styles.secondaryLink}
-            onClick={() => setReloadNonce((n) => n + 1)}
-          >
-            Retry
-          </button>
-        </div>
+        </StatePanel>
       )}
 
       {!isLoading && !notFound && !forbidden && job !== null && applicantsData !== null && (
         <>
-          <header className={styles.header}>
-            <div>
-              <p className={styles.eyebrow}>Applicant Review</p>
-              <h1 className={styles.title}>Applicants for {job.title}</h1>
-              <p className={styles.subtitle}>
-                {job.company_name} ·{" "}
-                {applicantsData.total === 1
-                  ? "1 applicant"
-                  : `${applicantsData.total} applicants`}
-              </p>
-            </div>
-            <JobStatusBadge status={job.status} />
-          </header>
+          <PageHeader
+            eyebrow="Applicant Review"
+            title={`Applicants for ${job.title}`}
+            subtitle={`${job.company_name} · ${
+              applicantsData.total === 1
+                ? "1 applicant"
+                : `${applicantsData.total} applicants`
+            }`}
+            aside={<JobStatusBadge status={job.status} />}
+          />
+
+          {job.status === "Closed" && (
+            <StatusBanner tone="warning" role="note">
+              This job posting is closed. Existing applications remain retained for review and status
+              updates.
+            </StatusBanner>
+          )}
 
           {noticeMessage && (
-            <div
-              className={`${styles.banner} ${styles.bannerSuccess}`}
-              role="status"
-              aria-live="polite"
-            >
+            <StatusBanner tone="success" role="status">
               {noticeMessage}
-            </div>
+            </StatusBanner>
           )}
 
-          {errorMessage && (
-            <div className={`${styles.banner} ${styles.bannerError}`} role="alert">
-              {errorMessage}
-            </div>
-          )}
+          {errorMessage && <StatusBanner tone="error">{errorMessage}</StatusBanner>}
 
           {applicantsData.items.length === 0 ? (
-            <div className={styles.stateCard} role="status">
-              <p>No candidates have applied to this job posting yet.</p>
-            </div>
+            <StatePanel
+              tone="empty"
+              action={
+                page > 1 && applicantsData.total > 0 ? (
+                  <button
+                    type="button"
+                    className={ui.primaryButton}
+                    onClick={() => handlePageChange(1)}
+                  >
+                    Go to first page
+                  </button>
+                ) : undefined
+              }
+            >
+              <p>
+                {page > 1 && applicantsData.total > 0
+                  ? "No applicants on this page."
+                  : "No candidates have applied to this job posting yet."}
+              </p>
+            </StatePanel>
           ) : (
             <>
               <ul className={styles.list}>
@@ -249,7 +275,7 @@ export function JobApplicantsPage() {
                   const selectedStatus = draftStatuses[item.id] ?? item.status;
                   const isRowUpdating = updatingId === item.id;
                   return (
-                    <li key={item.id} className={styles.card}>
+                    <li key={item.id} className={`${ui.card} ${styles.card}`}>
                       <div className={styles.cardHeader}>
                         <div className={styles.applicantGroup}>
                           <h2 className={styles.applicantEmail}>{item.candidate_email}</h2>
@@ -260,19 +286,20 @@ export function JobApplicantsPage() {
                         <ApplicationStatusBadge status={item.status} />
                       </div>
 
-                      <div>
-                        <p className={styles.coverLetterLabel}>Cover letter</p>
+                      <div className={styles.coverLetterSection}>
+                        <p className={ui.sectionLabel}>Cover letter</p>
                         <p className={styles.coverLetter}>{item.cover_letter}</p>
                       </div>
 
                       {item.resume_url && (
                         <a
-                          className={styles.resumeLink}
+                          className={ui.externalLink}
                           href={item.resume_url}
                           target="_blank"
                           rel="noopener noreferrer"
                         >
-                          Open résumé link
+                          <span>Open résumé link</span>
+                          <ExternalLinkIcon />
                         </a>
                       )}
 
@@ -282,7 +309,7 @@ export function JobApplicantsPage() {
                         </label>
                         <select
                           id={`app-status-${item.id}`}
-                          className={styles.select}
+                          className={`${ui.select} ${styles.statusSelect}`}
                           value={selectedStatus}
                           disabled={isRowUpdating}
                           onChange={(event) => {
@@ -299,7 +326,7 @@ export function JobApplicantsPage() {
                         </select>
                         <button
                           type="button"
-                          className={styles.saveButton}
+                          className={ui.primaryButton}
                           disabled={isRowUpdating}
                           onClick={() =>
                             handleStatusUpdate(item.id, item.candidate_email, selectedStatus)

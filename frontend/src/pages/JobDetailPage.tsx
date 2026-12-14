@@ -3,13 +3,18 @@ import { Link, useLocation, useParams } from "react-router-dom";
 import { ApiClientError } from "../api/client";
 import { fetchJobDetails } from "../api/jobs";
 import { ApplicationForm } from "../components/ApplicationForm";
+import { BackLink } from "../components/BackLink";
 import { FormattedTime } from "../components/FormattedTime";
 import { JobMetaChips } from "../components/JobMetaChips";
 import { JobStatusBadge } from "../components/JobStatusBadge";
+import { StatePanel } from "../components/StatePanel";
+import { StatusBanner } from "../components/StatusBanner";
 import { useAuth } from "../hooks/useAuth";
+import { useDocumentTitle } from "../hooks/useDocumentTitle";
+import ui from "../styles/ui.module.css";
 import type { Job } from "../types/job";
+import { LAST_JOB_SEARCH_STORAGE_KEY } from "../utils/storageKeys";
 import styles from "./JobDetailPage.module.css";
-import { LAST_JOB_SEARCH_STORAGE_KEY } from "./HomePage";
 
 interface JobDetailLocationState {
   fromSearch?: string;
@@ -46,6 +51,8 @@ export function JobDetailPage() {
   const [notFound, setNotFound] = useState(parsedId === null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
+
+  useDocumentTitle(job ? `${job.title} at ${job.company_name}` : "Job Details");
 
   useEffect(() => {
     if (parsedId === null) {
@@ -89,50 +96,48 @@ export function JobDetailPage() {
 
   return (
     <div className={styles.page}>
-      <Link className={styles.backLink} to={backToResultsPath}>
-        ← Back to job listings
-      </Link>
+      <BackLink to={backToResultsPath} label="← Back to job listings" />
 
       {isLoading && (
-        <section className={styles.card} role="status" aria-live="polite" aria-busy="true">
+        <StatePanel tone="loading">
           <p>Loading job details...</p>
-        </section>
+        </StatePanel>
       )}
 
       {!isLoading && notFound && (
-        <section className={styles.card} aria-labelledby="job-not-found">
-          <h1 id="job-not-found" className={styles.title}>
-            Job posting not found
-          </h1>
-          <p className={styles.description}>
-            The requested job posting does not exist or could not be found.
-          </p>
-          <div className={styles.actions}>
-            <Link className={styles.primaryLink} to="/">
+        <StatePanel
+          tone="error"
+          title="Job posting not found"
+          action={
+            <Link className={ui.primaryButton} to="/">
               Browse published jobs
             </Link>
-          </div>
-        </section>
+          }
+        >
+          <p>The requested job posting does not exist or could not be found.</p>
+        </StatePanel>
       )}
 
       {!isLoading && !notFound && errorMessage && (
-        <section className={styles.card} role="alert">
-          <h1 className={styles.title}>Unable to load job</h1>
-          <p className={styles.errorBanner}>{errorMessage}</p>
-          <div className={styles.actions}>
+        <StatePanel
+          tone="error"
+          title="Unable to load job"
+          action={
             <button
               type="button"
-              className={styles.secondaryButton}
+              className={ui.secondaryButton}
               onClick={() => setReloadNonce((n) => n + 1)}
             >
               Retry
             </button>
-          </div>
-        </section>
+          }
+        >
+          <p>{errorMessage}</p>
+        </StatePanel>
       )}
 
       {!isLoading && !notFound && !errorMessage && job !== null && (
-        <article className={styles.card} aria-labelledby="job-detail-title">
+        <article className={`${ui.card} ${styles.card}`} aria-labelledby="job-detail-title">
           <header className={styles.header}>
             <div className={styles.titleGroup}>
               <h1 id="job-detail-title" className={styles.title}>
@@ -150,9 +155,9 @@ export function JobDetailPage() {
           />
 
           {job.status === "Closed" && (
-            <div className={styles.noticeBanner} role="status">
+            <StatusBanner tone="warning" role="note">
               This job posting is closed and is no longer listed in public search results.
-            </div>
+            </StatusBanner>
           )}
 
           <div className={styles.dates}>
@@ -172,14 +177,14 @@ export function JobDetailPage() {
           </section>
 
           {user !== null && user.role === "Employer" && user.id === job.employer_id && (
-            <div className={styles.actions}>
-              <Link className={styles.primaryLink} to={`/employer/jobs/${job.id}/applicants`}>
+            <div className={ui.actionsRow}>
+              <Link className={ui.primaryButton} to={`/employer/jobs/${job.id}/applicants`}>
                 View applicants
               </Link>
-              <Link className={styles.secondaryButton} to={`/employer/jobs/${job.id}/edit`}>
+              <Link className={ui.secondaryButton} to={`/employer/jobs/${job.id}/edit`}>
                 Edit job posting
               </Link>
-              <Link className={styles.secondaryButton} to="/employer/jobs">
+              <Link className={ui.secondaryButton} to="/employer/jobs">
                 Manage my jobs
               </Link>
             </div>
@@ -190,23 +195,23 @@ export function JobDetailPage() {
           )}
 
           {job.status === "Published" && authStatus === "unauthenticated" && (
-            <section className={styles.descriptionSection} aria-labelledby="guest-apply-heading">
+            <section className={styles.guestCtaCard} aria-labelledby="guest-apply-heading">
               <h2 id="guest-apply-heading" className={styles.sectionTitle}>
                 Interested in this role?
               </h2>
-              <p className={styles.description}>
+              <p className={styles.guestLead}>
                 Sign in with a Candidate account or register to submit an application.
               </p>
-              <div className={styles.actions}>
+              <div className={ui.actionsRow}>
                 <Link
-                  className={styles.primaryLink}
+                  className={ui.primaryButton}
                   to="/login"
                   state={{ from: `/jobs/${job.id}`, fromSearch: backSearch }}
                 >
                   Log in to apply
                 </Link>
                 <Link
-                  className={styles.secondaryButton}
+                  className={ui.secondaryButton}
                   to="/register"
                   state={{ from: `/jobs/${job.id}`, fromSearch: backSearch }}
                 >

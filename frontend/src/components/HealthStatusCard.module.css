@@ -1,9 +1,5 @@
 .card {
-  background-color: var(--color-bg-surface);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
-  padding: 1.25rem;
+  gap: 1rem;
 }
 
 .header {
@@ -12,7 +8,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-bottom: 1rem;
 }
 
 .titleGroup {
@@ -29,38 +24,6 @@
   margin-top: 0.25rem;
   font-size: 0.875rem;
   color: var(--color-text-muted);
-}
-
-.alert {
-  margin-bottom: 1rem;
-  padding: 0.875rem 1rem;
-  border-radius: var(--radius-md);
-  border: 1px solid transparent;
-  font-size: 0.9375rem;
-}
-
-.alertHealthy {
-  background-color: var(--color-success-bg);
-  border-color: var(--color-success-border);
-  color: var(--color-success-text);
-}
-
-.alertDegraded {
-  background-color: var(--color-warning-bg);
-  border-color: var(--color-warning-border);
-  color: var(--color-warning-text);
-}
-
-.alertError {
-  background-color: var(--color-error-bg);
-  border-color: var(--color-error-border);
-  color: var(--color-error-text);
-}
-
-.alertLoading {
-  background-color: var(--color-neutral-bg);
-  border-color: var(--color-neutral-border);
-  color: var(--color-neutral-text);
 }
 
 .details {
@@ -94,49 +57,17 @@
 }
 
 .actions {
-  margin-top: 1.25rem;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem;
-}
-
-.button {
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.625rem 1rem;
-  border: 1px solid var(--color-accent);
-  border-radius: var(--radius-md);
-  background-color: var(--color-accent);
-  color: var(--color-accent-contrast);
-  font-family: inherit;
-  font-size: 0.9375rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.15s ease;
-}
-
-.button:hover:not(:disabled) {
-  background-color: var(--color-accent-hover);
-}
-
-.button:disabled {
-  opacity: 0.7;
-  cursor: wait;
+  padding-top: 0.25rem;
 }
 
 @media (min-width: 480px) {
-  .card {
-    padding: 1.5rem;
-  }
-
   .row {
     grid-template-columns: minmax(9rem, 11rem) 1fr;
     align-items: center;
     gap: 1rem;
-  }
-
-  .button {
-    width: auto;
   }
 }

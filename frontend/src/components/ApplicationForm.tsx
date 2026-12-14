@@ -3,24 +3,19 @@ import { Link } from "react-router-dom";
 import { submitApplication } from "../api/applications";
 import { ApiClientError } from "../api/client";
 import { useAuth } from "../hooks/useAuth";
+import ui from "../styles/ui.module.css";
 import type { Application } from "../types/application";
+import {
+  APPLICATION_FIELD_LIMITS,
+  focusFirstField,
+  validateApplicationFields,
+} from "../utils/validation";
 import styles from "./ApplicationForm.module.css";
+import { StatusBanner } from "./StatusBanner";
 
 interface ApplicationFormProps {
   jobId: number;
   jobTitle: string;
-}
-
-function isValidHttpUrl(raw: string): boolean {
-  if (/\s/.test(raw)) {
-    return false;
-  }
-  try {
-    const parsed = new URL(raw);
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
 }
 
 export function ApplicationForm({ jobId, jobTitle }: ApplicationFormProps) {
@@ -35,25 +30,22 @@ export function ApplicationForm({ jobId, jobTitle }: ApplicationFormProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const validate = (): boolean => {
-    const trimmedLetter = coverLetter.trim();
-    const trimmedResume = resumeUrl.trim();
-    let valid = true;
+    const errors = validateApplicationFields({ coverLetter, resumeUrl });
+    setCoverLetterError(errors.coverLetter ?? null);
+    setResumeUrlError(errors.resumeUrl ?? null);
 
-    if (trimmedLetter.length < 20 || trimmedLetter.length > 1000) {
-      setCoverLetterError("Cover letter must be between 20 and 1,000 characters.");
-      valid = false;
-    } else {
-      setCoverLetterError(null);
+    const invalidIds: string[] = [];
+    if (errors.coverLetter) {
+      invalidIds.push("application-cover-letter");
     }
-
-    if (trimmedResume.length > 0 && !isValidHttpUrl(trimmedResume)) {
-      setResumeUrlError("Résumé URL must be a valid HTTP or HTTPS URL.");
-      valid = false;
-    } else {
-      setResumeUrlError(null);
+    if (errors.resumeUrl) {
+      invalidIds.push("application-resume-url");
     }
-
-    return valid;
+    if (invalidIds.length > 0) {
+      focusFirstField(invalidIds);
+      return false;
+    }
+    return true;
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -89,6 +81,9 @@ export function ApplicationForm({ jobId, jobTitle }: ApplicationFormProps) {
     }
   };
 
+  const trimmedLength = coverLetter.trim().length;
+  const coverLetterTooLong = trimmedLength > APPLICATION_FIELD_LIMITS.coverLetterMax;
+
   return (
     <section className={styles.section} aria-labelledby="apply-heading">
       <h2 id="apply-heading" className={styles.heading}>
@@ -96,32 +91,28 @@ export function ApplicationForm({ jobId, jobTitle }: ApplicationFormProps) {
       </h2>
 
       {submittedApp !== null && (
-        <div className={styles.bannerSuccess} role="status" aria-live="polite">
+        <StatusBanner tone="success" role="status">
           <p>
             Application submitted! Current status: <strong>{submittedApp.status}</strong>.
           </p>
           <p>
             <Link to="/applications">View my applications</Link>
           </p>
-        </div>
+        </StatusBanner>
       )}
 
-      {formError && (
-        <div className={styles.bannerError} role="alert">
-          {formError}
-        </div>
-      )}
+      {formError && <StatusBanner tone="error">{formError}</StatusBanner>}
 
       <form className={styles.form} onSubmit={handleSubmit} noValidate aria-busy={isSubmitting}>
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor="application-cover-letter">
+        <div className={ui.field}>
+          <label className={ui.label} htmlFor="application-cover-letter">
             Cover letter
           </label>
           <textarea
             id="application-cover-letter"
             name="cover_letter"
             required
-            className={styles.textarea}
+            className={ui.textarea}
             placeholder="Describe your relevant experience and interest in this role..."
             value={coverLetter}
             onChange={(event) => setCoverLetter(event.target.value)}
@@ -133,26 +124,28 @@ export function ApplicationForm({ jobId, jobTitle }: ApplicationFormProps) {
             }
             disabled={isSubmitting}
           />
-          <div className={styles.hintRow}>
+          <div className={ui.hintRow}>
             <span id="application-cover-letter-hint">20–1,000 characters</span>
-            <span>{coverLetter.trim().length} / 1,000 characters</span>
+            <span className={coverLetterTooLong ? ui.hintError : undefined}>
+              {trimmedLength} / 1,000 characters
+            </span>
           </div>
           {coverLetterError && (
-            <p id="application-cover-letter-error" className={styles.fieldError}>
+            <p id="application-cover-letter-error" className={ui.fieldError}>
               {coverLetterError}
             </p>
           )}
         </div>
 
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor="application-resume-url">
+        <div className={ui.field}>
+          <label className={ui.label} htmlFor="application-resume-url">
             Résumé URL (optional)
           </label>
           <input
             id="application-resume-url"
             name="resume_url"
             type="url"
-            className={styles.input}
+            className={ui.input}
             placeholder="https://example.com/resume.pdf"
             value={resumeUrl}
             onChange={(event) => setResumeUrl(event.target.value)}
@@ -162,18 +155,18 @@ export function ApplicationForm({ jobId, jobTitle }: ApplicationFormProps) {
             }
             disabled={isSubmitting}
           />
-          <span id="application-resume-hint" className={styles.hintRow}>
+          <span id="application-resume-hint" className={ui.hintRow}>
             Optional absolute HTTP or HTTPS URL.
           </span>
           {resumeUrlError && (
-            <p id="application-resume-error" className={styles.fieldError}>
+            <p id="application-resume-error" className={ui.fieldError}>
               {resumeUrlError}
             </p>
           )}
         </div>
 
-        <div className={styles.actions}>
-          <button type="submit" className={styles.submitButton} disabled={isSubmitting}>
+        <div className={ui.actionsRow}>
+          <button type="submit" className={ui.primaryButton} disabled={isSubmitting}>
             {isSubmitting ? "Submitting application..." : "Submit application"}
           </button>
         </div>

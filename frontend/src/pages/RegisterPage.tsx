@@ -2,17 +2,27 @@ import { useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ApiClientError } from "../api/client";
 import styles from "../components/AuthForm.module.css";
+import { PasswordField } from "../components/PasswordField";
+import { StatusBanner } from "../components/StatusBanner";
 import { useAuth } from "../hooks/useAuth";
+import { useDocumentTitle } from "../hooks/useDocumentTitle";
+import ui from "../styles/ui.module.css";
 import type { UserRole } from "../types/auth";
+import { getSafeRedirectTarget } from "../utils/navigation";
+import {
+  PASSWORD_MIN_LENGTH,
+  focusFirstField,
+  validateEmail,
+  validateRegistrationPassword,
+} from "../utils/validation";
 
 interface RegisterLocationState {
   from?: string;
   fromSearch?: string;
 }
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 export function RegisterPage() {
+  useDocumentTitle("Create Account");
   const { status, register } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -25,41 +35,39 @@ export function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<UserRole>("Candidate");
-  const [showPassword, setShowPassword] = useState(false);
   const [emailError, setEmailError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (status === "authenticated") {
-    return <Navigate to="/account" replace />;
+    return (
+      <Navigate
+        to={getSafeRedirectTarget(locationState?.from)}
+        replace
+        state={locationState?.fromSearch ? { fromSearch: locationState.fromSearch } : undefined}
+      />
+    );
   }
 
   const validate = (): boolean => {
-    const trimmedEmail = email.trim();
-    let valid = true;
+    const nextEmailError = validateEmail(email);
+    const nextPasswordError = validateRegistrationPassword(password);
+    setEmailError(nextEmailError);
+    setPasswordError(nextPasswordError);
 
-    if (!trimmedEmail) {
-      setEmailError("Email address is required.");
-      valid = false;
-    } else if (!EMAIL_PATTERN.test(trimmedEmail)) {
-      setEmailError("Enter a valid email address.");
-      valid = false;
-    } else {
-      setEmailError(null);
+    const invalidIds: string[] = [];
+    if (nextEmailError) {
+      invalidIds.push("register-email");
     }
-
-    if (password.length < 8) {
-      setPasswordError("Password must be at least 8 characters.");
-      valid = false;
-    } else if (password.trim().length === 0) {
-      setPasswordError("Password cannot be blank.");
-      valid = false;
-    } else {
-      setPasswordError(null);
+    if (nextPasswordError) {
+      invalidIds.push("register-password");
     }
-
-    return valid;
+    if (invalidIds.length > 0) {
+      focusFirstField(invalidIds);
+      return false;
+    }
+    return true;
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -98,7 +106,7 @@ export function RegisterPage() {
 
   return (
     <div className={styles.wrapper}>
-      <section className={styles.card} aria-labelledby="register-heading">
+      <section className={`${ui.card} ${styles.card}`} aria-labelledby="register-heading">
         <header className={styles.header}>
           <h1 id="register-heading" className={styles.title}>
             Create your JobBoard account
@@ -108,15 +116,11 @@ export function RegisterPage() {
           </p>
         </header>
 
-        {formError && (
-          <div className={`${styles.banner} ${styles.bannerError}`} role="alert">
-            {formError}
-          </div>
-        )}
+        {formError && <StatusBanner tone="error">{formError}</StatusBanner>}
 
         <form className={styles.form} onSubmit={handleSubmit} noValidate aria-busy={isSubmitting}>
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor="register-email">
+          <div className={ui.field}>
+            <label className={ui.label} htmlFor="register-email">
               Email address
             </label>
             <input
@@ -125,7 +129,7 @@ export function RegisterPage() {
               type="email"
               autoComplete="email"
               required
-              className={styles.input}
+              className={ui.input}
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               aria-invalid={emailError !== null}
@@ -133,52 +137,22 @@ export function RegisterPage() {
               disabled={isSubmitting}
             />
             {emailError && (
-              <p id="register-email-error" className={styles.fieldError}>
+              <p id="register-email-error" className={ui.fieldError}>
                 {emailError}
               </p>
             )}
           </div>
 
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor="register-password">
-              Password
-            </label>
-            <div className={styles.inputGroup}>
-              <input
-                id="register-password"
-                name="password"
-                type={showPassword ? "text" : "password"}
-                autoComplete="new-password"
-                required
-                minLength={8}
-                className={styles.input}
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                aria-invalid={passwordError !== null}
-                aria-describedby={
-                  passwordError ? "register-password-hint register-password-error" : "register-password-hint"
-                }
-                disabled={isSubmitting}
-              />
-              <button
-                type="button"
-                className={styles.toggleButton}
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-pressed={showPassword}
-                aria-label={showPassword ? "Hide password" : "Show password"}
-              >
-                {showPassword ? "Hide" : "Show"}
-              </button>
-            </div>
-            <p id="register-password-hint" className={styles.hint}>
-              Must contain at least 8 characters.
-            </p>
-            {passwordError && (
-              <p id="register-password-error" className={styles.fieldError}>
-                {passwordError}
-              </p>
-            )}
-          </div>
+          <PasswordField
+            id="register-password"
+            autoComplete="new-password"
+            minLength={PASSWORD_MIN_LENGTH}
+            hint="Must contain at least 8 characters."
+            value={password}
+            onChange={setPassword}
+            error={passwordError}
+            disabled={isSubmitting}
+          />
 
           <fieldset className={styles.fieldset} disabled={isSubmitting}>
             <legend className={styles.legend}>Account role</legend>
@@ -227,7 +201,11 @@ export function RegisterPage() {
             </div>
           </fieldset>
 
-          <button type="submit" className={styles.submitButton} disabled={isSubmitting}>
+          <button
+            type="submit"
+            className={`${ui.primaryButton} ${styles.submitButton}`}
+            disabled={isSubmitting}
+          >
             {isSubmitting ? "Creating account..." : "Create account"}
           </button>
         </form>

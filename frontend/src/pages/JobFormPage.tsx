@@ -2,7 +2,12 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiClientError } from "../api/client";
 import { createJob, fetchJobDetails, updateJob } from "../api/jobs";
+import { BackLink } from "../components/BackLink";
+import { StatePanel } from "../components/StatePanel";
+import { StatusBanner } from "../components/StatusBanner";
 import { useAuth } from "../hooks/useAuth";
+import { useDocumentTitle } from "../hooks/useDocumentTitle";
+import ui from "../styles/ui.module.css";
 import {
   EMPLOYMENT_TYPES,
   JOB_STATUSES,
@@ -11,19 +16,20 @@ import {
   type JobStatus,
   type WorkMode,
 } from "../types/job";
+import {
+  JOB_FIELD_LIMITS,
+  focusFirstField,
+  validateJobFields,
+  type JobFieldErrors,
+} from "../utils/validation";
 import styles from "./JobFormPage.module.css";
-
-interface FieldErrors {
-  title?: string;
-  companyName?: string;
-  location?: string;
-  description?: string;
-}
 
 export function JobFormPage() {
   const { id } = useParams<{ id: string }>();
   const isEditMode = Boolean(id);
   const parsedId = id && /^\d+$/.test(id) ? Number.parseInt(id, 10) : null;
+
+  useDocumentTitle(isEditMode ? "Edit Job Posting" : "Post a New Job");
 
   const { accessToken, user, refreshCurrentUser } = useAuth();
   const navigate = useNavigate();
@@ -40,7 +46,7 @@ export function JobFormPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [ownershipDenied, setOwnershipDenied] = useState(false);
 
-  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [fieldErrors, setFieldErrors] = useState<JobFieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -95,6 +101,10 @@ export function JobFormPage() {
         if (error instanceof DOMException && error.name === "AbortError") {
           return;
         }
+        if (error instanceof ApiClientError && error.statusCode === 401) {
+          void refreshCurrentUser();
+          return;
+        }
         const message =
           error instanceof ApiClientError
             ? error.message
@@ -106,30 +116,35 @@ export function JobFormPage() {
     return () => {
       controller.abort();
     };
-  }, [isEditMode, parsedId, user, accessToken]);
+  }, [isEditMode, parsedId, user, accessToken, refreshCurrentUser]);
 
   const validate = (): boolean => {
-    const errors: FieldErrors = {};
-    const trimmedTitle = title.trim();
-    const trimmedCompany = companyName.trim();
-    const trimmedLocation = location.trim();
-    const trimmedDescription = description.trim();
-
-    if (trimmedTitle.length < 3 || trimmedTitle.length > 120) {
-      errors.title = "Title must be between 3 and 120 characters.";
-    }
-    if (trimmedCompany.length < 2 || trimmedCompany.length > 100) {
-      errors.companyName = "Company name must be between 2 and 100 characters.";
-    }
-    if (trimmedLocation.length < 2 || trimmedLocation.length > 100) {
-      errors.location = "Location must be between 2 and 100 characters.";
-    }
-    if (trimmedDescription.length < 30 || trimmedDescription.length > 5000) {
-      errors.description = "Description must be between 30 and 5,000 characters.";
-    }
-
+    const errors = validateJobFields({
+      title,
+      companyName,
+      location,
+      description,
+    });
     setFieldErrors(errors);
-    return Object.keys(errors).length === 0;
+
+    const invalidIds: string[] = [];
+    if (errors.title) {
+      invalidIds.push("job-title");
+    }
+    if (errors.companyName) {
+      invalidIds.push("job-company");
+    }
+    if (errors.location) {
+      invalidIds.push("job-location");
+    }
+    if (errors.description) {
+      invalidIds.push("job-description");
+    }
+    if (invalidIds.length > 0) {
+      focusFirstField(invalidIds);
+      return false;
+    }
+    return true;
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -188,9 +203,9 @@ export function JobFormPage() {
   if (isLoadingInitial) {
     return (
       <div className={styles.wrapper}>
-        <section className={styles.card} role="status" aria-live="polite" aria-busy="true">
+        <StatePanel tone="loading">
           <p>Loading job posting...</p>
-        </section>
+        </StatePanel>
       </div>
     );
   }
@@ -198,17 +213,17 @@ export function JobFormPage() {
   if (ownershipDenied) {
     return (
       <div className={styles.wrapper}>
-        <section className={styles.card} role="alert">
-          <h1 className={styles.title}>Insufficient permissions</h1>
-          <p className={styles.subtitle}>
-            You do not have permission to edit a job posting owned by another employer.
-          </p>
-          <div className={styles.actions}>
-            <Link className={styles.cancelLink} to="/employer/jobs">
+        <StatePanel
+          tone="error"
+          title="Insufficient permissions"
+          action={
+            <Link className={ui.secondaryButton} to="/employer/jobs">
               Back to my jobs
             </Link>
-          </div>
-        </section>
+          }
+        >
+          <p>You do not have permission to edit a job posting owned by another employer.</p>
+        </StatePanel>
       </div>
     );
   }
@@ -216,26 +231,29 @@ export function JobFormPage() {
   if (loadError) {
     return (
       <div className={styles.wrapper}>
-        <section className={styles.card} role="alert">
-          <h1 className={styles.title}>Unable to load job posting</h1>
-          <p className={styles.bannerError}>{loadError}</p>
-          <div className={styles.actions}>
-            <Link className={styles.cancelLink} to="/employer/jobs">
+        <StatePanel
+          tone="error"
+          title="Unable to load job posting"
+          action={
+            <Link className={ui.secondaryButton} to="/employer/jobs">
               Back to my jobs
             </Link>
-          </div>
-        </section>
+          }
+        >
+          <p>{loadError}</p>
+        </StatePanel>
       </div>
     );
   }
 
+  const trimmedTitleLength = title.trim().length;
+  const trimmedDescLength = description.trim().length;
+
   return (
     <div className={styles.wrapper}>
-      <Link className={styles.backLink} to="/employer/jobs">
-        ← Back to my jobs
-      </Link>
+      <BackLink to="/employer/jobs" label="← Back to my jobs" />
 
-      <section className={styles.card} aria-labelledby="job-form-heading">
+      <section className={`${ui.card} ${styles.card}`} aria-labelledby="job-form-heading">
         <header className={styles.header}>
           <h1 id="job-form-heading" className={styles.title}>
             {isEditMode ? "Edit Job Posting" : "Post a New Job"}
@@ -247,15 +265,11 @@ export function JobFormPage() {
           </p>
         </header>
 
-        {formError && (
-          <div className={styles.bannerError} role="alert">
-            {formError}
-          </div>
-        )}
+        {formError && <StatusBanner tone="error">{formError}</StatusBanner>}
 
         <form className={styles.form} onSubmit={handleSubmit} noValidate aria-busy={isSubmitting}>
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor="job-title">
+          <div className={ui.field}>
+            <label className={ui.label} htmlFor="job-title">
               Job title
             </label>
             <input
@@ -263,26 +277,29 @@ export function JobFormPage() {
               name="title"
               type="text"
               required
-              className={styles.input}
+              className={ui.input}
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               aria-invalid={fieldErrors.title !== undefined}
-              aria-describedby={fieldErrors.title ? "job-title-error" : "job-title-hint"}
+              aria-describedby={fieldErrors.title ? "job-title-hint job-title-error" : "job-title-hint"}
               disabled={isSubmitting}
             />
-            <div className={styles.hintRow}>
+            <div className={ui.hintRow}>
               <span id="job-title-hint">3–120 characters</span>
+              <span className={trimmedTitleLength > JOB_FIELD_LIMITS.titleMax ? ui.hintError : undefined}>
+                {trimmedTitleLength} / 120 characters
+              </span>
             </div>
             {fieldErrors.title && (
-              <p id="job-title-error" className={styles.fieldError}>
+              <p id="job-title-error" className={ui.fieldError}>
                 {fieldErrors.title}
               </p>
             )}
           </div>
 
           <div className={styles.rowTwo}>
-            <div className={styles.field}>
-              <label className={styles.label} htmlFor="job-company">
+            <div className={ui.field}>
+              <label className={ui.label} htmlFor="job-company">
                 Company name
               </label>
               <input
@@ -290,7 +307,7 @@ export function JobFormPage() {
                 name="company_name"
                 type="text"
                 required
-                className={styles.input}
+                className={ui.input}
                 value={companyName}
                 onChange={(event) => setCompanyName(event.target.value)}
                 aria-invalid={fieldErrors.companyName !== undefined}
@@ -298,14 +315,14 @@ export function JobFormPage() {
                 disabled={isSubmitting}
               />
               {fieldErrors.companyName && (
-                <p id="job-company-error" className={styles.fieldError}>
+                <p id="job-company-error" className={ui.fieldError}>
                   {fieldErrors.companyName}
                 </p>
               )}
             </div>
 
-            <div className={styles.field}>
-              <label className={styles.label} htmlFor="job-location">
+            <div className={ui.field}>
+              <label className={ui.label} htmlFor="job-location">
                 Location
               </label>
               <input
@@ -313,7 +330,7 @@ export function JobFormPage() {
                 name="location"
                 type="text"
                 required
-                className={styles.input}
+                className={ui.input}
                 value={location}
                 onChange={(event) => setLocation(event.target.value)}
                 aria-invalid={fieldErrors.location !== undefined}
@@ -321,7 +338,7 @@ export function JobFormPage() {
                 disabled={isSubmitting}
               />
               {fieldErrors.location && (
-                <p id="job-location-error" className={styles.fieldError}>
+                <p id="job-location-error" className={ui.fieldError}>
                   {fieldErrors.location}
                 </p>
               )}
@@ -329,14 +346,14 @@ export function JobFormPage() {
           </div>
 
           <div className={styles.rowTwo}>
-            <div className={styles.field}>
-              <label className={styles.label} htmlFor="job-work-mode">
+            <div className={ui.field}>
+              <label className={ui.label} htmlFor="job-work-mode">
                 Work mode
               </label>
               <select
                 id="job-work-mode"
                 name="work_mode"
-                className={styles.select}
+                className={ui.select}
                 value={workMode}
                 onChange={(event) => setWorkMode(event.target.value as WorkMode)}
                 disabled={isSubmitting}
@@ -349,14 +366,14 @@ export function JobFormPage() {
               </select>
             </div>
 
-            <div className={styles.field}>
-              <label className={styles.label} htmlFor="job-employment-type">
+            <div className={ui.field}>
+              <label className={ui.label} htmlFor="job-employment-type">
                 Employment type
               </label>
               <select
                 id="job-employment-type"
                 name="employment_type"
-                className={styles.select}
+                className={ui.select}
                 value={employmentType}
                 onChange={(event) => setEmploymentType(event.target.value as EmploymentType)}
                 disabled={isSubmitting}
@@ -371,14 +388,14 @@ export function JobFormPage() {
           </div>
 
           {isEditMode && (
-            <div className={styles.field}>
-              <label className={styles.label} htmlFor="job-status">
+            <div className={ui.field}>
+              <label className={ui.label} htmlFor="job-status">
                 Status
               </label>
               <select
                 id="job-status"
                 name="status"
-                className={styles.select}
+                className={ui.select}
                 value={status}
                 onChange={(event) => setStatus(event.target.value as JobStatus)}
                 disabled={isSubmitting}
@@ -392,36 +409,42 @@ export function JobFormPage() {
             </div>
           )}
 
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor="job-description">
+          <div className={ui.field}>
+            <label className={ui.label} htmlFor="job-description">
               Description
             </label>
             <textarea
               id="job-description"
               name="description"
               required
-              className={styles.textarea}
+              className={`${ui.textarea} ${styles.descriptionArea}`}
               value={description}
               onChange={(event) => setDescription(event.target.value)}
               aria-invalid={fieldErrors.description !== undefined}
               aria-describedby={
-                fieldErrors.description ? "job-description-hint job-description-error" : "job-description-hint"
+                fieldErrors.description
+                  ? "job-description-hint job-description-error"
+                  : "job-description-hint"
               }
               disabled={isSubmitting}
             />
-            <div className={styles.hintRow}>
+            <div className={ui.hintRow}>
               <span id="job-description-hint">30–5,000 characters</span>
-              <span>{description.trim().length} / 5,000 characters</span>
+              <span
+                className={trimmedDescLength > JOB_FIELD_LIMITS.descriptionMax ? ui.hintError : undefined}
+              >
+                {trimmedDescLength} / 5,000 characters
+              </span>
             </div>
             {fieldErrors.description && (
-              <p id="job-description-error" className={styles.fieldError}>
+              <p id="job-description-error" className={ui.fieldError}>
                 {fieldErrors.description}
               </p>
             )}
           </div>
 
-          <div className={styles.actions}>
-            <button type="submit" className={styles.submitButton} disabled={isSubmitting}>
+          <div className={`${ui.actionsRow} ${styles.actions}`}>
+            <button type="submit" className={ui.primaryButton} disabled={isSubmitting}>
               {isSubmitting
                 ? isEditMode
                   ? "Saving changes..."
@@ -430,7 +453,7 @@ export function JobFormPage() {
                   ? "Save changes"
                   : "Publish job"}
             </button>
-            <Link className={styles.cancelLink} to="/employer/jobs">
+            <Link className={ui.secondaryButton} to="/employer/jobs">
               Cancel
             </Link>
           </div>

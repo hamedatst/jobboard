@@ -1,6 +1,9 @@
+import ui from "../styles/ui.module.css";
 import type { HealthViewState } from "../types/health";
-import { StatusBadge, type StatusTone } from "./StatusBadge";
+import { FormattedTime } from "./FormattedTime";
 import styles from "./HealthStatusCard.module.css";
+import { StatusBadge, type StatusTone } from "./StatusBadge";
+import { StatusBanner, type BannerTone } from "./StatusBanner";
 
 interface HealthStatusCardProps {
   state: HealthViewState;
@@ -8,50 +11,36 @@ interface HealthStatusCardProps {
 }
 
 function getSummaryMeta(phase: HealthViewState["phase"]): {
-  tone: StatusTone;
+  badgeTone: StatusTone;
+  bannerTone: BannerTone;
   badgeLabel: string;
-  alertClass: string;
 } {
   switch (phase) {
     case "healthy":
       return {
-        tone: "healthy",
+        badgeTone: "healthy",
+        bannerTone: "success",
         badgeLabel: "Operational",
-        alertClass: styles.alertHealthy ?? "",
       };
     case "degraded":
       return {
-        tone: "degraded",
+        badgeTone: "degraded",
+        bannerTone: "warning",
         badgeLabel: "Degraded",
-        alertClass: styles.alertDegraded ?? "",
       };
     case "error":
       return {
-        tone: "error",
+        badgeTone: "error",
+        bannerTone: "error",
         badgeLabel: "Unreachable",
-        alertClass: styles.alertError ?? "",
       };
     case "loading":
       return {
-        tone: "loading",
+        badgeTone: "loading",
+        bannerTone: "info",
         badgeLabel: "Checking",
-        alertClass: styles.alertLoading ?? "",
       };
   }
-}
-
-function formatTimestamp(isoTimestamp: string | null): string {
-  if (!isoTimestamp) {
-    return "Not yet verified";
-  }
-  const parsed = new Date(isoTimestamp);
-  if (Number.isNaN(parsed.getTime())) {
-    return isoTimestamp;
-  }
-  return parsed.toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "medium",
-  });
 }
 
 export function HealthStatusCard({ state, onRefresh }: HealthStatusCardProps) {
@@ -74,7 +63,7 @@ export function HealthStatusCard({ state, onRefresh }: HealthStatusCardProps) {
 
   return (
     <section
-      className={styles.card}
+      className={`${ui.card} ${styles.card}`}
       aria-labelledby="system-health-heading"
       aria-busy={state.phase === "loading" || state.isRefreshing}
     >
@@ -87,16 +76,15 @@ export function HealthStatusCard({ state, onRefresh }: HealthStatusCardProps) {
             Live status reported by <code className={styles.mono}>GET /api/health</code>
           </p>
         </div>
-        <StatusBadge tone={meta.tone} label={meta.badgeLabel} />
+        <StatusBadge tone={meta.badgeTone} label={meta.badgeLabel} />
       </div>
 
-      <div
-        className={`${styles.alert} ${meta.alertClass}`}
+      <StatusBanner
+        tone={meta.bannerTone}
         role={state.phase === "error" || state.phase === "degraded" ? "alert" : "status"}
-        aria-live="polite"
       >
         {statusDescription}
-      </div>
+      </StatusBanner>
 
       <dl className={styles.details}>
         <div className={styles.row}>
@@ -137,11 +125,7 @@ export function HealthStatusCard({ state, onRefresh }: HealthStatusCardProps) {
         <div className={styles.row}>
           <dt className={styles.term}>Last Checked</dt>
           <dd className={styles.value}>
-            {state.lastCheckedAt ? (
-              <time dateTime={state.lastCheckedAt}>{formatTimestamp(state.lastCheckedAt)}</time>
-            ) : (
-              "Not yet verified"
-            )}
+            {state.lastCheckedAt ? <FormattedTime isoString={state.lastCheckedAt} /> : "Not yet verified"}
           </dd>
         </div>
       </dl>
@@ -149,7 +133,7 @@ export function HealthStatusCard({ state, onRefresh }: HealthStatusCardProps) {
       <div className={styles.actions}>
         <button
           type="button"
-          className={styles.button}
+          className={ui.primaryButton}
           onClick={onRefresh}
           disabled={state.phase === "loading" || state.isRefreshing}
         >

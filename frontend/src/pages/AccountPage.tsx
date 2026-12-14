@@ -2,11 +2,16 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ApiClientError } from "../api/client";
 import { FormattedTime } from "../components/FormattedTime";
+import { PageHeader } from "../components/PageHeader";
 import { StatusBadge } from "../components/StatusBadge";
+import { StatusBanner } from "../components/StatusBanner";
 import { useAuth } from "../hooks/useAuth";
+import { useDocumentTitle } from "../hooks/useDocumentTitle";
+import ui from "../styles/ui.module.css";
 import styles from "./AccountPage.module.css";
 
 export function AccountPage() {
+  useDocumentTitle("Account Overview");
   const { user, refreshCurrentUser, logout } = useAuth();
   const navigate = useNavigate();
 
@@ -50,30 +55,24 @@ export function AccountPage() {
 
   return (
     <div className={styles.page}>
-      <header className={styles.intro}>
-        <div>
-          <p className={styles.eyebrow}>Protected Account</p>
-          <h1 className={styles.title}>Account Overview</h1>
-        </div>
-        <StatusBadge tone="healthy" label="Authenticated" />
-      </header>
+      <PageHeader
+        eyebrow="Protected Account"
+        title="Account Overview"
+        aside={<StatusBadge tone="healthy" label="Authenticated" />}
+      />
 
-      <section className={styles.card} aria-labelledby="account-details-heading">
+      <section className={ui.card} aria-labelledby="account-details-heading">
         <h2 id="account-details-heading" className={styles.cardTitle}>
           Signed-in Profile
         </h2>
 
         {feedback && (
-          <div className={`${styles.banner} ${styles.bannerSuccess}`} role="status">
+          <StatusBanner tone="success" role="status">
             {feedback}
-          </div>
+          </StatusBanner>
         )}
 
-        {errorMessage && (
-          <div className={`${styles.banner} ${styles.bannerError}`} role="alert">
-            {errorMessage}
-          </div>
-        )}
+        {errorMessage && <StatusBanner tone="error">{errorMessage}</StatusBanner>}
 
         <dl className={styles.details}>
           <div className={styles.row}>
@@ -83,7 +82,7 @@ export function AccountPage() {
           <div className={styles.row}>
             <dt className={styles.term}>Account role</dt>
             <dd className={styles.value}>
-              <StatusBadge tone="healthy" label={user.role} />
+              <StatusBadge tone="info" label={user.role} />
             </dd>
           </div>
           <div className={styles.row}>
@@ -102,26 +101,26 @@ export function AccountPage() {
           </div>
         </dl>
 
-        <div className={styles.actions}>
+        <div className={`${ui.actionsRow} ${styles.actions}`}>
           {user.role === "Candidate" && (
-            <Link className={styles.primaryButton} to="/applications">
+            <Link className={ui.primaryButton} to="/applications">
               My applications
             </Link>
           )}
           {user.role === "Employer" && (
-            <Link className={styles.primaryButton} to="/employer/jobs">
+            <Link className={ui.primaryButton} to="/employer/jobs">
               Manage job postings
             </Link>
           )}
           <button
             type="button"
-            className={styles.secondaryButton}
+            className={ui.secondaryButton}
             onClick={handleRefreshProfile}
             disabled={isRefreshing}
           >
             {isRefreshing ? "Verifying session..." : "Verify session"}
           </button>
-          <button type="button" className={styles.secondaryButton} onClick={handleLogout}>
+          <button type="button" className={ui.secondaryButton} onClick={handleLogout}>
             Log out
           </button>
         </div>
