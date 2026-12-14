@@ -1,0 +1,48 @@
+.container {
+  max-width: 36rem;
+  margin: var(--space-8) auto;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.code {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--color-brand-text);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.title {
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.message {
+  color: var(--color-text-secondary);
+}
+
+.linkButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  min-height: 2.75rem;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-md);
+  background-color: var(--color-brand);
+  color: var(--color-on-brand);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.linkButton:hover {
+  background-color: var(--color-brand-hover);
+  color: var(--color-on-brand);
+}
