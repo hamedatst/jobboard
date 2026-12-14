@@ -631,6 +631,13 @@ describe("JobBoard M1 + M2 App", () => {
     expect(existingItem).not.toBeNull();
     await user.click(within(existingItem!).getByRole("button", { name: "Close job" }));
     expect(await screen.findByText("Closed")).toBeInTheDocument();
+
+    // Owner can open Edit Job on a closed job with bearer authentication
+    await user.click(within(existingItem!).getByRole("link", { name: "Edit job" }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Edit Job Posting" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Status")).toHaveValue("Closed");
   });
 
   it("denies Candidate access to employer job management pages", async () => {

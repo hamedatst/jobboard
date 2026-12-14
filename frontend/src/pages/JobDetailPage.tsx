@@ -11,7 +11,7 @@ import styles from "./JobDetailPage.module.css";
 
 export function JobDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const { user } = useAuth();
+  const { user, accessToken } = useAuth();
 
   const parsedId = id && /^\d+$/.test(id) ? Number.parseInt(id, 10) : null;
 
@@ -34,7 +34,7 @@ export function JobDetailPage() {
     setNotFound(false);
     setErrorMessage(null);
 
-    fetchJobDetails(parsedId, controller.signal)
+    fetchJobDetails(parsedId, controller.signal, accessToken)
       .then((result) => {
         if (controller.signal.aborted) {
           return;
@@ -59,7 +59,7 @@ export function JobDetailPage() {
     return () => {
       controller.abort();
     };
-  }, [parsedId, reloadNonce]);
+  }, [parsedId, reloadNonce, accessToken]);
 
   return (
     <div className={styles.page}>

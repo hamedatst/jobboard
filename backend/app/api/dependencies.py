@@ -120,6 +120,27 @@ def get_current_user(
 CurrentUserDep = Annotated[User, Depends(get_current_user)]
 
 
+def get_optional_current_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+    auth_service: AuthServiceDep,
+) -> User | None:
+    """Resolve authenticated user when a valid Bearer JWT is supplied, else None."""
+    if (
+        credentials is None
+        or credentials.scheme.lower() != "bearer"
+        or not credentials.credentials.strip()
+    ):
+        return None
+
+    try:
+        return auth_service.get_current_user(credentials.credentials)
+    except AuthenticationError:
+        return None
+
+
+OptionalCurrentUserDep = Annotated[User | None, Depends(get_optional_current_user)]
+
+
 def require_roles(*allowed_roles: UserRole) -> Callable[[CurrentUserDep, AuthServiceDep], User]:
     """Create a FastAPI dependency enforcing that the caller holds one of allowed_roles."""
 

@@ -35,8 +35,16 @@ export function searchPublicJobs(
   return apiJsonRequest<JobListResponse>(path, { method: "GET", signal });
 }
 
-export function fetchJobDetails(jobId: number, signal?: AbortSignal): Promise<Job> {
-  return apiJsonRequest<Job>(`/jobs/${jobId}`, { method: "GET", signal });
+export function fetchJobDetails(
+  jobId: number,
+  signal?: AbortSignal,
+  accessToken?: string | null,
+): Promise<Job> {
+  return apiJsonRequest<Job>(`/jobs/${jobId}`, {
+    method: "GET",
+    accessToken,
+    signal,
+  });
 }
 
 export function fetchEmployerJobs(

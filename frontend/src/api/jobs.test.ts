@@ -62,6 +62,25 @@ describe("jobs API client", () => {
     });
   });
 
+  it("sends optional bearer token when fetching job details for authenticated users", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ id: 5, status: "Closed" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await fetchJobDetails(5, undefined, "emp-token");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/jobs/5",
+      expect.objectContaining({
+        method: "GET",
+        headers: expect.objectContaining({ Authorization: "Bearer emp-token" }),
+      }),
+    );
+  });
+
   it("sends bearer token on employer job listing, creation, and updates", async () => {
     const job = {
       id: 4,

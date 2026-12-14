@@ -4,7 +4,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, status
 
-from app.api.dependencies import JobServiceDep, RequireEmployerDep
+from app.api.dependencies import (
+    JobServiceDep,
+    OptionalCurrentUserDep,
+    RequireEmployerDep,
+)
 from app.api.schemas.job import (
     JobCreateRequest,
     JobListResponse,
@@ -66,10 +70,11 @@ def search_jobs(
 def get_job_details(
     job_id: int,
     job_service: JobServiceDep,
+    current_user: OptionalCurrentUserDep,
 ) -> JobResponse:
-    """Return full details for the requested job posting."""
+    """Return full details for a published job, or an owned closed job."""
     try:
-        job = job_service.get_job_details(job_id)
+        job = job_service.get_job_details(job_id, viewer=current_user)
     except ResourceNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

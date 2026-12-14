@@ -72,7 +72,7 @@ export function JobFormPage() {
     setLoadError(null);
     setOwnershipDenied(false);
 
-    fetchJobDetails(parsedId, controller.signal)
+    fetchJobDetails(parsedId, controller.signal, accessToken)
       .then((job) => {
         if (controller.signal.aborted) {
           return;
@@ -106,7 +106,7 @@ export function JobFormPage() {
     return () => {
       controller.abort();
     };
-  }, [isEditMode, parsedId, user]);
+  }, [isEditMode, parsedId, user, accessToken]);
 
   const validate = (): boolean => {
     const errors: FieldErrors = {};

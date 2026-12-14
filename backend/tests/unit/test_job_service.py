@@ -173,6 +173,17 @@ def test_update_job_enforces_ownership_and_missing_resource() -> None:
     closed = service.update_job(job_id=job.id, employer=owner, status=JobStatus.CLOSED)
     assert closed.status == JobStatus.CLOSED.value
 
+    # Closed jobs return ResourceNotFoundError for guests, candidates, and other employers
+    with pytest.raises(ResourceNotFoundError):
+        service.get_job_details(job.id)
+    with pytest.raises(ResourceNotFoundError):
+        service.get_job_details(job.id, viewer=candidate)
+    with pytest.raises(ResourceNotFoundError):
+        service.get_job_details(job.id, viewer=other_employer)
+
+    # Owning employer can still view their own closed job details
+    assert service.get_job_details(job.id, viewer=owner).id == job.id
+
 
 def test_search_and_employer_listings_trim_whitespace_and_enforce_role() -> None:
     service = JobService(repository=_InMemoryJobRepository())

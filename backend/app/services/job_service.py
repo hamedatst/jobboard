@@ -96,10 +96,16 @@ class JobService:
             employment_type=employment_type,
         )
 
-    def get_job_details(self, job_id: int) -> Job:
-        """Retrieve a single job posting or raise ResourceNotFoundError."""
+    def get_job_details(self, job_id: int, viewer: User | None = None) -> Job:
+        """Retrieve a published job, or a closed job only for its owning employer."""
         job = self._repository.get_by_id(job_id)
         if job is None:
+            raise ResourceNotFoundError("Job posting not found.")
+        if job.status == JobStatus.CLOSED.value and (
+            viewer is None
+            or UserRole(viewer.role) != UserRole.EMPLOYER
+            or viewer.id != job.employer_id
+        ):
             raise ResourceNotFoundError("Job posting not found.")
         return job
 

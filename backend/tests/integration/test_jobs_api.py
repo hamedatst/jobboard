@@ -174,10 +174,22 @@ def test_update_and_close_job_enforces_ownership_and_updates_public_visibility(
     assert public_after["total"] == 0
     assert public_after["items"] == []
 
-    # Job detail endpoint still resolves existing job with Closed status (missing returns 404)
-    detail_res = api_client.get(f"/api/jobs/{job_id}")
-    assert detail_res.status_code == 200
-    assert detail_res.json()["status"] == "Closed"
+    # Closed jobs are excluded from public details (404 for guests/non-owners),
+    # while remaining accessible to the owning employer
+    assert api_client.get(f"/api/jobs/{job_id}").status_code == 404
+    assert (
+        api_client.get(f"/api/jobs/{job_id}", headers=_auth_header(cand_token)).status_code
+        == 404
+    )
+    assert (
+        api_client.get(f"/api/jobs/{job_id}", headers=_auth_header(other_token)).status_code
+        == 404
+    )
+    owner_detail_res = api_client.get(
+        f"/api/jobs/{job_id}", headers=_auth_header(owner_token)
+    )
+    assert owner_detail_res.status_code == 200
+    assert owner_detail_res.json()["status"] == "Closed"
     assert api_client.get("/api/jobs/999999").status_code == 404
 
     # Employer listing includes both Published and Closed owned jobs only
