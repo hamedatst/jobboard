@@ -1,10 +1,12 @@
 """Test doubles and constants shared across backend tests."""
 
+import re
 from collections.abc import Callable
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 
 from argon2 import PasswordHasher as Argon2PasswordHasher
+from fastapi import FastAPI
 
 from app.core.passwords import PasswordHasher
 from app.db.models import Application, Job, User
@@ -25,6 +27,15 @@ LogIn = Callable[..., str]
 
 # 64 characters, so tests may also sign HS512 tokens without key-length warnings.
 TEST_JWT_SECRET = "test-only-signing-key-" + "0123456789abcdef" * 2 + "0123456789"
+
+
+def api_endpoints(app: FastAPI) -> set[tuple[str, str]]:
+    """(method, path) of every documented endpoint, with path parameters written ``{id}``."""
+    return {
+        (method.upper(), re.sub(r"\{[^}]+\}", "{id}", path))
+        for path, operations in app.openapi()["paths"].items()
+        for method in operations
+    }
 
 
 def fast_password_hasher() -> PasswordHasher:

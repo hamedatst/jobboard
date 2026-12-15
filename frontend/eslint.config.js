@@ -31,4 +31,27 @@ export default defineConfig([
       },
     },
   },
+  {
+    // Architecture: the frontend reaches the backend only through the documented API, via
+    // the HTTP client in src/api/client.ts that every endpoint function in src/api uses.
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/api/client.ts', 'src/**/*.test.{ts,tsx}', 'src/test/**'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        ...['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource'].map((name) => ({
+          name,
+          message: 'Call the backend through the API functions in src/api.',
+        })),
+      ],
+      'no-restricted-properties': [
+        'error',
+        ...['window', 'globalThis', 'self'].map((object) => ({
+          object,
+          property: 'fetch',
+          message: 'Call the backend through the API functions in src/api.',
+        })),
+      ],
+    },
+  },
 ]);

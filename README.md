@@ -4,18 +4,21 @@ A small recruitment platform connecting employers and job seekers, built as a **
 monolith** for the thesis experiment described in [`docs/SRS.md`](docs/SRS.md) and
 [`docs/architecture-monolith.md`](docs/architecture-monolith.md).
 
-> **Project status — Milestone M4 (applications and review).** M1 delivered the technology
-> stack, the persistent PostgreSQL service with the full SRS schema, the health endpoint, and
-> the frontend foundation. M2 added registration, login, current-user lookup, client-side
-> logout, and the account pages. M3 added job creation, editing, closing and reopening, the
-> employer job list, public job search, and job details. M4 adds applying for jobs, duplicate
-> prevention, the candidate applications dashboard, the employer applicants list, and
-> application status updates. All seven SRS pages now exist.
+> **Project status — Milestone M5 (integrated functional evaluation).** All functional SRS
+> requirements and the seven required pages are implemented. M1 delivered the technology
+> stack, PostgreSQL with the full schema, the health endpoint, and the frontend foundation; M2
+> accounts and access; M3 job postings and search; M4 applications and review. M5 verifies the
+> whole application against the SRS: the evaluation scenarios as automated tests (in memory,
+> against PostgreSQL, and against the running stack), an access-control matrix, outage
+> recovery, architecture compliance checks, a reworked smoke-test procedure, and this README.
+> Frontend quality refinement follows in M6.
 > Verification records and known limitations:
 > [`docs/milestones/M1-local-startup.md`](docs/milestones/M1-local-startup.md),
 > [`docs/milestones/M2-accounts-and-access.md`](docs/milestones/M2-accounts-and-access.md),
 > [`docs/milestones/M3-job-postings-and-search.md`](docs/milestones/M3-job-postings-and-search.md),
-> [`docs/milestones/M4-applications-and-review.md`](docs/milestones/M4-applications-and-review.md).
+> [`docs/milestones/M4-applications-and-review.md`](docs/milestones/M4-applications-and-review.md),
+> [`docs/milestones/M5-integrated-functional-evaluation.md`](docs/milestones/M5-integrated-functional-evaluation.md)
+> (with the SRS traceability matrix).
 
 ## Contents
 
@@ -73,6 +76,11 @@ Example request flows: `GET /api/health` → `api/routes/health.py` → `HealthS
 violations are raised as domain errors (`app/domain/errors.py`) and translated into HTTP status
 codes in one place (`app/api/errors.py`).
 
+Compliance with these rules is checked automatically: `backend/tests/test_architecture.py`
+verifies the allowed imports between layers, that route handlers never get a database session,
+that there is one FastAPI application and no message broker, and that the API exposes exactly
+the SRS endpoints. An ESLint rule keeps all browser-to-backend traffic in `src/api`.
+
 ```
 .
 ├── docker-compose.yml        # db + backend + frontend
@@ -81,7 +89,7 @@ codes in one place (`app/api/errors.py`).
 │   ├── app/                  # FastAPI application (layers above)
 │   ├── migrations/           # Alembic environment and revisions
 │   ├── scripts/start.sh      # container entry point: migrate, then serve
-│   ├── tests/                # unit tests + PostgreSQL integration tests
+│   ├── tests/                # unit, PostgreSQL integration (integration/), end-to-end (e2e/)
 │   └── Dockerfile
 ├── frontend/
 │   ├── src/                  # React application (see "Frontend design conventions")
@@ -272,7 +280,7 @@ answers wrong passwords and unknown emails with the same `401` message and simil
 `app/api/dependencies.py`: missing, malformed, expired, or forged tokens → `401` with
 `WWW-Authenticate: Bearer`). Role and ownership rules live in the service layer
 (`ensure_role` in `app/services/authorization.py`) and raise `PermissionDeniedError` → `403`.
-The job endpoints (below) use these building blocks for the employer role and job ownership.
+The job and application endpoints (below) use these building blocks for roles and ownership.
 
 **Frontend.**
 
@@ -280,9 +288,10 @@ The job endpoints (below) use these building blocks for the employer role and jo
   survives reloads and is shared by tabs. The user object is never stored: on start-up the
   token is verified with `GET /api/auth/me`; a rejected token is discarded.
 - Logging out (header or account page) removes the token and the user and opens the login
-  page with a confirmation. Protected pages (currently **My account**) redirect to the login
-  page and return there after logging in. Logging out in one tab also logs out other tabs.
-  When a protected API request is rejected with `401`, the session ends in the same way.
+  page with a confirmation. Protected pages (**My account**, **My applications**, and the
+  employer pages) redirect to the login page and return there after logging in. Logging out
+  in one tab also logs out other tabs. When a protected API request is rejected with `401`,
+  the session ends in the same way.
 - When the token expires, the frontend ends the session automatically and asks the user to
   log in again.
 - Because a script injected into the page could read `localStorage`, nginx sends a strict
@@ -450,6 +459,46 @@ Set `API_PROXY_TARGET` (e.g. in `frontend/.env`) if the backend runs on another 
 
 ## Testing and quality checks
 
+| Suite                                   | Location                         | Needs                                | Command                         |
+| --------------------------------------- | -------------------------------- | ------------------------------------ | ------------------------------- |
+| Backend unit, API, and architecture     | `backend/tests/`                 | nothing (no database)                | `.venv/bin/pytest`              |
+| PostgreSQL integration                  | `backend/tests/integration/`     | PostgreSQL, `TEST_DATABASE_URL`      | `.venv/bin/pytest -m integration` |
+| End-to-end against the running stack    | `backend/tests/e2e/`             | Compose stack, `E2E_BASE_URL`        | `.venv/bin/pytest -m e2e`       |
+| Frontend unit, component, and page      | `frontend/src/**/*.test.ts(x)`   | nothing                              | `npm test`                      |
+| Frontend smoke test (manual, browser)   | [below](#frontend-smoke-test)    | Compose stack and a browser          | —                               |
+
+The suites that need PostgreSQL or the stack are skipped, with a reason, when their
+variable is not set.
+
+### Complete verification from a fresh clone
+
+```bash
+cp .env.example .env                                  # optional; defaults work without it
+docker compose up --build --detach --wait             # build and start; waits until healthy
+docker compose ps                                     # all three services "healthy"
+
+cd backend                                            # backend tools on the host
+python3.12 -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/ruff check . && .venv/bin/ruff format --check . && .venv/bin/mypy
+.venv/bin/pytest                                      # unit tests (integration/e2e skipped)
+docker compose exec db createdb -U jobboard jobboard_test   # once
+TEST_DATABASE_URL=postgresql://jobboard:jobboard_local_dev@localhost:5432/jobboard_test \
+  .venv/bin/pytest -m integration
+E2E_BASE_URL=http://localhost:8080 \
+E2E_RESTART_COMMAND="docker compose restart backend" \
+E2E_DB_STOP_COMMAND="docker compose stop db" \
+E2E_DB_START_COMMAND="docker compose start db" \
+  .venv/bin/pytest -m e2e
+
+cd ../frontend
+npm ci
+npm run check                                         # typecheck, lint, format, tests, build
+```
+
+Then follow the [frontend smoke test](#frontend-smoke-test). The commands assume the default
+`POSTGRES_*` values; substitute yours if you changed them.
+
 ### Backend (from `backend/`)
 
 ```bash
@@ -458,68 +507,92 @@ Set `API_PROXY_TARGET` (e.g. in `frontend/.env`) if the backend runs on another 
 .venv/bin/pytest                                            # unit tests
 ```
 
-The unit tests need no database. They cover:
+The unit tests need no database (API tests use in-memory stores and a cheap Argon2
+configuration). They cover:
 
-- the health endpoint (200/503, recovery, no leaked details, a time limit when the server never
-  answers), the service and repository, and configuration;
-- **authentication:** registration (201, response without password data, case-insensitive
-  duplicates → 409, invalid email/password/role and malformed bodies → 422 without echoing
-  input), login (token shape and expiry, case-insensitive email, wrong password and unknown
-  email → identical 401), `/me` (200; missing, malformed, expired, forged, other-scheme tokens
-  and deleted accounts → 401), client-side logout semantics, 503 without details when
-  PostgreSQL is down, and a generic JSON 500;
-- **authorization:** `ensure_role` and the 401 → 403 → 200 chain through a test-only route;
-- **jobs:** creation (201, published by default, whitespace trimmed, every field's limits and
-  allowed values → 422 and boundary values accepted), editing, closing and reopening, role and
-  ownership rules (candidate → 403, other employer → 403 with the job unchanged, guest → 401,
-  unknown job → 404), invalid updates and ids → 422, public details of published jobs, closed
-  jobs → 404 except for their owner (the close → owner list shows *Closed* → public 404 sequence)
-  and public again after reopening, search by text, location, work mode, and employment type (case-insensitive, combined,
-  closed jobs excluded), newest-first order, pagination without gaps or duplicates, invalid
-  search parameters → 422, the employer list with closed jobs, and the OpenAPI documentation;
-  the job service with in-memory doubles; the job repository's SQL (filters, `ILIKE` with
-  escaped wildcards, order, limit/offset, employer list without a status filter);
-- **applications:** submission (201, `Submitted` by default whatever is sent, trimmed cover
-  letter, résumé URL stored as submitted, `null` allowed), duplicates → 409 with nothing stored,
-  employers → 403, guests → 401, closed jobs → 409 and accepted again after reopening, unknown
-  job → 404, 14 invalid bodies → 422 without echoing input (cover letter limits, `ftp:`,
-  `javascript:`, relative, empty, spaced, and over-long URLs) and boundary values accepted; the
-  candidate list (own applications only, job title/company/status, newest first, pagination,
-  applications to closed jobs kept), the employer applicant list (email, cover letter, résumé
-  link, owner only, closed jobs kept, unknown job → 404), status updates (owner only, candidate
-  and other employer → 403, any status, nothing else changes, unknown → 404, invalid → 422,
-  candidate sees the new status), invalid pagination → 422, and the OpenAPI documentation; the
-  application service with in-memory doubles (including a duplicate that slips past the
-  pre-check); the repository's SQL (joins, filters, order, paging, no password hash) and the
-  translation of the unique constraint into a duplicate;
-- password hashing (Argon2id, salted, parameters), token issuing/verification (tampering,
-  `alg: none`, other algorithms, missing claims), the user repository's SQL and duplicate
-  translation, and the auth service with in-memory test doubles;
-- a **schema drift check** that renders the Alembic migrations offline and compares them with
-  the ORM model DDL.
+- **SRS evaluation scenarios** (`tests/scenarios.py`, run by `test_evaluation_scenarios.py`):
+  registration and login for both roles, publishing a valid job, finding it with search and
+  filters, applying, persistence across a backend restart, duplicate applications rejected,
+  candidates unable to publish, employers unable to change other employers' jobs, viewing
+  applicants and marking one *Reviewed*, the candidate seeing the new status, closed jobs
+  refusing applications, the health check, and recovery after a database outage. The same
+  scenarios also run against PostgreSQL and against the running stack (below).
+- **Access control** (`test_access_control.py`): a matrix of every endpoint requested by a
+  guest, the candidate who applied, another candidate, the employer who owns the job, and
+  another employer (expected 200/201/401/403/404/409); candidates see only their own
+  applications; refused changes leave the data unchanged; every endpoint has rules.
+- **Database outages** (`test_database_outage.py`): every endpoint answers `503` without
+  details while PostgreSQL is unreachable.
+- **Architecture** (`test_architecture.py`): layer import rules (routes never use
+  repositories, sessions, or SQL; services are independent of HTTP and SQL; repositories and
+  domain types do not depend on higher layers), one FastAPI application, no message brokers,
+  and an API that exposes exactly the 13 SRS endpoints.
+- **Health:** 200/503, recovery, no leaked details, a time limit when the server never answers
+  (this test binds a local port and is skipped where that is not permitted).
+- **Authentication:** registration (201, no password data in responses, case-insensitive
+  duplicates → 409, invalid input → 422 without echoing it), login (token shape and expiry,
+  case-insensitive email, identical 401 for wrong passwords and unknown emails), `/me`
+  (missing, malformed, expired, forged, other-scheme tokens, and deleted accounts → 401),
+  client-side logout semantics, a generic JSON 500; Argon2id hashing, token verification
+  (tampering, `alg: none`, other algorithms, missing claims), and the auth service and user
+  repository.
+- **Jobs:** creation (published by default, trimmed, every field's limits → 422), editing,
+  closing and reopening, role and ownership rules, closed jobs → 404 except for their owner,
+  search by text, location, work mode, and employment type (case-insensitive, combined),
+  newest-first order, pagination without gaps or duplicates, invalid parameters → 422, the
+  employer list with closed jobs; the job service and the repository's SQL.
+- **Applications:** submission (always *Submitted*, trimmed cover letter, résumé URL stored as
+  submitted), duplicates → 409, employers → 403, closed jobs → 409, 14 invalid bodies → 422;
+  the candidate and applicant lists (fields, ownership, closed jobs kept, newest first,
+  pagination); status updates (owner only, any status, nothing else changes); the
+  application service (including a duplicate that slips past the pre-check) and the
+  repository's SQL and unique-constraint translation.
+- **Schema and configuration:** a drift check that renders the Alembic migrations offline and
+  compares them with the ORM model DDL; settings validation.
 
-API tests use a cheap Argon2 configuration and an in-memory user store; the time-limit test
-binds a local port and is skipped where that is not permitted.
+### PostgreSQL integration tests (`-m integration`)
 
-PostgreSQL integration tests (`tests/integration/`) apply the real migrations and verify the
-live schema, constraints (case-insensitive email, one application per job/candidate, foreign
-keys, allowed values), defaults, the health endpoint, and the account flows against the real
-database (repository lookups ignoring case, the unique-index race path, register → login →
-`/me`, stored Argon2id hashes, and accounts and tokens surviving an application restart), and
-the job flows (search, filters, and pagination in SQL, literal `%`/`_`, edit timestamps,
-closing a job with an existing application (public 404, owner still sees it as *Closed*), and jobs surviving an application restart), and
-the application flows (submit → duplicate 409 → applicants with email → mark as reviewed →
-candidate sees *Reviewed*, the unique constraint rejecting a duplicate that bypasses the
-service check, applications kept and new ones refused after closing, and applications
-surviving an application restart). They are skipped unless
-`TEST_DATABASE_URL` is set, and they refuse to run unless the database name ends in `_test`
-because they reset the schema:
+They apply the real migrations to a dedicated database and check the live schema against the
+models, constraints (case-insensitive email, one application per job and candidate, foreign
+keys, allowed values), defaults and time zones, and the health endpoint. They also run the
+account, job, and application flows against PostgreSQL: case-insensitive lookups, the
+unique-index and unique-constraint race paths, search and pagination in SQL with literal
+`%`/`_`, edit timestamps, closing jobs with applications, and data surviving an application
+restart. Finally they run the **SRS evaluation scenarios** (`test_evaluation_scenarios.py`).
+For the outage scenario, the test makes PostgreSQL refuse connections to the test database
+and terminates the open ones, then allows connections again. This checks that the same
+running application answers `503` and then recovers without data loss.
+
+They are skipped unless `TEST_DATABASE_URL` is set, and they refuse to run unless the
+database name ends in `_test`, because they reset the schema. The role needs to own the test
+database and be able to connect to the `postgres` maintenance database (the Compose
+`POSTGRES_USER` can):
 
 ```bash
 docker compose up -d db
 docker compose exec db createdb -U jobboard jobboard_test
 TEST_DATABASE_URL=postgresql://jobboard:jobboard_local_dev@localhost:5432/jobboard_test \
   .venv/bin/pytest -m integration
+```
+
+### End-to-end tests against the running stack (`-m e2e`)
+
+These run the same SRS evaluation scenarios over real HTTP against the Compose stack. They
+also check that nginx serves every page with its security headers and passes `/api` through.
+Point `E2E_BASE_URL` at the frontend so requests go through the reverse proxy. Each run
+registers new, uniquely named accounts and jobs, so it also works on a database with data;
+use a disposable stack if you do not want to keep them. The restart and outage scenarios run
+the given commands from the repository root. They restart the backend and stop PostgreSQL for
+a few seconds, and are skipped when their variables are not set:
+
+```bash
+docker compose up --build --detach --wait
+cd backend
+E2E_BASE_URL=http://localhost:8080 \
+E2E_RESTART_COMMAND="docker compose restart backend" \
+E2E_DB_STOP_COMMAND="docker compose stop db" \
+E2E_DB_START_COMMAND="docker compose start db" \
+  .venv/bin/pytest -m e2e -v
 ```
 
 ### Frontend (from `frontend/`)
@@ -534,135 +607,209 @@ npm run build          # production build into dist/
 npm run check          # all of the above in sequence
 ```
 
-Component tests cover the loading, success, warning, and error states of the service status
-panel, the API client error handling, routing (home, 404, crash fallback), focus management,
-and automated axe-core accessibility checks of each page. For accounts they cover the auth
-API functions (requests, Bearer header, response validation), client-side validation rules,
-token storage, the login and registration pages (validation messages and focus, progress,
-401/409/422/network/server errors without technical details, automatic login after
-registration, return to the requested page), the account page, session restore (loading,
-rejected token, unreachable API with retry), logout from the header and the account page
-(token and user cleared, protected page requires login again), logout in another tab, token
-expiry, and the header navigation for visitors and logged-in users. For jobs they cover the
-job API functions (query strings, field mapping, response validation), job form validation
-and URL search parameters, the listing page (results, search and filters in the URL, clearing,
-empty and no-match states, pagination with focus on the results, retry after errors), the job
-details page (closed jobs shown to their owner with the token, not found for the public,
-editing only for the owner, return to the search, not found), the
-employer dashboard (statuses, closing with confirmation, failure messages, pagination, notices,
-session end on `401`, candidates and visitors kept out), and the create and edit forms
-(validation and focus, trimmed request, API field errors, connection problems, other
-employers' jobs, closed jobs). For applications they cover the application API functions,
-form validation (cover letter limits, résumé URL rules), applying from the job page (success
-with focus on the confirmation, validation and focus, duplicate and closed-job conflicts, API
-field errors, connection problems, login prompt for visitors returning to the job, no form
-for employers or closed jobs), the candidate dashboard (status, date, closed jobs not linked,
-cover letter and résumé on request, empty state, pagination, retry, session end, employers
-kept out), and the applicants page (email, cover letter, résumé link, marking as reviewed with
-confirmation, failed changes, closed jobs, empty state, other employers' jobs, unknown jobs,
-candidates kept out, never linking non-http résumé addresses).
+The tests mock `fetch` and render pages through the real router. They cover:
+
+- **Foundation:** the service status panel (loading, success, warning, error), the API client's
+  error handling, routing (home, 404, crash fallback), focus management, and an axe-core
+  accessibility check of each page.
+- **Accounts:** the auth API functions (requests, Bearer header, response validation),
+  validation rules, token storage, the login and registration pages (validation messages and
+  focus, progress, 401/409/422/network/server errors without technical details, automatic
+  login after registration, return to the requested page), the account page, session restore
+  (rejected token, unreachable API with retry), logout from the header and account page and
+  in another tab, token expiry, and the header navigation per role.
+- **Jobs:** the job API functions, form validation, URL search parameters, the listing page
+  (search and filters in the URL, empty and no-match states, pagination with focus, retry),
+  job details (closed jobs only for their owner, editing only for the owner), the employer
+  dashboard (statuses, closing, failures, pagination, session end on `401`, other roles kept
+  out), and the create and edit forms (validation and focus, API field errors, connection
+  problems, other employers' jobs).
+- **Applications:** the application API functions and validation, applying from the job page
+  (success and focus, duplicate and closed-job conflicts, API field errors, connection
+  problems, login prompt for visitors, no form for employers or closed jobs), the candidate
+  dashboard (status, date, closed jobs, cover letter and résumé, empty state, pagination,
+  retry, session end, employers kept out), and the applicants page (email, cover letter,
+  résumé link, marking as reviewed, failures, closed jobs, empty state, other employers'
+  jobs, candidates kept out, never linking non-http résumé addresses).
+
+ESLint also enforces the frontend's side of the architecture: only `src/api/client.ts` may
+call `fetch` (or `XMLHttpRequest`, `WebSocket`, `EventSource`), so all backend access goes
+through the documented API functions in `src/api`.
 
 ## Frontend smoke test
 
-A repeatable manual procedure against the Docker Compose stack (`docker compose up --build -d
---wait`). Expected results are listed after each step.
+A repeatable manual procedure for the complete application in a browser. It covers the guest,
+candidate, and employer workflows, every SRS evaluation scenario, persistence, recovery from a
+database outage, and responsive and keyboard checks. Each step gives the expected result
+after "→". Record the result of each step (pass or fail, with notes). The M5 record
+([`docs/milestones/M5-integrated-functional-evaluation.md`](docs/milestones/M5-integrated-functional-evaluation.md))
+has a results table.
 
-1. Open <http://localhost:8080>. → Header with the **JobBoard** brand, heading "Welcome to
-   JobBoard", and a **Service status** card showing *API: Operational* and
-   *Database: Operational* with "All services are operational. Last checked at …".
-2. Run `docker compose stop db`, then select **Check again**. → *Database: Unavailable* and a
-   "Database unavailable" warning; *API* stays *Operational*.
-3. Run `docker compose start db`, wait about 5 seconds, select **Check again**. → Both
-   *Operational* again.
-4. Run `docker compose stop backend`, select **Check again**. → *API: Unavailable*,
-   *Database: Unknown*, and an "API unreachable" message. Run `docker compose start backend`.
-5. Open <http://localhost:8080/does-not-exist>, and reload it. → "Page not found" page (also
-   after reloading); **Go to the home page** returns to step 1's page.
-6. Keyboard only: reload the home page and press <kbd>Tab</kbd>. → A "Skip to main content"
-   link appears with a visible focus ring; <kbd>Enter</kbd> moves to the main content and
-   further <kbd>Tab</kbd> presses reach **Check again**, always with a visible focus ring.
-7. Responsive: in the browser's device toolbar check widths 320, 375, 768, and 1280 px. → No
-   horizontal page scrolling, no overlapping or clipped content; on narrow screens the
-   **Check again** button wraps below the card heading and the header links wrap below the
-   brand.
-8. Select **Create account**. Select **Create account** again without filling in anything. →
-   Messages under *Account type*, *Email address*, and *Password*; focus is on the first
+**Preparation.**
+
+- Start from an empty database so that the results are repeatable. This **deletes all
+  stored data**: `docker compose down -v && docker compose up --build --detach --wait`.
+- Use a current desktop browser. When a step switches accounts, log out first or use a
+  separate private window per account. Section H needs two windows at the same time.
+- Use this test data:
+
+| Item                  | Value                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------ |
+| Password (every user) | `smoke-test-pass`                                                                    |
+| Employers             | `employer1@example.com`, `employer2@example.com`                                     |
+| Candidates            | `candidate1@example.com`, `candidate2@example.com`                                   |
+| Job A                 | *Backend Engineer*, *Acme Corp*, *Ferrara*, *Hybrid*, *Full-time*                    |
+| Job B                 | *Data Analyst*, *Globex*, *Bologna*, *Remote*, *Part-time*                           |
+| Job description       | `Build and maintain the services behind our recruitment platform with a small team.` |
+| Cover letter          | `I have five years of experience with Python and PostgreSQL.`                        |
+| Résumé link           | `https://example.com/cv.pdf`                                                         |
+
+**A. Start page and navigation (guest)**
+
+1. Open <http://localhost:8080>. → Header with the **JobBoard** brand, **Find jobs**,
+   **Log in**, and **Create account**; heading "Welcome to JobBoard"; a **Service status**
+   card with *API: Operational*, *Database: Operational*, and "All services are operational.
+   Last checked at …".
+2. Open <http://localhost:8080/does-not-exist> and reload it. → "Page not found" (also after
+   reloading); **Go to the home page** returns to the start page.
+3. Reload the start page and press <kbd>Tab</kbd>. → "Skip to main content" appears with a
+   visible focus ring; <kbd>Enter</kbd> moves focus to the main content.
+
+**B. Accounts**
+
+4. Select **Create account**, then the **Create account** button without filling in anything.
+   → Messages under *Account type*, *Email address*, and *Password*; focus on the first
    account type option. Enter a password of 7 characters. → "This password is too short."
-9. Choose **Employer**, enter `employer1@example.com` and an 8+ character password, submit. →
-   "Creating account…", then the **My account** page with "Welcome to JobBoard!", the email,
-   *Account type: Employer*, and a *Login expires* time about 60 minutes ahead. The header
-   shows **My account** and **Log out**.
-10. Reload the page. → Still on **My account** (the stored token is verified again).
-11. Select **Log out** in the header. → Login page with "You have logged out"; the header shows
-    **Log in** and **Create account**. Open <http://localhost:8080/account>. → Redirected to the
-    login page with "Log in to continue".
-12. Register again with `EMPLOYER1@example.com` (any role). → "An account with this email
-    address already exists…" under the email field.
-13. Log in with `employer1@example.com` and a wrong password. → "Incorrect email address or
-    password". Log in with the correct password. → Back on **My account** (the page that
-    required the login).
-14. Open a second tab on <http://localhost:8080/account>, log out in the first tab, and switch
+5. Register `employer1@example.com` as **Employer**. → "Creating account…", then **My
+   account** with "Welcome to JobBoard!", the email, *Account type: Employer*, and *Login
+   expires* about 60 minutes ahead. The header shows **Find jobs**, **My jobs**, **My
+   account**, and **Log out**.
+6. Reload the page. → Still on **My account**.
+7. Select **Log out**. → Login page with "You have logged out"; the header shows **Log in**
+   and **Create account**. Open <http://localhost:8080/account>. → Login page with "Log in to
+   continue".
+8. Register `EMPLOYER1@example.com` (any account type). → "An account with this email address
+   already exists…" under the email field.
+9. Log in as `employer1@example.com` with a wrong password. → "Incorrect email address or
+   password". Log in with the correct password. → **My account**, the page that required the
+   login.
+10. Open <http://localhost:8080/account> in a second tab, log out in the first tab, and switch
     back. → The second tab shows the login page.
-15. Register a **Candidate** account and check that *Account type* shows *Candidate*.
-16. With **Log in** and **Create account** pages: keyboard only, every field, the **Show
-    password** toggle, the account type options (arrow keys), and the submit button are
-    reachable with a visible focus ring; error messages are read with their field by a screen
-    reader.
-17. Log in as the employer from step 9. → The header shows **Find jobs** and **My jobs**.
-    Select **My jobs**. → "You have not posted any jobs yet" with **Post your first job**.
-18. Select **Post a job** and **Publish job** without filling in anything. → A message under
-    every field, focus on *Job title*. Enter a 10-character description. → "Description must be
-    at least 30 characters."
-19. Fill in a valid job (e.g. *Backend Engineer*, *Acme Corp*, *Ferrara*, *Hybrid*,
-    *Full-time*, a description of a few sentences) and publish. → **My jobs** with "Job
-    published" and the job marked *Published*.
-20. Publish a second job (*Data Analyst*, *Globex*, *Bologna*, *Remote*, *Part-time*).
-21. Log out and select **Find jobs**. → Both jobs, newest first, "Showing 1–2 of 2 jobs".
-22. Search for `acme` (lower case). → Only *Backend Engineer*; the URL contains `?q=acme`.
-    Select **Clear filters**, choose *Work mode: Remote*, and search. → Only *Data Analyst*.
-    Select the browser's back button. → The previous search is shown again.
-23. Open *Backend Engineer*. → The full description, company, location, work mode, employment
-    type, and posting date. **Back to jobs** returns to the search.
-24. Log in as the employer, open **My jobs**, and select **Edit** for *Data Analyst*. Change
-    the title and save. → "Changes saved" and the new title.
-25. Select **Close job** for *Data Analyst*. → "… is closed. It no longer appears in public
-    search." and the status *Closed*. Open the job from **My jobs**. → "This job is closed …
-    visible only to you". In a private window, **Find jobs** no longer lists it and its address
-    (`/jobs/<id>`) shows "We could not find this job".
-26. Log in as the candidate from step 15 and open <http://localhost:8080/employer/jobs>. →
-    "This page is for employers"; the header has no **My jobs** link.
-27. Run `docker compose restart backend` and reload **Find jobs**. → The published job is
-    still listed.
-28. With 11 or more published jobs (create more as the employer): **Find jobs** shows
-    "Showing 1–10 of …" and **Next**; the second page shows the rest and focus moves to
-    "Search results".
-29. Responsive and keyboard checks of **Find jobs**, a job page, **My jobs**, and the job form
-    at 320, 375, 768, and 1280 px. → No horizontal scrolling or overlap; filters stack on
-    narrow screens; every control is reachable with a visible focus ring.
-30. Log out, open a published job, and select **Log in to apply**. Log in as the candidate. →
-    Back on the job page with the **Apply for this job** form.
-31. Select **Submit application** with a 10-character cover letter and `example.com/cv` as the
-    résumé link. → Messages under both fields; focus on *Cover letter*.
-32. Enter a cover letter of at least 20 characters and `https://example.com/cv.pdf`, submit. →
-    "Application submitted" with **View my applications**.
-33. Reload the job page and submit again. → "You have already applied for this job".
-34. Select **My applications** in the header. → The job with its company, "Applied on …", and
-    *Submitted*; **Your application** shows the cover letter and résumé link.
-35. Log in as the employer, open **My jobs**, and select **Applicants** for the job. → The
-    candidate's email, cover letter, **View résumé** link, and *Submitted*.
-36. Select **Mark as reviewed**. → "The application from … is marked as reviewed." and status
-    *Reviewed*. Log in as the candidate again. → **My applications** shows *Reviewed*.
-37. Run `docker compose restart backend` and reload **My applications**. → The application is
-    still listed.
-38. As the employer, close the job. → The applicants page still lists the application with a
-    "This job is closed" notice. As a second candidate, the job no longer appears in **Find
-    jobs**; a stale job page form returns "This job no longer accepts applications".
-39. As the employer, open <http://localhost:8080/applications>; as the candidate, open
-    `/employer/jobs/<id>/applications`. → "This page is for candidates" / "This page is for
-    employers".
-40. Responsive and keyboard checks of the apply form, **My applications**, and the applicants
-    page at 320, 375, 768, and 1280 px. → No horizontal scrolling or overlap; status buttons
-    wrap; every control, including **Your application**, is reachable with a visible focus ring.
+11. Register `employer2@example.com` (**Employer**), `candidate1@example.com` and
+    `candidate2@example.com` (**Candidate**), logging out after each. → *Account type* shows
+    the chosen type each time. Candidates see **My applications** in the header, not **My
+    jobs**.
+
+**C. Job management (employer1)**
+
+12. Log in as employer1 and select **My jobs**. → "You have not posted any jobs yet" with
+    **Post your first job**.
+13. Select **Post a job**, then **Publish job** without filling in anything. → A message under
+    every field; focus on *Job title*. Enter a description of 10 characters. → "Description
+    must be at least 30 characters."
+14. Publish job A. → **My jobs** with "Job published" and job A marked *Published*.
+15. Publish job B. Select **Edit** for it, change the title to *Senior Data Analyst*, and save.
+    → "Changes saved" and the new title.
+
+**D. Public search (guest)**
+
+16. Log out and select **Find jobs**. → Both jobs, newest first (*Senior Data Analyst* first),
+    and "Showing 1–2 of 2 jobs".
+17. Search for `acme` (lower case). → Only *Backend Engineer*; the address contains `q=acme`.
+    Select **Clear filters**, choose *Work mode: Remote*, and select **Search jobs**. → Only
+    *Senior Data Analyst*. Clear the filters again and search for location `FERRARA`. → Only
+    *Backend Engineer*. Select the browser's back button. → The previous search again.
+18. Open *Backend Engineer*. → The full description, company, location, work mode, employment
+    type, and posting date, and an **Apply for this job** section with **Log in to apply** and
+    **Create an account**. **Back to jobs** returns to the search.
+
+**E. Applying (candidate1)**
+
+19. On *Backend Engineer*, select **Log in to apply** and log in as candidate1. → Back on the
+    job page with the application form.
+20. Select **Submit application** with a cover letter of 10 characters and `example.com/cv` as
+    the résumé link. → Messages under both fields; focus on *Cover letter*.
+21. Enter the cover letter and résumé link from the test data and submit. → "Submitting…",
+    then "Application submitted" with **View my applications**.
+22. Reload the job page and submit the form again. → "You have already applied for this job".
+23. Select **My applications** in the header. → *Backend Engineer*, *Acme Corp*, "Applied on
+    …", and the status *Submitted*; **Your application** shows the cover letter and résumé
+    link.
+24. Open <http://localhost:8080/employer/jobs> and <http://localhost:8080/employer/jobs/new>.
+    → "This page is for employers" on both.
+
+**F. Review (employer1) and tracking (candidate1)**
+
+25. Log in as employer1, open **My jobs**, and select **Applicants** for *Backend Engineer*. →
+    candidate1's email, "Applied on …", the cover letter, a **View résumé** link that opens in
+    a new tab, and *Submitted*.
+26. Select **Mark as reviewed**. → "The application from candidate1@example.com is marked as
+    reviewed." and the status *Reviewed*.
+27. Log in as candidate1 and open **My applications**. → *Backend Engineer* shows *Reviewed*.
+
+**G. Ownership and roles (employer2)**
+
+28. Log in as employer2 and open *Backend Engineer* from **Find jobs**. Note its id in the
+    address (`/jobs/<id>`). → No **Edit** button. Open `/employer/jobs/<id>/edit`. → "You can
+    only edit your own jobs". Open `/employer/jobs/<id>/applications`. → "You can only view
+    applicants for your own jobs". **My jobs** shows "You have not posted any jobs yet".
+29. Open <http://localhost:8080/applications>. → "This page is for candidates".
+
+**H. Closing a job and keeping its applications**
+
+30. Log in as candidate2, open *Senior Data Analyst*, and apply. → "Application submitted".
+31. In a second window, log in as candidate1 and open *Senior Data Analyst*. Leave the
+    application form open without submitting it.
+32. Log in as employer1 in the first window, open **My jobs**, and select **Close job** for
+    *Senior Data Analyst*. → "“Senior Data Analyst” is closed. It no longer appears in public
+    search." and the status *Closed*.
+33. In candidate1's window, enter a cover letter and submit. → "This job no longer accepts
+    applications".
+34. As employer1, select **Applicants** for *Senior Data Analyst*. → A "This job is closed"
+    notice and candidate2's application, still listed. Open the job from **My jobs**. → "This
+    job is closed", with a note that its page is visible only to you.
+35. As a guest, open **Find jobs**. → Only *Backend Engineer*. Open `/jobs/<id>` of the closed
+    job. → "We could not find this job".
+36. Log in as candidate2 and open **My applications**. → *Senior Data Analyst* (not a link)
+    with "This job is now closed" and the status *Submitted*.
+
+**I. Persistence**
+
+37. Run `docker compose restart backend` and reload **My applications** as candidate1. → The
+    application to *Backend Engineer* is still listed as *Reviewed*; you are still logged in.
+38. Run `docker compose down`, then `docker compose up --detach --wait` (new containers, same
+    volume). Reload the page. → Still logged in; accounts, jobs (**Find jobs**, **My jobs**),
+    applications, and statuses are unchanged.
+
+**J. Database outage and recovery**
+
+39. Run `docker compose stop db`. On the start page, select **Check again**. → *Database:
+    Unavailable* and a "Database unavailable" warning; *API* stays *Operational*.
+40. Open **Find jobs**. → "Something went wrong on our side" with **Try again**. Reload **My
+    applications**. → "We could not confirm your login" with **Try again** and **Go to login**
+    (the login is kept).
+41. Run `docker compose start db`, wait about 5 seconds, and select **Try again** on both
+    pages. → The jobs and the application appear again, unchanged. **Check again** on the start
+    page shows both services *Operational*. As employer1, publish another job. → "Job
+    published".
+42. Run `docker compose stop backend` and select **Check again** on the start page. → *API:
+    Unavailable*, *Database: Unknown*, and an "API unreachable" message. Run
+    `docker compose start backend`.
+
+**K. Responsive layout, keyboard, and accessibility**
+
+43. In the browser's device toolbar, check widths of 320, 375, 768, and 1280 px for: the start
+    page, **Find jobs**, a job page with the application form, **Log in**, **Create account**,
+    **My applications**, **My jobs**, the job form, and an applicants page. → No horizontal page
+    scrolling and no overlapping or clipped content. On narrow screens, the header links wrap
+    below the brand, the search filters stack, and buttons wrap.
+44. Go through the same pages with the keyboard only. → Every link, field, button, account type
+    option (arrow keys), **Show password**, and **Your application** can be reached and used,
+    always with a visible focus ring.
+45. Spot-check with a screen reader (VoiceOver or NVDA). → Field errors are read together
+    with their fields; "Application submitted" and status change confirmations are announced.
+46. Optional: run axe DevTools or the Lighthouse accessibility audit on the same pages. → No
+    violations.
 
 ## Technical decisions
 
@@ -728,6 +875,19 @@ A repeatable manual procedure against the Docker Compose stack (`docker compose 
 - **Extra display fields.** Candidate listings include `job_company_name` and `job_status`
   besides the required `job_title` (the SRS allows additional non-sensitive fields), so the
   dashboard can show the company and avoid linking to closed (private) job pages.
+- **One scenario suite, three targets (M5).** The SRS evaluation scenarios are written once
+  (`backend/tests/scenarios.py`) against the HTTP API and an interface with three operations:
+  restart the backend, stop the database, start the database. They run in memory on every
+  test run, against PostgreSQL in the integration tests, and against the live Compose stack in
+  the end-to-end tests, so the checks that run without Docker are the same checks that the
+  stack must pass.
+- **Realistic outage simulation without Docker (M5).** The PostgreSQL integration tests make
+  the database refuse new connections (`ALTER DATABASE … ALLOW_CONNECTIONS false`) and
+  terminate the open ones. The running application then sees what it would see if the
+  server went away, which tests the `503` mapping and the `pool_pre_ping` recovery on the
+  same application instance.
+- **Architecture rules as tests (M5).** Layer boundaries are enforced by an AST-based import
+  test and an ESLint rule rather than by convention only, so a violation fails the build.
 - **Unique-violation safety net.** Registration checks for an existing email first and inserts
   inside a savepoint; if a concurrent request wins, the `lower(email)` unique index rejects the
   insert and the repository reports the same `409`.
