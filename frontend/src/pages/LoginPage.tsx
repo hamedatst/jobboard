@@ -9,6 +9,7 @@ import { LoadingState } from "../components/ui/LoadingState";
 import { useAuth } from "../hooks/useAuth";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { getSafeRedirectTarget, isSafeInternalPath } from "../utils/navigationState";
+import { focusFirstInvalidField } from "../utils/focus";
 import { validateEmailInput, validateLoginPassword } from "../utils/validation";
 import styles from "./AuthPage.module.css";
 
@@ -83,7 +84,12 @@ export function LoginPage() {
     const passwordError = validateLoginPassword(password);
     setFieldErrors({ email: emailError, password: passwordError });
 
-    if (emailError || passwordError) {
+    if (
+      focusFirstInvalidField([
+        { id: "login-email", error: emailError },
+        { id: "login-password", error: passwordError },
+      ])
+    ) {
       return;
     }
 

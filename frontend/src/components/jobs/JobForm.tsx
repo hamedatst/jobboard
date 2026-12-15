@@ -7,6 +7,7 @@ import {
   type JobStatus,
   type WorkMode,
 } from "../../types/job";
+import { focusFirstInvalidField } from "../../utils/focus";
 import { validateTextLength } from "../../utils/validation";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
@@ -82,10 +83,12 @@ export function JobForm({
     setErrors(nextErrors);
 
     if (
-      nextErrors.title ||
-      nextErrors.company_name ||
-      nextErrors.location ||
-      nextErrors.description
+      focusFirstInvalidField([
+        { id: "job-title", error: nextErrors.title },
+        { id: "job-company", error: nextErrors.company_name },
+        { id: "job-location", error: nextErrors.location },
+        { id: "job-description", error: nextErrors.description },
+      ])
     ) {
       return;
     }

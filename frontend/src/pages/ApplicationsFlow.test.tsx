@@ -88,13 +88,24 @@ describe("M4 application submission, candidate tracking, and employer review", (
       await screen.findByRole("heading", { name: "Apply for Full-Stack Engineer" })
     ).toBeInTheDocument();
 
-    // Trigger client-side validation errors first
-    await user.type(screen.getByLabelText(/Cover letter/i), "Too short");
-    await user.type(screen.getByLabelText(/Résumé URL/i), "ftp://invalid.example/cv.pdf");
+    // Trigger client-side validation errors first (M6-07: focus moves to first invalid field)
+    const coverLetterInput = screen.getByLabelText(/Cover letter/i);
+    const resumeUrlInput = screen.getByLabelText(/Résumé URL/i);
+    await user.type(coverLetterInput, "Too short");
+    await user.type(resumeUrlInput, "ftp://invalid.example/cv.pdf");
     await user.click(screen.getByRole("button", { name: "Submit application" }));
 
     expect(screen.getByText(/Cover letter must be at least 20 characters/i)).toBeInTheDocument();
     expect(screen.getByText(/Enter a valid absolute HTTP or HTTPS URL/i)).toBeInTheDocument();
+    expect(coverLetterInput).toHaveFocus();
+    expect(coverLetterInput).toHaveAttribute("aria-invalid", "true");
+    expect(coverLetterInput.getAttribute("aria-describedby")).toContain(
+      "application-cover-letter-error"
+    );
+    expect(resumeUrlInput).toHaveAttribute("aria-invalid", "true");
+    expect(resumeUrlInput.getAttribute("aria-describedby")).toContain(
+      "application-resume-url-error"
+    );
 
     // Fix fields and submit
     await user.clear(screen.getByLabelText(/Cover letter/i));

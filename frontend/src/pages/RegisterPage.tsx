@@ -12,6 +12,7 @@ import { useAuth } from "../hooks/useAuth";
 import { usePageTitle } from "../hooks/usePageTitle";
 import type { UserRole } from "../types/auth";
 import { getSafeRedirectTarget, isSafeInternalPath } from "../utils/navigationState";
+import { focusFirstInvalidField } from "../utils/focus";
 import { validateEmailInput, validateRegistrationPassword } from "../utils/validation";
 import styles from "./AuthPage.module.css";
 
@@ -80,7 +81,12 @@ export function RegisterPage() {
     const passwordError = validateRegistrationPassword(password);
     setFieldErrors({ email: emailError, password: passwordError });
 
-    if (emailError || passwordError) {
+    if (
+      focusFirstInvalidField([
+        { id: "register-email", error: emailError },
+        { id: "register-password", error: passwordError },
+      ])
+    ) {
       return;
     }
 

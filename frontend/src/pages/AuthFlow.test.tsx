@@ -33,16 +33,18 @@ describe("Account registration, login, session, and logout flows", () => {
       </MemoryRouter>
     );
 
-    await user.type(screen.getByLabelText(/Email address/i), "invalid-email");
-    await user.type(screen.getByLabelText(/^Password/i), "short");
+    const emailInput = screen.getByLabelText(/Email address/i);
+    const passwordInput = screen.getByLabelText(/^Password/i);
+    await user.type(emailInput, "invalid-email");
+    await user.type(passwordInput, "short");
     await user.click(screen.getByRole("button", { name: "Create account" }));
 
-    expect(
-      screen.getByText(/Enter a valid email address/i)
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Password must be at least 8 characters long/i)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Enter a valid email address/i)).toBeInTheDocument();
+    expect(screen.getByText(/Password must be at least 8 characters long/i)).toBeInTheDocument();
+    expect(emailInput).toHaveFocus();
+    expect(emailInput).toHaveAttribute("aria-invalid", "true");
+    expect(emailInput).toHaveAttribute("aria-describedby", "register-email-error");
+    expect(passwordInput).toHaveAttribute("aria-invalid", "true");
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 

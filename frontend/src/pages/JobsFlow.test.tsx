@@ -246,12 +246,15 @@ describe("M3 public job browsing, search, details, and employer management", () 
     expect(await screen.findByRole("heading", { name: "Post a new job" })).toBeInTheDocument();
 
     // Submit short invalid fields first
-    await user.type(screen.getByLabelText(/Job title/i), "Hi");
+    const titleInput = screen.getByLabelText(/Job title/i);
+    await user.type(titleInput, "Hi");
     await user.type(screen.getByLabelText(/Job description/i), "Too short");
     await user.click(screen.getByRole("button", { name: "Publish job" }));
 
     expect(screen.getByText(/Title must be at least 3 characters/i)).toBeInTheDocument();
     expect(screen.getByText(/Description must be at least 30 characters/i)).toBeInTheDocument();
+    expect(titleInput).toHaveFocus();
+    expect(titleInput).toHaveAttribute("aria-invalid", "true");
 
     // Fill valid fields and submit
     await user.clear(screen.getByLabelText(/Job title/i));

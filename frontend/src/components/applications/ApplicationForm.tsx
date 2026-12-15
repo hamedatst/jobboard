@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { submitApplication } from "../../api/applications";
 import { ApiError, extractApiErrorMessage } from "../../api/client";
+import { focusFirstInvalidField } from "../../utils/focus";
 import { validateOptionalHttpUrl, validateTextLength } from "../../utils/validation";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
@@ -38,7 +39,12 @@ export function ApplicationForm({ jobId, jobTitle, token }: ApplicationFormProps
     setCoverLetterError(nextCoverError);
     setResumeUrlError(nextUrlError);
 
-    if (nextCoverError || nextUrlError) {
+    if (
+      focusFirstInvalidField([
+        { id: "application-cover-letter", error: nextCoverError },
+        { id: "application-resume-url", error: nextUrlError },
+      ])
+    ) {
       return;
     }
 
