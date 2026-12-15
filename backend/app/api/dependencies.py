@@ -65,6 +65,24 @@ def get_current_user(
     return auth_service.get_current_user_from_token(credentials.credentials.strip())
 
 
+def get_optional_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+    auth_service: AuthService = Depends(get_auth_service),
+) -> AuthenticatedUser | None:
+    """Return the authenticated user if a valid Bearer token is provided, else None."""
+    if (
+        credentials is None
+        or credentials.scheme.lower() != "bearer"
+        or not credentials.credentials.strip()
+    ):
+        return None
+
+    try:
+        return auth_service.get_current_user_from_token(credentials.credentials.strip())
+    except InvalidTokenError:
+        return None
+
+
 def require_roles(
     *allowed_roles: UserRole | str,
 ) -> Callable[[AuthenticatedUser], AuthenticatedUser]:

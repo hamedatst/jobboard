@@ -58,7 +58,7 @@ export function JobFormPage({ mode }: JobFormPageProps) {
       setNotFound(false);
       setNotOwner(false);
       try {
-        const fetched = await fetchJobById(jobId, controller.signal);
+        const fetched = await fetchJobById(jobId, controller.signal, token);
         if (!isActive || controller.signal.aborted) {
           return;
         }
@@ -91,7 +91,7 @@ export function JobFormPage({ mode }: JobFormPageProps) {
       isActive = false;
       controller.abort();
     };
-  }, [mode, id, user]);
+  }, [mode, id, user, token]);
 
   async function handleSubmit(values: JobFormValues) {
     if (!token) {

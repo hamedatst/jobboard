@@ -2,7 +2,11 @@
 
 from fastapi import APIRouter, Depends, Query, status
 
-from app.api.dependencies import get_job_service, require_employer
+from app.api.dependencies import (
+    get_job_service,
+    get_optional_current_user,
+    require_employer,
+)
 from app.api.schemas.job import (
     EmploymentTypeLiteral,
     JobCreateRequest,
@@ -80,10 +84,11 @@ def list_public_jobs(
 )
 def get_job_details(
     job_id: int,
+    viewer: AuthenticatedUser | None = Depends(get_optional_current_user),
     job_service: JobService = Depends(get_job_service),
 ) -> JobResponse:
-    """Return complete details for a single job posting."""
-    job = job_service.get_job(job_id)
+    """Return full details for a published job, or a closed job for its owning employer."""
+    job = job_service.get_job(job_id, viewer=viewer)
     return _to_job_response(job)
 
 

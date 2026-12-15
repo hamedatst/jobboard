@@ -13,7 +13,7 @@ import styles from "./JobDetailPage.module.css";
 
 export function JobDetailPage() {
   const { id } = useParams();
-  const { user } = useAuth();
+  const { user, token } = useAuth();
 
   const [job, setJob] = useState<Job | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -35,7 +35,7 @@ export function JobDetailPage() {
       setNotFound(false);
       setErrorMessage(null);
       try {
-        const fetched = await fetchJobById(jobId, controller.signal);
+        const fetched = await fetchJobById(jobId, controller.signal, token);
         if (!isActive || controller.signal.aborted) {
           return;
         }
@@ -66,7 +66,7 @@ export function JobDetailPage() {
       isActive = false;
       controller.abort();
     };
-  }, [id]);
+  }, [id, token]);
 
   if (isLoading) {
     return (

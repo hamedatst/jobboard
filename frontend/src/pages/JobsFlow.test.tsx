@@ -99,7 +99,7 @@ describe("M3 public job browsing, search, details, and employer management", () 
 
   it("displays full job details and shows Edit link only for the owning Employer", async () => {
     window.localStorage.setItem("jobboard_access_token", "emp.jwt.token");
-    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
       const url = String(input);
       if (url === "/api/auth/me") {
         return Promise.resolve(
@@ -131,6 +131,28 @@ describe("M3 public job browsing, search, details, and employer management", () 
       "href",
       "/employer/jobs/101/edit"
     );
+
+    const jobDetailCall = fetchMock.mock.calls.find(([input]) => String(input) === "/api/jobs/101");
+    expect(jobDetailCall).toBeDefined();
+    const jobDetailHeaders = new Headers(jobDetailCall?.[1]?.headers);
+    expect(jobDetailHeaders.get("Authorization")).toBe("Bearer emp.jwt.token");
+  });
+
+  it("renders a not-found state when a public request for a closed or missing job returns 404", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      jsonResponse({ detail: "Job posting not found." }, 404)
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/jobs/999"]}>
+        <AppRoutes />
+      </MemoryRouter>
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Job posting not found" })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Browse published jobs" })).toHaveAttribute("href", "/");
   });
 
   it("lists employer jobs including Closed and allows closing a Published job", async () => {

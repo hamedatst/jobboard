@@ -253,7 +253,7 @@ def test_employer_edit_ownership_closure_and_application_retention() -> None:
     assert updated.json()["work_mode"] == "Remote"
     assert updated.json()["status"] == "Published"
 
-    # Owner closes job -> 200, removed from public search, kept in employer listing & DB
+    # Owner closes job -> 200, removed from public search & public detail, kept in employer listing
     closed = client.patch(
         f"/api/jobs/{job_id}",
         json={"status": "Closed"},
@@ -261,6 +261,31 @@ def test_employer_edit_ownership_closure_and_application_retention() -> None:
     )
     assert closed.status_code == 200
     assert closed.json()["status"] == "Closed"
+
+    # Public / non-owner detail requests for a closed job return HTTP 404 (M3-07)
+    assert client.get(f"/api/jobs/{job_id}").status_code == 404
+    assert (
+        client.get(
+            f"/api/jobs/{job_id}",
+            headers={"Authorization": f"Bearer {cand_token}"},
+        ).status_code
+        == 404
+    )
+    assert (
+        client.get(
+            f"/api/jobs/{job_id}",
+            headers={"Authorization": f"Bearer {emp2_token}"},
+        ).status_code
+        == 404
+    )
+
+    # Owning employer can still retrieve their closed job details to view or edit it
+    owner_detail = client.get(
+        f"/api/jobs/{job_id}",
+        headers={"Authorization": f"Bearer {emp1_token}"},
+    )
+    assert owner_detail.status_code == 200
+    assert owner_detail.json()["status"] == "Closed"
 
     public_list = client.get("/api/jobs").json()
     assert public_list["total"] == 0

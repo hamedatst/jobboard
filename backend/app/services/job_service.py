@@ -89,11 +89,26 @@ class JobService:
         )
         return _to_job_record(created)
 
-    def get_job(self, job_id: int) -> JobRecord:
-        """Retrieve a single job posting by ID or raise NotFoundError."""
+    def get_job(
+        self,
+        job_id: int,
+        *,
+        viewer: AuthenticatedUser | None = None,
+    ) -> JobRecord:
+        """Retrieve a published job posting, or a closed job only for its owning employer."""
         job = self._job_repository.get_by_id(job_id)
         if job is None:
             raise NotFoundError("Job posting not found.")
+
+        if job.status != JobStatus.PUBLISHED.value:
+            is_owning_employer = (
+                viewer is not None
+                and viewer.role == UserRole.EMPLOYER
+                and viewer.id == job.employer_id
+            )
+            if not is_owning_employer:
+                raise NotFoundError("Job posting not found.")
+
         return _to_job_record(job)
 
     def update_job(

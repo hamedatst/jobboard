@@ -37,9 +37,14 @@ export async function fetchPublicJobs(
   });
 }
 
-export async function fetchJobById(jobId: number | string, signal?: AbortSignal): Promise<Job> {
+export async function fetchJobById(
+  jobId: number | string,
+  signal?: AbortSignal,
+  token?: string | null
+): Promise<Job> {
   return apiRequest<Job>(`/api/jobs/${encodeURIComponent(String(jobId))}`, {
     method: "GET",
+    token,
     signal,
   });
 }
