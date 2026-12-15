@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ApiError, extractApiErrorMessage } from "../api/client";
 import { fetchJobById } from "../api/jobs";
+import { ApplicationForm } from "../components/applications/ApplicationForm";
 import { Alert } from "../components/ui/Alert";
 import { Card } from "../components/ui/Card";
 import { Spinner } from "../components/ui/Spinner";
@@ -13,7 +14,7 @@ import styles from "./JobDetailPage.module.css";
 
 export function JobDetailPage() {
   const { id } = useParams();
-  const { user, token } = useAuth();
+  const { status: authStatus, user, token } = useAuth();
 
   const [job, setJob] = useState<Job | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -173,12 +174,42 @@ export function JobDetailPage() {
 
         {isOwner && (
           <div className={styles.ownerActions}>
-            <Link to={`/employer/jobs/${job.id}/edit`} className={styles.actionLink}>
+            <Link to={`/employer/jobs/${job.id}/applicants`} className={styles.actionLink}>
+              View applicants
+            </Link>
+            <Link to={`/employer/jobs/${job.id}/edit`} className={styles.secondaryActionLink}>
               Edit job posting
             </Link>
           </div>
         )}
       </Card>
+
+      {job.status === "Published" && authStatus === "authenticated" && user?.role === "Candidate" && token && (
+        <ApplicationForm jobId={job.id} jobTitle={job.title} token={token} />
+      )}
+
+      {job.status === "Published" && authStatus === "unauthenticated" && (
+        <Card aria-labelledby="apply-guest-heading">
+          <h2 id="apply-guest-heading" className={styles.sectionHeading}>
+            Interested in this role?
+          </h2>
+          <p className={styles.ctaBody}>
+            Log in or create a Candidate account to submit your application for {job.title}.
+          </p>
+          <div className={styles.ctaActions}>
+            <Link
+              to="/login"
+              state={{ from: `/jobs/${job.id}` }}
+              className={styles.actionLink}
+            >
+              Log in to apply
+            </Link>
+            <Link to="/register" className={styles.secondaryActionLink}>
+              Create candidate account
+            </Link>
+          </div>
+        </Card>
+      )}
     </div>
   );
 }

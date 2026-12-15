@@ -1,0 +1,358 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AppRoutes } from "../App";
+import type { Job } from "../types/job";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const SAMPLE_JOB: Job = {
+  id: 201,
+  employer_id: 7,
+  title: "Full-Stack Engineer",
+  company_name: "Ferrara Cloud",
+  description:
+    "Build reliable FastAPI and React applications in a collaborative engineering team.",
+  location: "Ferrara, Italy",
+  work_mode: "Remote",
+  employment_type: "Full-time",
+  status: "Published",
+  created_at: "2026-12-15T10:00:00+00:00",
+  updated_at: "2026-12-15T10:00:00+00:00",
+};
+
+describe("M4 application submission, candidate tracking, and employer review", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    window.localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it("allows a Candidate to validate and submit an application on /jobs/:id", async () => {
+    window.localStorage.setItem("jobboard_access_token", "cand.jwt.token");
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const url = String(input);
+      if (url === "/api/auth/me") {
+        return Promise.resolve(
+          jsonResponse({
+            id: 22,
+            email: "cand@example.com",
+            role: "Candidate",
+            created_at: "2026-12-15T08:00:00+00:00",
+          })
+        );
+      }
+      if (url === "/api/jobs/201") {
+        return Promise.resolve(jsonResponse(SAMPLE_JOB));
+      }
+      if (url === "/api/jobs/201/applications" && init?.method === "POST") {
+        return Promise.resolve(
+          jsonResponse(
+            {
+              id: 501,
+              job_id: 201,
+              candidate_id: 22,
+              cover_letter:
+                "I bring strong experience in Python, TypeScript, and PostgreSQL development.",
+              resume_url: "https://example.com/resume.pdf",
+              status: "Submitted",
+              created_at: "2026-12-15T12:00:00+00:00",
+              updated_at: "2026-12-15T12:00:00+00:00",
+            },
+            201
+          )
+        );
+      }
+      return Promise.resolve(jsonResponse({}, 404));
+    });
+
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={["/jobs/201"]}>
+        <AppRoutes />
+      </MemoryRouter>
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Apply for Full-Stack Engineer" })
+    ).toBeInTheDocument();
+
+    // Trigger client-side validation errors first
+    await user.type(screen.getByLabelText(/Cover letter/i), "Too short");
+    await user.type(screen.getByLabelText(/Résumé URL/i), "ftp://invalid.example/cv.pdf");
+    await user.click(screen.getByRole("button", { name: "Submit application" }));
+
+    expect(screen.getByText(/Cover letter must be at least 20 characters/i)).toBeInTheDocument();
+    expect(screen.getByText(/Enter a valid absolute HTTP or HTTPS URL/i)).toBeInTheDocument();
+
+    // Fix fields and submit
+    await user.clear(screen.getByLabelText(/Cover letter/i));
+    await user.type(
+      screen.getByLabelText(/Cover letter/i),
+      "I bring strong experience in Python, TypeScript, and PostgreSQL development."
+    );
+    await user.clear(screen.getByLabelText(/Résumé URL/i));
+    await user.type(screen.getByLabelText(/Résumé URL/i), "https://example.com/resume.pdf");
+    await user.click(screen.getByRole("button", { name: "Submit application" }));
+
+    expect(await screen.findByText("Application submitted")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View my applications" })).toHaveAttribute(
+      "href",
+      "/applications"
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/jobs/201/applications",
+      expect.objectContaining({ method: "POST" })
+    );
+  });
+
+  it("displays an error alert when duplicate application returns 409", async () => {
+    window.localStorage.setItem("jobboard_access_token", "cand.jwt.token");
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const url = String(input);
+      if (url === "/api/auth/me") {
+        return Promise.resolve(
+          jsonResponse({
+            id: 22,
+            email: "cand@example.com",
+            role: "Candidate",
+            created_at: "2026-12-15T08:00:00+00:00",
+          })
+        );
+      }
+      if (url === "/api/jobs/201") {
+        return Promise.resolve(jsonResponse(SAMPLE_JOB));
+      }
+      if (url === "/api/jobs/201/applications" && init?.method === "POST") {
+        return Promise.resolve(
+          jsonResponse({ detail: "You have already applied to this job posting." }, 409)
+        );
+      }
+      return Promise.resolve(jsonResponse({}, 404));
+    });
+
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={["/jobs/201"]}>
+        <AppRoutes />
+      </MemoryRouter>
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Apply for Full-Stack Engineer" })
+    ).toBeInTheDocument();
+    await user.type(
+      screen.getByLabelText(/Cover letter/i),
+      "I have already applied to this position earlier today."
+    );
+    await user.click(screen.getByRole("button", { name: "Submit application" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "You have already applied to this job posting."
+    );
+  });
+
+  it("shows Candidate applications dashboard including retained applications for closed jobs", async () => {
+    window.localStorage.setItem("jobboard_access_token", "cand.jwt.token");
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = String(input);
+      if (url === "/api/auth/me") {
+        return Promise.resolve(
+          jsonResponse({
+            id: 22,
+            email: "cand@example.com",
+            role: "Candidate",
+            created_at: "2026-12-15T08:00:00+00:00",
+          })
+        );
+      }
+      if (url.startsWith("/api/me/applications")) {
+        return Promise.resolve(
+          jsonResponse({
+            items: [
+              {
+                id: 501,
+                job_id: 201,
+                candidate_id: 22,
+                job_title: "Full-Stack Engineer",
+                company_name: "Ferrara Cloud",
+                job_status: "Closed",
+                cover_letter: "Excited to contribute to the backend and frontend systems.",
+                resume_url: "https://example.com/cv.pdf",
+                status: "Reviewed",
+                created_at: "2026-12-15T12:00:00+00:00",
+                updated_at: "2026-12-15T13:00:00+00:00",
+              },
+            ],
+            page: 1,
+            page_size: 10,
+            total: 1,
+          })
+        );
+      }
+      return Promise.resolve(jsonResponse({}, 404));
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/applications"]}>
+        <AppRoutes />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByRole("heading", { name: "My Applications" })).toBeInTheDocument();
+    expect(await screen.findByText("Full-Stack Engineer")).toBeInTheDocument();
+    expect(screen.getByText("Reviewed")).toBeInTheDocument();
+    expect(screen.getByText("Job closed")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open résumé link" })).toHaveAttribute(
+      "href",
+      "https://example.com/cv.pdf"
+    );
+  });
+
+  it("allows owning Employer to view applicants and update application status to Reviewed", async () => {
+    window.localStorage.setItem("jobboard_access_token", "emp.jwt.token");
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const url = String(input);
+      if (url === "/api/auth/me") {
+        return Promise.resolve(
+          jsonResponse({
+            id: 7,
+            email: "owner@ferraracloud.example",
+            role: "Employer",
+            created_at: "2026-12-15T08:00:00+00:00",
+          })
+        );
+      }
+      if (url === "/api/jobs/201") {
+        return Promise.resolve(jsonResponse(SAMPLE_JOB));
+      }
+      if (url.startsWith("/api/jobs/201/applications")) {
+        return Promise.resolve(
+          jsonResponse({
+            items: [
+              {
+                id: 501,
+                job_id: 201,
+                candidate_id: 22,
+                candidate_email: "applicant@example.com",
+                cover_letter: "Strong experience with FastAPI, React, and PostgreSQL.",
+                resume_url: "https://example.com/applicant-cv.pdf",
+                status: "Submitted",
+                created_at: "2026-12-15T12:00:00+00:00",
+                updated_at: "2026-12-15T12:00:00+00:00",
+              },
+            ],
+            page: 1,
+            page_size: 10,
+            total: 1,
+          })
+        );
+      }
+      if (url === "/api/applications/501/status" && init?.method === "PATCH") {
+        return Promise.resolve(
+          jsonResponse({
+            id: 501,
+            job_id: 201,
+            candidate_id: 22,
+            cover_letter: "Strong experience with FastAPI, React, and PostgreSQL.",
+            resume_url: "https://example.com/applicant-cv.pdf",
+            status: "Reviewed",
+            created_at: "2026-12-15T12:00:00+00:00",
+            updated_at: "2026-12-15T14:00:00+00:00",
+          })
+        );
+      }
+      return Promise.resolve(jsonResponse({}, 404));
+    });
+
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={["/employer/jobs/201/applicants"]}>
+        <AppRoutes />
+      </MemoryRouter>
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Applicants — Full-Stack Engineer" })
+    ).toBeInTheDocument();
+    expect(screen.getByText("applicant@example.com")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "https://example.com/applicant-cv.pdf" })
+    ).toBeInTheDocument();
+
+    const statusSelect = screen.getByLabelText(/Review status for applicant@example.com/i);
+    await user.selectOptions(statusSelect, "Reviewed");
+    await user.click(screen.getByRole("button", { name: "Update status" }));
+
+    expect(
+      await screen.findByText(/Updated status for applicant@example.com to Reviewed/i)
+    ).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/applications/501/status",
+      expect.objectContaining({
+        method: "PATCH",
+        body: JSON.stringify({ status: "Reviewed" }),
+      })
+    );
+  });
+
+  it("enforces role and ownership access restrictions on /applications and /employer/jobs/:id/applicants", async () => {
+    // 1. Employer visiting Candidate dashboard /applications
+    window.localStorage.setItem("jobboard_access_token", "emp.jwt.token");
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      jsonResponse({
+        id: 7,
+        email: "owner@ferraracloud.example",
+        role: "Employer",
+        created_at: "2026-12-15T08:00:00+00:00",
+      })
+    );
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={["/applications"]}>
+        <AppRoutes />
+      </MemoryRouter>
+    );
+    expect(await screen.findByRole("heading", { name: "Access restricted" })).toBeInTheDocument();
+    unmount();
+
+    // 2. Non-owning Employer getting 403 on /employer/jobs/201/applicants
+    window.localStorage.setItem("jobboard_access_token", "other-emp.jwt.token");
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = String(input);
+      if (url === "/api/auth/me") {
+        return Promise.resolve(
+          jsonResponse({
+            id: 99,
+            email: "other@example.com",
+            role: "Employer",
+            created_at: "2026-12-15T08:00:00+00:00",
+          })
+        );
+      }
+      if (url.startsWith("/api/jobs/201/applications")) {
+        return Promise.resolve(jsonResponse({ detail: "Insufficient permissions." }, 403));
+      }
+      return Promise.resolve(jsonResponse({}, 404));
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/employer/jobs/201/applicants"]}>
+        <AppRoutes />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Access restricted" })).toBeInTheDocument();
+    });
+  });
+});

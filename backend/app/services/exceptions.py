@@ -17,6 +17,14 @@ class EmailAlreadyExistsError(ConflictError):
     """Raised when attempting to register an already registered email address."""
 
 
+class DuplicateApplicationError(ConflictError):
+    """Raised when a candidate attempts to apply twice to the same job."""
+
+
+class JobClosedError(ConflictError):
+    """Raised when a candidate attempts to apply to a closed job posting."""
+
+
 class AuthenticationError(AppError):
     """Raised when credentials or access tokens are missing or invalid (HTTP 401)."""
 

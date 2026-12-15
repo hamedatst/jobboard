@@ -212,6 +212,12 @@ export function EmployerJobsPage() {
                   </span>
 
                   <div className={styles.rowActions}>
+                    <Link
+                      to={`/employer/jobs/${job.id}/applicants`}
+                      className={styles.secondaryLink}
+                    >
+                      Applicants
+                    </Link>
                     <Link to={`/jobs/${job.id}`} className={styles.secondaryLink}>
                       View
                     </Link>

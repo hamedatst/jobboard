@@ -3,7 +3,9 @@ import { ProtectedRoute } from "./components/auth/ProtectedRoute";
 import { AppLayout } from "./components/layout/AppLayout";
 import { AuthProvider } from "./context/AuthContext";
 import { AccountPage } from "./pages/AccountPage";
+import { CandidateApplicationsPage } from "./pages/CandidateApplicationsPage";
 import { EmployerJobsPage } from "./pages/EmployerJobsPage";
+import { JobApplicantsPage } from "./pages/JobApplicantsPage";
 import { JobDetailPage } from "./pages/JobDetailPage";
 import { JobFormPage } from "./pages/JobFormPage";
 import { JobsPage } from "./pages/JobsPage";
@@ -31,6 +33,14 @@ export function AppRoutes() {
             }
           />
           <Route
+            path="/applications"
+            element={
+              <ProtectedRoute allowedRoles={["Candidate"]}>
+                <CandidateApplicationsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/employer/jobs"
             element={
               <ProtectedRoute allowedRoles={["Employer"]}>
@@ -51,6 +61,14 @@ export function AppRoutes() {
             element={
               <ProtectedRoute allowedRoles={["Employer"]}>
                 <JobFormPage mode="edit" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/employer/jobs/:id/applicants"
+            element={
+              <ProtectedRoute allowedRoles={["Employer"]}>
+                <JobApplicantsPage />
               </ProtectedRoute>
             }
           />

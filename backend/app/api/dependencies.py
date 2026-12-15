@@ -9,9 +9,11 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.db.models.user import UserRole
 from app.db.session import get_db
+from app.repositories.application_repository import ApplicationRepository
 from app.repositories.health_repository import HealthRepository
 from app.repositories.job_repository import JobRepository
 from app.repositories.user_repository import UserRepository
+from app.services.application_service import ApplicationService
 from app.services.auth_service import AuthenticatedUser, AuthService
 from app.services.exceptions import InvalidTokenError
 from app.services.health_service import HealthService
@@ -48,6 +50,16 @@ def get_job_service(
     """Construct a JobService backed by the request database session."""
     repository = JobRepository(session=db)
     return JobService(job_repository=repository)
+
+
+def get_application_service(
+    db: Session = Depends(get_db),
+) -> ApplicationService:
+    """Construct an ApplicationService backed by the request database session."""
+    return ApplicationService(
+        application_repository=ApplicationRepository(session=db),
+        job_repository=JobRepository(session=db),
+    )
 
 
 def get_current_user(

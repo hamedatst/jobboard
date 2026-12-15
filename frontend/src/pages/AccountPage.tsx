@@ -149,7 +149,10 @@ export function AccountPage() {
             {user.role === "Employer" ? (
               <Link to="/employer/jobs">Manage my job postings →</Link>
             ) : (
-              <Link to="/">Browse published jobs →</Link>
+              <>
+                <Link to="/applications">View my applications →</Link>
+                <Link to="/">Browse published jobs →</Link>
+              </>
             )}
           </div>
         </Card>

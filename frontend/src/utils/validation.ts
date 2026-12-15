@@ -50,3 +50,29 @@ export function validateTextLength(
   }
   return null;
 }
+
+export function validateOptionalHttpUrl(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return null;
+  }
+  if (trimmed.length > 2048 || /\s/.test(trimmed)) {
+    return "Enter a valid absolute HTTP or HTTPS URL (for example, https://example.com/resume.pdf).";
+  }
+  try {
+    const parsed = new URL(trimmed);
+    const isHttp = parsed.protocol === "http:" || parsed.protocol === "https:";
+    const hasValidHost =
+      Boolean(parsed.hostname) &&
+      !parsed.hostname.startsWith(".") &&
+      !parsed.hostname.endsWith(".") &&
+      !parsed.hostname.includes("..") &&
+      (parsed.hostname.includes(".") || parsed.hostname === "localhost");
+    if (!isHttp || !hasValidHost) {
+      return "Enter a valid absolute HTTP or HTTPS URL (for example, https://example.com/resume.pdf).";
+    }
+    return null;
+  } catch {
+    return "Enter a valid absolute HTTP or HTTPS URL (for example, https://example.com/resume.pdf).";
+  }
+}

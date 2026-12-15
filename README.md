@@ -8,9 +8,9 @@ The application follows a three-component deployment with a single layered monol
 
 - **Frontend (`frontend/`)**: React + TypeScript single-page application built with Vite and served via Nginx in Docker Compose. Nginx proxies `/api/*` requests to the backend service.
 - **Backend (`backend/`)**: Single FastAPI application organized into three explicit layers:
-  - **API Layer (`backend/app/api/`)**: HTTP route handlers, request/response schemas, dependency injection (`get_current_user`, `require_roles`, `require_candidate`, `require_employer`), and domain-to-HTTP exception handlers. Route handlers delegate business operations to services and never query the database directly.
-  - **Application / Service Layer (`backend/app/services/`)**: Business rules, registration/login/session logic, role & ownership enforcement, and health coordination.
-  - **Data Access Layer (`backend/app/db/`, `backend/app/repositories/`)**: SQLAlchemy 2.0 engine/sessions, ORM models (`User`, `Job`, `Application`), repositories (`HealthRepository`, `UserRepository`), and Alembic schema migrations.
+  - **API Layer (`backend/app/api/`)**: HTTP route handlers, request/response schemas, dependency injection (`get_current_user`, `get_optional_current_user`, `require_roles`, `require_candidate`, `require_employer`), and domain-to-HTTP exception handlers. Route handlers delegate business operations to services and never query the database directly.
+  - **Application / Service Layer (`backend/app/services/`)**: Business rules, registration/login/session logic, job management/search, application submission/tracking/review, role & ownership enforcement, and health coordination.
+  - **Data Access Layer (`backend/app/db/`, `backend/app/repositories/`)**: SQLAlchemy 2.0 engine/sessions, ORM models (`User`, `Job`, `Application`), repositories (`HealthRepository`, `UserRepository`, `JobRepository`, `ApplicationRepository`), and Alembic schema migrations.
 - **Database (`db` service)**: Persistent PostgreSQL 16 database backed by the named Docker volume `pgdata`.
 
 ## Authentication and Access-Token Design
@@ -36,10 +36,14 @@ Authentication follows a stateless, signed bearer access-token model matching `d
 | `POST` | `/api/auth/login` | Public | Authenticate with email/password and issue bearer `access_token` (`200` / `401` / `422`) |
 | `GET` | `/api/auth/me` | Bearer token | Retrieve currently authenticated user (`200` / `401`) |
 | `GET` | `/api/jobs` | Public | Search, filter, sort (newest first), and paginate `Published` jobs (`200` / `422`) |
-| `GET` | `/api/jobs/{id}` | Public | Retrieve complete details for a job posting (`200` / `404`) |
+| `GET` | `/api/jobs/{id}` | Public (or Owning Employer for closed) | Retrieve complete details for a published job (`200` / `404`) |
 | `POST` | `/api/jobs` | Employer | Create a new `Published` job posting (`201` / `401` / `403` / `422`) |
 | `PATCH` | `/api/jobs/{id}` | Owning Employer | Edit fields or close an owned job posting (`200` / `401` / `403` / `404` / `422`) |
 | `GET` | `/api/employer/jobs` | Employer | List authenticated employer's own `Published` and `Closed` jobs (`200` / `401` / `403` / `422`) |
+| `POST` | `/api/jobs/{id}/applications` | Candidate | Submit an application for a published job (`201` / `401` / `403` / `404` / `409` / `422`) |
+| `GET` | `/api/me/applications` | Candidate | List authenticated candidate's own applications with `job_title` (`200` / `401` / `403` / `422`) |
+| `GET` | `/api/jobs/{id}/applications` | Owning Employer | List applicants for an employer-owned job with `candidate_email` (`200` / `401` / `403` / `404` / `422`) |
+| `PATCH` | `/api/applications/{id}/status` | Owning Employer | Update application status to `Submitted`, `Reviewed`, or `Rejected` (`200` / `401` / `403` / `404` / `422`) |
 
 ## Prerequisites
 
@@ -184,7 +188,14 @@ After starting the application with `docker compose up --build`:
    - Confirm a `Candidate` visiting `/employer/jobs` or `/employer/jobs/new` sees **Access restricted**, and another `Employer` visiting `/employer/jobs/:id/edit` sees **Access restricted**.
 4. **Public browsing, search, filters, details & pagination (M3)**:
    - As a guest on `/`, search by keyword (`q` matching title or company), filter by `location`, `work_mode`, and `employment_type`, clear filters, open a job detail page `/jobs/:id`, and paginate when more than 10 published jobs exist.
-5. **Responsive & accessibility checks**: Verify `/`, `/jobs/:id`, `/register`, `/login`, `/account`, `/employer/jobs`, `/employer/jobs/new`, and `/status` at **320 px**, **375 px**, **768 px**, and **1280 px** viewports with zero unintended horizontal overflow, accessible form labels, and keyboard navigation (`Tab` / `Shift+Tab` / `Enter` including the **Skip to main content** link).
+5. **Application submission, duplicate prevention, tracking, and review (M4)**:
+   - Log in as a `Candidate`, open a published job `/jobs/:id`, verify client-side validation on short cover letters (`< 20` chars) and non-HTTP(S) résumé URLs, then submit a valid application.
+   - Revisit `/jobs/:id` and attempt to apply again to confirm duplicate rejection (`409`).
+   - Open **My applications** (`/applications`) and confirm the application appears with job title, submission date, and status `Submitted`.
+   - Log in as the owning `Employer`, open **Manage jobs** (`/employer/jobs`) → **Applicants** (`/employer/jobs/:id/applicants`), confirm applicant email, cover letter, and résumé link are visible, and update status to `Reviewed`.
+   - Log back in as the `Candidate` and confirm `/applications` now displays status `Reviewed`.
+   - As the `Employer`, close the job on `/employer/jobs`, confirm new applications to that closed job return `409`, and confirm the existing application remains visible to both the candidate and the employer.
+6. **Responsive & accessibility checks**: Verify `/`, `/jobs/:id`, `/register`, `/login`, `/account`, `/applications`, `/employer/jobs`, `/employer/jobs/new`, `/employer/jobs/:id/applicants`, and `/status` at **320 px**, **375 px**, **768 px**, and **1280 px** viewports with zero unintended horizontal overflow, accessible form labels, and keyboard navigation (`Tab` / `Shift+Tab` / `Enter` including the **Skip to main content** link).
 
 ## 5. Frontend Libraries and Design Decisions
 
@@ -193,14 +204,15 @@ After starting the application with `docker compose up --build`:
 - **CSS Design Tokens + CSS Modules (`src/styles/tokens.css`, `*.module.css`)**: Coherent high-contrast color palette, accessible form controls (`FormField`, `RoleSelector`), status badges pairing icons with explicit text (never color alone), visible `:focus-visible` indicators, and `prefers-reduced-motion` support.
 - **Vitest + React Testing Library + jsdom**: Automated component and user-flow regression tests.
 
-## 6. Current Scope (M1–M3) and Known Limitations
+## 6. Current Scope (M1–M4) and Known Limitations
 
-Implemented through M3:
+Implemented across M1–M4 (complete SRS v1.0 functional scope):
 
 - **M1**: React + TypeScript, FastAPI layered monolith, PostgreSQL 16 with persistent `pgdata` volume, Alembic `0001_initial_schema` migration, `GET /api/health` (`200`/`503` + recovery), Docker Compose orchestration, and System Health status view (`/status`).
 - **M2**: `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`, salted `scrypt` password hashing, HS256 JWT access tokens with configurable expiration, reusable backend role/ownership authorization guards (`401`/`403`), client-side logout, and Register, Login, and protected Account frontend pages.
-- **M3**: `GET /api/jobs` (public search, case-insensitive title/company and location filters, exact work mode and employment type filters, newest-first sorting, deterministic pagination), `GET /api/jobs/{id}`, `POST /api/jobs`, `PATCH /api/jobs/{id}` (edit & close with ownership enforcement, no deletion), `GET /api/employer/jobs`, and complete frontend pages for public job browsing, job details, employer job management dashboard, and create/edit job forms.
+- **M3**: `GET /api/jobs` (public search, case-insensitive title/company and location filters, exact work mode and employment type filters, newest-first sorting, deterministic pagination), `GET /api/jobs/{id}` (returns `404` to public/non-owners when closed), `POST /api/jobs`, `PATCH /api/jobs/{id}` (edit & close with ownership enforcement, no deletion), `GET /api/employer/jobs`, and complete frontend pages for public job browsing, job details, employer job management dashboard, and create/edit job forms.
+- **M4**: `POST /api/jobs/{id}/applications` (published-only, duplicate prevention via DB unique constraint + service check, `409` on duplicate or closed job), `GET /api/me/applications`, `GET /api/jobs/{id}/applications`, `PATCH /api/applications/{id}/status`, and frontend interfaces for applying on job details, Candidate applications dashboard (`/applications`), and Employer applicants review page (`/employer/jobs/:id/applicants`).
 
-Not yet implemented (scheduled for M4):
+Explicit SRS exclusions (not implemented by design):
 
-- Candidate application submission (`POST /api/jobs/{id}/applications`), candidate applications dashboard (`GET /api/me/applications`), employer applicant review (`GET /api/jobs/{id}/applications`), and application status updates (`PATCH /api/applications/{id}/status`) along with their frontend interfaces.
+- Job deletion (`DELETE /api/jobs/{id}`), résumé file uploads, messaging/notifications, social login/password reset/email verification, payment processing, AI recommendations, maps, admin panels, analytics dashboards, and cloud production deployment.

@@ -51,6 +51,18 @@ export function AppLayout({ children }: AppLayoutProps) {
 
               {status === "authenticated" && user ? (
                 <>
+                  {user.role === "Candidate" && (
+                    <li>
+                      <NavLink
+                        to="/applications"
+                        className={({ isActive }) =>
+                          isActive ? `${styles.navLink} ${styles.navLinkActive}` : styles.navLink
+                        }
+                      >
+                        My applications
+                      </NavLink>
+                    </li>
+                  )}
                   {user.role === "Employer" && (
                     <>
                       <li>
