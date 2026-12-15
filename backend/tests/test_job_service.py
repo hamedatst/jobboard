@@ -71,18 +71,28 @@ def test_non_editable_fields_are_refused(harness: Harness) -> None:
         harness.service.update_job(OWNER, job.id, {"employer_id": "2"})
 
 
-def test_closing_removes_the_job_from_search_only(harness: Harness) -> None:
+def test_closing_hides_the_job_except_from_its_owner(harness: Harness) -> None:
     job = harness.service.create_job(OWNER, DRAFT)
     harness.service.update_job(OWNER, job.id, {"status": JobStatus.CLOSED})
 
     assert harness.service.search_jobs(JobSearchCriteria(), PageRequest()).total == 0
-    assert harness.service.get_job(job.id) is job
+    assert harness.service.get_job(job.id, OWNER) is job
+    for viewer in (None, OTHER, CANDIDATE):
+        with pytest.raises(JobNotFoundError):
+            harness.service.get_job(job.id, viewer)
     assert harness.service.list_employer_jobs(OWNER, PageRequest()).items == [job]
+
+
+def test_published_jobs_are_visible_to_everyone(harness: Harness) -> None:
+    job = harness.service.create_job(OWNER, DRAFT)
+
+    for viewer in (None, OTHER, CANDIDATE, OWNER):
+        assert harness.service.get_job(job.id, viewer) is job
 
 
 def test_unknown_job_details_are_not_found(harness: Harness) -> None:
     with pytest.raises(JobNotFoundError):
-        harness.service.get_job(42)
+        harness.service.get_job(42, OWNER)
 
 
 def test_candidates_have_no_employer_listing(harness: Harness) -> None:

@@ -4,7 +4,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Path, Query, status
 
-from app.api.dependencies import CurrentUser, JobServiceDep
+from app.api.dependencies import CurrentUser, JobServiceDep, OptionalUser
 from app.db.models import Job
 from app.domain.enums import EmploymentType, WorkMode
 from app.domain.jobs import JobSearchCriteria
@@ -31,7 +31,7 @@ def _error(description: str) -> dict[str, Any]:
 
 _UNAUTHENTICATED = _error("Missing, invalid, or expired access token.")
 _FORBIDDEN = _error("Only employers may do this, and only for their own jobs.")
-_NOT_FOUND = _error("No job exists with this id.")
+_NOT_FOUND = _error("The job does not exist, or it is closed and not owned by the requester.")
 
 
 def _page_response(page: Page[Job]) -> JobListResponse:
@@ -83,9 +83,9 @@ def create_job(payload: JobCreateRequest, user: CurrentUser, service: JobService
 
 
 @router.get("/jobs/{job_id}", summary="Get job details", responses={404: _NOT_FOUND})
-def read_job(job_id: JobId, service: JobServiceDep) -> JobResponse:
-    """Published and closed jobs; closed jobs are only excluded from search."""
-    return JobResponse.model_validate(service.get_job(job_id))
+def read_job(job_id: JobId, service: JobServiceDep, viewer: OptionalUser) -> JobResponse:
+    """Published jobs for everyone; closed jobs only for the employer who owns them."""
+    return JobResponse.model_validate(service.get_job(job_id, viewer))
 
 
 @router.patch(

@@ -160,6 +160,9 @@ describe('edit job page', () => {
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     expect(await screen.findByText('Changes saved')).toBeInTheDocument();
+    expect(recordedRequest(fetchMock, 1).headers.get('Authorization')).toBe(
+      `Bearer ${STORED_TOKEN}`,
+    );
     const request = recordedRequest(fetchMock, 2);
     expect(request.method).toBe('PATCH');
     expect(request.json).toMatchObject({ title: 'Lead Backend Engineer', work_mode: 'Hybrid' });

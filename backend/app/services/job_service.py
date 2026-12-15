@@ -3,7 +3,7 @@
 from typing import Protocol
 
 from app.db.models import Job, User
-from app.domain.enums import UserRole
+from app.domain.enums import JobStatus, UserRole
 from app.domain.errors import JobNotFoundError, PermissionDeniedError
 from app.domain.jobs import EDITABLE_JOB_FIELDS, JobChanges, JobDraft, JobSearchCriteria
 from app.domain.pagination import Page, PageRequest
@@ -58,13 +58,16 @@ class JobService:
         self._transaction.commit()
         return job
 
-    def get_job(self, job_id: int) -> Job:
-        """Public job details, including closed jobs (shown with their status).
+    def get_job(self, job_id: int, viewer: User | None) -> Job:
+        """Job details. Published jobs are public; a closed job is visible only to its owner.
 
-        Closing only removes a job from search; candidates who applied can still open it.
+        Everyone else, including guests, gets ``JobNotFoundError`` (HTTP 404) for a closed job.
         """
         job = self._jobs.get_by_id(job_id)
         if job is None:
+            raise JobNotFoundError
+        is_owner = viewer is not None and viewer.id == job.employer_id
+        if job.status is not JobStatus.PUBLISHED and not is_owner:
             raise JobNotFoundError
         return job
 

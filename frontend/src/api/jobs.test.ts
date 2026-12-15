@@ -88,7 +88,17 @@ describe('job API', () => {
 
     expect((await fetchJob(7)).id).toBe(7);
     await expect(fetchJob(8)).rejects.toMatchObject({ status: 404 });
+    expect(recordedRequest(fetchMock, 0).headers.has('Authorization')).toBe(false);
     expect(recordedRequest(fetchMock, 1).url).toBe('/api/jobs/8');
+  });
+
+  it('sends the access token when loading a job for a logged-in user', async () => {
+    const fetchMock = mockFetch(jobResponse({ status: 'Closed' }));
+
+    const job = await fetchJob(7, { accessToken: 'token-1' });
+
+    expect(recordedRequest(fetchMock, 0).headers.get('Authorization')).toBe('Bearer token-1');
+    expect(job.status).toBe('Closed');
   });
 
   it('lists the employer jobs with the access token', async () => {

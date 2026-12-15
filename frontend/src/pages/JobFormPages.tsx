@@ -63,7 +63,7 @@ export function NewJobPage() {
 function EditJob({ jobId, session }: { jobId: number; session: ActiveSession }) {
   const navigate = useNavigate();
   const { state, retry } = useRemoteData(`job:${String(jobId)}`, (signal) =>
-    fetchJob(jobId, signal),
+    fetchJob(jobId, { accessToken: session.accessToken, signal }),
   );
 
   if (state.status === 'loading') {

@@ -1,9 +1,16 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { expectNoAccessibilityViolations } from '../test/accessibility';
-import { CANDIDATE, EMPLOYER, errorResponse, storeSession, userResponse } from '../test/auth';
-import { mockFetch, mockFetchByPath } from '../test/http';
+import {
+  CANDIDATE,
+  EMPLOYER,
+  STORED_TOKEN,
+  errorResponse,
+  storeSession,
+  userResponse,
+} from '../test/auth';
+import { mockFetch, mockFetchByPath, recordedRequest } from '../test/http';
 import { jobPageResponse, jobPayload, jobResponse } from '../test/jobs';
 import { renderRoute } from '../test/renderRoute';
 
@@ -28,13 +35,40 @@ describe('job details page', () => {
     await expectNoAccessibilityViolations();
   });
 
-  it('marks closed jobs', async () => {
-    mockFetch(jobResponse({ status: 'Closed' }));
+  it('shows a closed job to its owner, requested with the access token', async () => {
+    storeSession();
+    const fetchMock = mockFetchByPath({
+      '/api/auth/me': [userResponse(EMPLOYER)],
+      '/api/jobs/1': [jobResponse({ status: 'Closed' })],
+    });
 
     renderRoute('/jobs/1');
 
     expect(await screen.findByText('This job is closed')).toBeInTheDocument();
     expect(screen.getByText('Closed')).toBeInTheDocument();
+    const notice = screen.getByText(/its page is visible only to you/);
+    expect(within(notice).getByRole('link', { name: 'My jobs' })).toHaveAttribute(
+      'href',
+      '/employer/jobs',
+    );
+    // The job is requested only after the stored login was confirmed, with its token.
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(recordedRequest(fetchMock, 0).url).toBe('/api/auth/me');
+    const jobRequest = recordedRequest(fetchMock, 1);
+    expect(jobRequest.url).toBe('/api/jobs/1');
+    expect(jobRequest.headers.get('Authorization')).toBe(`Bearer ${STORED_TOKEN}`);
+    await expectNoAccessibilityViolations();
+  });
+
+  it('treats a closed job as not found for the public', async () => {
+    const fetchMock = mockFetch(errorResponse(404));
+
+    renderRoute('/jobs/1');
+
+    expect(
+      await screen.findByRole('heading', { name: 'We could not find this job' }),
+    ).toBeInTheDocument();
+    expect(recordedRequest(fetchMock, 0).headers.has('Authorization')).toBe(false);
   });
 
   it('offers editing only to the employer who owns the job', async () => {

@@ -7,6 +7,7 @@ import { Card } from '../components/ui/Card';
 import { ArrowLeftIcon, BuildingIcon, PencilIcon } from '../components/ui/icons';
 import { LoadingState } from '../components/ui/LoadingState';
 import { StatusBadge } from '../components/ui/StatusBadge';
+import { useAuth } from '../features/auth/useAuth';
 import { useSession } from '../features/auth/useSession';
 import { isNotFound } from '../features/jobs/jobErrors';
 import { JobFacts } from '../features/jobs/JobFacts';
@@ -67,7 +68,10 @@ function JobDetails({ job, returnSearch }: { job: Job; returnSearch: string }) {
 
       {isClosed ? (
         <Alert tone="info" title="This job is closed">
-          <p>It no longer appears in search results and does not accept new applications.</p>
+          <p>
+            It is hidden from job search and its page is visible only to you. Reopen it from{' '}
+            <Link to="/employer/jobs">My jobs</Link> to publish it again.
+          </p>
         </Alert>
       ) : null}
 
@@ -81,16 +85,13 @@ function JobDetails({ job, returnSearch }: { job: Job; returnSearch: string }) {
   );
 }
 
-/** The complete description of one job, published or closed. Public. */
-export function JobDetailsPage() {
-  const { jobId } = useParams();
+function JobDetailsLoader({ jobId, accessToken }: { jobId: number; accessToken?: string }) {
   const location = useLocation();
-  const id = parseJobId(jobId);
-  const { state, retry } = useRemoteData(`job:${String(id)}`, (signal) =>
-    id === null ? Promise.reject(new Error('Invalid job id.')) : fetchJob(id, signal),
+  const { state, retry } = useRemoteData(`job:${String(jobId)}:${accessToken ?? ''}`, (signal) =>
+    fetchJob(jobId, { accessToken, signal }),
   );
 
-  if (id === null || (state.status === 'error' && isNotFound(state.error))) {
+  if (state.status === 'error' && isNotFound(state.error)) {
     return <JobNotFound />;
   }
   switch (state.status) {
@@ -111,4 +112,28 @@ export function JobDetailsPage() {
     case 'success':
       return <JobDetails job={state.data} returnSearch={readReturnSearch(location.state)} />;
   }
+}
+
+/**
+ * The complete description of one job. Published jobs are public; a closed job is shown only
+ * to the employer who owns it (the API answers 404 to everyone else).
+ */
+export function JobDetailsPage() {
+  const { jobId } = useParams();
+  const { state } = useAuth();
+  const session = useSession();
+  const id = parseJobId(jobId);
+
+  if (id === null) {
+    return <JobNotFound />;
+  }
+  // Wait for a stored login, so that owners of closed jobs are recognised on the first request.
+  if (state.status === 'restoring') {
+    return <LoadingState label="Loading job…" />;
+  }
+  return session === null ? (
+    <JobDetailsLoader key={id} jobId={id} />
+  ) : (
+    <JobDetailsLoader key={id} jobId={id} accessToken={session.accessToken} />
+  );
 }

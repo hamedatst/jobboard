@@ -272,17 +272,49 @@ def test_a_stale_token_does_not_block_public_job_details(
     assert response.status_code == 200
 
 
-def test_closed_jobs_stay_viewable_with_their_status(
-    client: TestClient, employer: Headers, candidate: Headers
+def test_closing_keeps_the_job_for_its_owner_and_hides_it_from_the_public(
+    client: TestClient, employer: Headers
+) -> None:
+    """The M3-07 sequence: close, owner's listing shows Closed, public details 404."""
+    job = _create(client, employer)
+    path = f"/api/jobs/{job['id']}"
+
+    closed = client.patch(path, json={"status": "Closed"}, headers=employer)
+
+    assert closed.status_code == 200
+    assert closed.json()["status"] == "Closed"
+    listing = client.get("/api/employer/jobs", headers=employer).json()
+    assert [(item["id"], item["status"]) for item in listing["items"]] == [(job["id"], "Closed")]
+    assert listing["total"] == 1
+    public = client.get(path)
+    assert public.status_code == 404
+    assert public.json() == {"detail": "The requested job was not found."}
+    assert client.get("/api/jobs").json() == {"items": [], "page": 1, "page_size": 10, "total": 0}
+
+
+def test_closed_job_details_are_hidden_from_everyone_but_the_owner(
+    client: TestClient, employer: Headers, other_employer: Headers, candidate: Headers
 ) -> None:
     job = _create(client, employer)
-    client.patch(f"/api/jobs/{job['id']}", json={"status": "Closed"}, headers=employer)
+    path = f"/api/jobs/{job['id']}"
+    client.patch(path, json={"status": "Closed"}, headers=employer)
 
-    for headers in ({}, candidate, employer):
-        response = client.get(f"/api/jobs/{job['id']}", headers=headers)
-        assert response.status_code == 200
-        assert response.json()["status"] == "Closed"
-    assert client.get("/api/jobs").json()["total"] == 0
+    for headers in ({}, candidate, other_employer, {"Authorization": "Bearer expired"}):
+        assert client.get(path, headers=headers).status_code == 404
+    owner_view = client.get(path, headers=employer)
+    assert owner_view.status_code == 200
+    assert owner_view.json()["status"] == "Closed"
+
+
+def test_reopened_jobs_are_public_again(client: TestClient, employer: Headers) -> None:
+    job = _create(client, employer)
+    path = f"/api/jobs/{job['id']}"
+    client.patch(path, json={"status": "Closed"}, headers=employer)
+
+    client.patch(path, json={"status": "Published"}, headers=employer)
+
+    assert client.get(path).status_code == 200
+    assert client.get("/api/jobs").json()["total"] == 1
 
 
 @pytest.mark.parametrize(

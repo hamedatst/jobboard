@@ -100,7 +100,11 @@ def test_editing_updates_timestamps_and_closing_keeps_applications(
     assert edited.json()["updated_at"] > job["updated_at"]
     assert closed.json()["status"] == "Closed"
     assert client.get("/api/jobs").json()["total"] == 0
-    assert client.get(f"/api/jobs/{job['id']}").json()["status"] == "Closed"
+    assert client.get(f"/api/jobs/{job['id']}").status_code == 404
+    owner_view = client.get(f"/api/jobs/{job['id']}", headers=employer)
+    assert owner_view.json()["status"] == "Closed"
+    listing = client.get("/api/employer/jobs", headers=employer).json()
+    assert [item["status"] for item in listing["items"]] == ["Closed"]
     assert db_session.scalars(select(Application.job_id)).all() == [job["id"]]
 
 

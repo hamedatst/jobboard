@@ -293,7 +293,7 @@ Employers publish jobs; everyone, including guests, can search and read publishe
 | Method | Endpoint             | Who                        | Success                          | Errors                                       |
 | ------ | -------------------- | -------------------------- | -------------------------------- | -------------------------------------------- |
 | GET    | `/api/jobs`          | anyone                     | `200` page of published jobs     | `422` invalid parameters                     |
-| GET    | `/api/jobs/{id}`     | anyone                     | `200` job (published or closed)  | `404` unknown, `422` invalid id              |
+| GET    | `/api/jobs/{id}`     | anyone (closed: owner only) | `200` job                       | `404` unknown or closed, `422` invalid id    |
 | POST   | `/api/jobs`          | employers                  | `201` job (status `Published`)   | `401`, `403` candidate, `422`                |
 | PATCH  | `/api/jobs/{id}`     | the employer who owns it   | `200` updated job                | `401`, `403` candidate/other employer, `404`, `422` |
 | GET    | `/api/employer/jobs` | employers                  | `200` page of own jobs (all statuses) | `401`, `403` candidate                  |
@@ -309,9 +309,11 @@ counted in Unicode characters. Responses also contain `id`, `employer_id`, `stat
   `null`). `{"status": "Closed"}` closes a job, `{"status": "Published"}` reopens it. Only the
   employer who created a job may change it (`403` for anyone else). Jobs are never deleted, so
   applications stay stored when a job is closed.
-- **Closed jobs** disappear from `GET /api/jobs`, but `GET /api/jobs/{id}` still returns them
-  with `status: "Closed"`. Candidates can then still open jobs they applied to, and the job
-  page explains that the job is closed.
+- **Closed jobs** disappear from `GET /api/jobs`, and `GET /api/jobs/{id}` returns `404` for
+  them to guests, candidates, and other employers. The employer who owns a closed job still
+  gets it (with a valid token, `status: "Closed"`), and it stays in their
+  `GET /api/employer/jobs` list, so they can edit or reopen it. Reopening makes it public
+  again. An invalid or expired token on `GET /api/jobs/{id}` is treated like no token.
 
 **Search and pagination** (`GET /api/jobs`):
 
@@ -404,8 +406,9 @@ The unit tests need no database. They cover:
 - **jobs:** creation (201, published by default, whitespace trimmed, every field's limits and
   allowed values → 422 and boundary values accepted), editing, closing and reopening, role and
   ownership rules (candidate → 403, other employer → 403 with the job unchanged, guest → 401,
-  unknown job → 404), invalid updates and ids → 422, public details of published and closed
-  jobs, search by text, location, work mode, and employment type (case-insensitive, combined,
+  unknown job → 404), invalid updates and ids → 422, public details of published jobs, closed
+  jobs → 404 except for their owner (the close → owner list shows *Closed* → public 404 sequence)
+  and public again after reopening, search by text, location, work mode, and employment type (case-insensitive, combined,
   closed jobs excluded), newest-first order, pagination without gaps or duplicates, invalid
   search parameters → 422, the employer list with closed jobs, and the OpenAPI documentation;
   the job service with in-memory doubles; the job repository's SQL (filters, `ILIKE` with
@@ -425,7 +428,7 @@ keys, allowed values), defaults, the health endpoint, and the account flows agai
 database (repository lookups ignoring case, the unique-index race path, register → login →
 `/me`, stored Argon2id hashes, and accounts and tokens surviving an application restart), and
 the job flows (search, filters, and pagination in SQL, literal `%`/`_`, edit timestamps,
-closing a job with an existing application, and jobs surviving an application restart). They are skipped unless
+closing a job with an existing application (public 404, owner still sees it as *Closed*), and jobs surviving an application restart). They are skipped unless
 `TEST_DATABASE_URL` is set, and they refuse to run unless the database name ends in `_test`
 because they reset the schema:
 
@@ -461,7 +464,8 @@ expiry, and the header navigation for visitors and logged-in users. For jobs the
 job API functions (query strings, field mapping, response validation), job form validation
 and URL search parameters, the listing page (results, search and filters in the URL, clearing,
 empty and no-match states, pagination with focus on the results, retry after errors), the job
-details page (closed jobs, editing only for the owner, return to the search, not found), the
+details page (closed jobs shown to their owner with the token, not found for the public,
+editing only for the owner, return to the search, not found), the
 employer dashboard (statuses, closing with confirmation, failure messages, pagination, notices,
 session end on `401`, candidates and visitors kept out), and the create and edit forms
 (validation and focus, trimmed request, API field errors, connection problems, other
@@ -531,8 +535,9 @@ A repeatable manual procedure against the Docker Compose stack (`docker compose 
 24. Log in as the employer, open **My jobs**, and select **Edit** for *Data Analyst*. Change
     the title and save. → "Changes saved" and the new title.
 25. Select **Close job** for *Data Analyst*. → "… is closed. It no longer appears in public
-    search." and the status *Closed*. In a private window, **Find jobs** no longer lists it;
-    its address (`/jobs/<id>`) shows "This job is closed".
+    search." and the status *Closed*. Open the job from **My jobs**. → "This job is closed …
+    visible only to you". In a private window, **Find jobs** no longer lists it and its address
+    (`/jobs/<id>`) shows "We could not find this job".
 26. Log in as the candidate from step 15 and open <http://localhost:8080/employer/jobs>. →
     "This page is for employers"; the header has no **My jobs** link.
 27. Run `docker compose restart backend` and reload **Find jobs**. → The published job is
@@ -583,9 +588,10 @@ A repeatable manual procedure against the Docker Compose stack (`docker compose 
   failures become `503` and unexpected errors a generic `500`, both without details.
 - **Authorization in the service layer** (`ensure_role`), as the architecture specification
   requires; the API layer only authenticates.
-- **Closed jobs stay readable by id.** The SRS removes closed jobs from search results and
-  treats them as existing resources (applications to a closed job return `409`), so
-  `GET /api/jobs/{id}` returns them with their status instead of `404`.
+- **Closed jobs are private to their owner.** A closed job is no longer public: its details
+  return `404` to everyone except the employer who owns it, who can still view, edit, and
+  reopen it. This matches the shared evaluation (criterion M3-07). `GET /api/jobs/{id}`
+  identifies the owner through an optional bearer token.
 - **Partial updates with an explicit allow-list.** `PATCH /api/jobs/{id}` accepts any subset of
   the editable fields, including `status` for closing and reopening; the service refuses any
   other field, so `employer_id` and timestamps cannot be changed through the API.

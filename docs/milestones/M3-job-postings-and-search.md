@@ -22,9 +22,10 @@
 
 ### Technical decisions
 
-- **Closed jobs remain readable by id** (`GET /api/jobs/{id}` → 200 with `status: "Closed"`).
-  The SRS only excludes them from search and refers to "an existing closed job" for
-  applications (409). Candidates can therefore still open jobs they applied to.
+- **Closed jobs are private to their owner** (corrected in round 1, see below):
+  `GET /api/jobs/{id}` returns 404 for a closed job to guests, candidates, and other employers.
+  The owner (identified by an optional bearer token) still gets it with `status: "Closed"`
+  and keeps it in `GET /api/employer/jobs`.
 - **Partial `PATCH`** with at least one non-null field. `status` closes or reopens a job. An
   allow-list in the service prevents changes to `employer_id` and the timestamps.
 - **New jobs are always published.** A `status` sent to `POST /api/jobs` is ignored, not
@@ -70,6 +71,7 @@ Mutation checks (each change was reverted afterwards; all were detected):
 | Required fields and limits validated | 15 invalid-field cases → 422 with the field location, 7 boundary cases accepted, frontend validation (11 invalid and 6 boundary cases) |
 | Employers modify only their own jobs | other employer → 403 with the job unchanged, candidate → 403, guest → 401 (API and service); frontend edit page refuses other employers' jobs |
 | Closing removes a job from public search | API, service, and integration tests; repository SQL contains the `Published` filter |
+| Closed job: owner's list shows *Closed*, public details 404 (M3-07) | `test_closing_keeps_the_job_for_its_owner_and_hides_it_from_the_public`, `test_closed_job_details_are_hidden_from_everyone_but_the_owner`, service and integration tests; frontend owner/public tests |
 | Existing applications remain stored after closing | integration test closes a job with an application and finds the application afterwards |
 | Search by title or company, case-insensitive | API parameter cases (`acme`, `ENGINEER`), SQL test (`ILIKE` on both columns), integration test |
 | Filters for location, work mode, employment type; all must match | API combination cases, SQL test, integration test |
@@ -110,6 +112,47 @@ Mutation checks (each change was reverted afterwards; all were detected):
 | UI-12 Preservation | M1/M2 pages and tests unchanged. |
 | UI-13 Verification | 185 frontend tests, build, documented smoke test steps; browser checks deferred. |
 
+## Round 1 correction — M3-07 job closure and retention
+
+**Failed criterion.** After the owner closed a job (`PATCH /api/jobs/{id}` →
+`{"status": "Closed"}`, HTTP 200), an unauthenticated `GET /api/jobs/{id}` returned 200. The
+shared evaluation expects 404. Round 0 had deliberately kept closed jobs readable by id.
+The checks that depend on it (M3-08 public listing after closure, M3-13 employer listing, the
+public pagination browser case) were not run in that attempt.
+
+**Changes.**
+
+- Service: `JobService.get_job(job_id, viewer)` raises `JobNotFoundError` (404) for a closed
+  job unless the viewer owns it.
+- API: `GET /api/jobs/{id}` reads an optional bearer token (`get_optional_user`; a missing,
+  invalid, or expired token means a guest) and passes the viewer to the service.
+- Frontend: `fetchJob` accepts an access token. The details page waits for a stored login to be
+  checked and then sends the token, so owners still see their closed jobs. The edit page always
+  sends it. The closed notice now tells the owner that only they can see the page. Guests see
+  "We could not find this job".
+- Tests: the old round 0 tests that expected a public 200 were rewritten. New tests cover the
+  M3-07 sequence (close → owner list *Closed* → public 404 → public search empty), 404 for
+  guests, candidates, other employers, and expired tokens, 200 for the owner, reopening, and
+  the frontend token handling.
+- Docs: README endpoint table, closed-job rules, technical decision, test descriptions, and
+  smoke test step 25.
+
+**Re-run checks.**
+
+| Command | Result |
+| --- | --- |
+| `cd backend && .venv/bin/ruff check . && .venv/bin/ruff format --check . && .venv/bin/mypy` | No issues (65 source files) |
+| `cd backend && .venv/bin/pytest -W error` | **229 passed**, 20 skipped (19 PostgreSQL integration tests, 1 port-binding test) |
+| `cd frontend && npm run check` | All passed; **187 tests** in 16 files; build succeeded |
+| Mutation: closed jobs public again | 3 backend tests fail |
+| Mutation: owner exception removed | 2 backend tests fail |
+| Mutation: frontend omits the owner's token | 1 frontend test fails |
+
+M3-07, M3-08, M3-13, and the public pagination browser case are **deferred to external
+evaluation**. The integration test `test_editing_updates_timestamps_and_closing_keeps_applications`
+now also checks the public 404 and the owner's *Closed* listing against PostgreSQL. Like all
+integration tests here, it has not been run in the sandbox.
+
 ## Known limitations
 
 - Runtime behaviour in Docker, against PostgreSQL, and in real browsers has not been verified
@@ -117,6 +160,9 @@ Mutation checks (each change was reverted afterwards; all were detected):
 - Text search uses `ILIKE '%…%'`, which cannot use the existing B-tree indexes. This is fine
   for the expected data size, but a large catalogue would need a trigram index (`pg_trgm`).
 - `page_size` is capped at 100 (422 above). The SRS only requires a positive number.
+- Candidates cannot open the page of a closed job they applied to (404). Their application
+  records are unaffected; M4's candidate dashboard must show the job title from the
+  application listing (`job_title`) rather than by loading the job.
 - Offset pagination may show a job twice or skip one if jobs are published or closed while
   someone is paging. The SRS guarantee applies to unchanged data, and that case is covered.
 - Closing a job has no confirmation dialog, because it can be undone with **Reopen job**.

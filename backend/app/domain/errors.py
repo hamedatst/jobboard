@@ -26,4 +26,4 @@ class PermissionDeniedError(DomainError):
 
 
 class JobNotFoundError(DomainError):
-    """No job exists with the requested id."""
+    """The job does not exist, or it is closed and the requester does not own it."""

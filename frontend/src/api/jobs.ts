@@ -141,9 +141,19 @@ export async function searchJobs(search: JobSearch, signal?: AbortSignal): Promi
   return toJobPage(page);
 }
 
-/** `GET /api/jobs/{id}`: a published or closed job. Rejects with `ApiError` 404 if missing. */
-export async function fetchJob(jobId: number, signal?: AbortSignal): Promise<Job> {
-  return toJob(await requestJson(`/api/jobs/${String(jobId)}`, isJobPayload, { signal }));
+/**
+ * `GET /api/jobs/{id}`. Published jobs are public; a closed job is returned only to its owner,
+ * so pass the access token when logged in. Rejects with `ApiError` 404 otherwise.
+ */
+export async function fetchJob(
+  jobId: number,
+  { accessToken, signal }: { accessToken?: string | undefined; signal?: AbortSignal } = {},
+): Promise<Job> {
+  const body = await requestJson(`/api/jobs/${String(jobId)}`, isJobPayload, {
+    ...(accessToken === undefined ? {} : { accessToken }),
+    signal,
+  });
+  return toJob(body);
 }
 
 /** `GET /api/employer/jobs`: the logged-in employer's jobs, including closed ones. */

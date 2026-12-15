@@ -82,6 +82,25 @@ def get_current_user(
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
+def get_optional_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+    service: AuthServiceDep,
+) -> User | None:
+    """Identify the user on public endpoints; a missing or unusable token means a guest.
+
+    Public pages keep working when the browser still holds an expired token.
+    """
+    if credentials is None:
+        return None
+    try:
+        return service.authenticate(credentials.credentials)
+    except AuthenticationRequiredError:
+        return None
+
+
+OptionalUser = Annotated[User | None, Depends(get_optional_user)]
+
+
 def get_job_service(session: DbSession) -> JobService:
     return JobService(JobRepository(session), session)
 
