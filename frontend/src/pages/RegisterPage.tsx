@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { registerAccount } from "../api/auth";
 import { ApiError, extractApiErrorMessage } from "../api/client";
 import { Alert } from "../components/ui/Alert";
@@ -10,17 +10,36 @@ import { RoleSelector } from "../components/ui/RoleSelector";
 import { Spinner } from "../components/ui/Spinner";
 import { useAuth } from "../hooks/useAuth";
 import type { UserRole } from "../types/auth";
+import { getSafeRedirectTarget, isSafeInternalPath } from "../utils/navigationState";
 import { validateEmailInput, validateRegistrationPassword } from "../utils/validation";
 import styles from "./AuthPage.module.css";
+
+interface RegisterLocationState {
+  from?: string;
+  backTo?: string;
+}
 
 interface FormErrors {
   email: string | null;
   password: string | null;
 }
 
+function readRegisterState(state: unknown): RegisterLocationState {
+  if (typeof state !== "object" || state === null) {
+    return {};
+  }
+  const record = state as Record<string, unknown>;
+  return {
+    from: isSafeInternalPath(record.from) ? record.from : undefined,
+    backTo: isSafeInternalPath(record.backTo) ? record.backTo : undefined,
+  };
+}
+
 export function RegisterPage() {
   const { status } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const navState = readRegisterState(location.state);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -46,7 +65,13 @@ export function RegisterPage() {
   }
 
   if (status === "authenticated") {
-    return <Navigate to="/account" replace />;
+    return (
+      <Navigate
+        to={getSafeRedirectTarget(navState.from, "/account")}
+        replace
+        state={navState.backTo ? { backTo: navState.backTo } : undefined}
+      />
+    );
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -74,6 +99,8 @@ export function RegisterPage() {
         state: {
           registeredEmail: createdUser.email,
           successMessage: `Account created for ${createdUser.email}. Log in to continue.`,
+          from: navState.from,
+          backTo: navState.backTo,
         },
       });
     } catch (error: unknown) {
@@ -161,7 +188,10 @@ export function RegisterPage() {
         </form>
 
         <p className={styles.footer}>
-          Already have an account? <Link to="/login">Log in</Link>
+          Already have an account?{" "}
+          <Link to="/login" state={{ from: navState.from, backTo: navState.backTo }}>
+            Log in
+          </Link>
         </p>
       </Card>
     </div>

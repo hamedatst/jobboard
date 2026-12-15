@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
+import { getLastJobsSearchUrl } from "../../utils/navigationState";
 import { Button } from "../ui/Button";
 import styles from "./AppLayout.module.css";
 
@@ -11,6 +12,14 @@ export interface AppLayoutProps {
 export function AppLayout({ children }: AppLayoutProps) {
   const { status, user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const authLinkState = /^\/jobs\/\d+$/.test(location.pathname)
+    ? {
+        from: `${location.pathname}${location.search}`,
+        backTo: getLastJobsSearchUrl(),
+      }
+    : undefined;
 
   function handleLogout() {
     logout();
@@ -119,6 +128,7 @@ export function AppLayout({ children }: AppLayoutProps) {
                   <li>
                     <NavLink
                       to="/login"
+                      state={authLinkState}
                       className={({ isActive }) =>
                         isActive ? `${styles.navLink} ${styles.navLinkActive}` : styles.navLink
                       }
@@ -129,6 +139,7 @@ export function AppLayout({ children }: AppLayoutProps) {
                   <li>
                     <NavLink
                       to="/register"
+                      state={authLinkState}
                       className={({ isActive }) =>
                         isActive
                           ? `${styles.navLink} ${styles.navLinkActive}`

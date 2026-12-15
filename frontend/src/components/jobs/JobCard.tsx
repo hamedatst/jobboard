@@ -7,15 +7,17 @@ import styles from "./JobCard.module.css";
 
 export interface JobCardProps {
   job: Job;
+  backTo?: string;
 }
 
-export function JobCard({ job }: JobCardProps) {
+export function JobCard({ job, backTo }: JobCardProps) {
+  const linkState = backTo ? { backTo } : undefined;
   return (
     <Card as="article" className={styles.card}>
       <div className={styles.topRow}>
         <div className={styles.titleGroup}>
           <h2 className={styles.title}>
-            <Link to={`/jobs/${job.id}`} className={styles.titleLink}>
+            <Link to={`/jobs/${job.id}`} state={linkState} className={styles.titleLink}>
               {job.title}
             </Link>
           </h2>
@@ -35,7 +37,7 @@ export function JobCard({ job }: JobCardProps) {
         <span className={styles.date}>
           Posted <time dateTime={job.created_at}>{formatShortDate(job.created_at)}</time>
         </span>
-        <Link to={`/jobs/${job.id}`} className={styles.detailsLink}>
+        <Link to={`/jobs/${job.id}`} state={linkState} className={styles.detailsLink}>
           View details
         </Link>
       </div>

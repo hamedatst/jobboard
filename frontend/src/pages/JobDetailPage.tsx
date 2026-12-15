@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { ApiError, extractApiErrorMessage } from "../api/client";
 import { fetchJobById } from "../api/jobs";
 import { ApplicationForm } from "../components/applications/ApplicationForm";
@@ -10,11 +10,24 @@ import { StatusBadge } from "../components/ui/StatusBadge";
 import { useAuth } from "../hooks/useAuth";
 import type { Job } from "../types/job";
 import { formatDateTime } from "../utils/date";
+import { getLastJobsSearchUrl, isSafeInternalPath } from "../utils/navigationState";
 import styles from "./JobDetailPage.module.css";
+
+function readBackTo(state: unknown): string {
+  if (typeof state === "object" && state !== null) {
+    const candidate = (state as { backTo?: unknown }).backTo;
+    if (isSafeInternalPath(candidate)) {
+      return candidate;
+    }
+  }
+  return getLastJobsSearchUrl();
+}
 
 export function JobDetailPage() {
   const { id } = useParams();
+  const location = useLocation();
   const { status: authStatus, user, token } = useAuth();
+  const backTo = readBackTo(location.state);
 
   const [job, setJob] = useState<Job | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -108,7 +121,7 @@ export function JobDetailPage() {
         <Alert variant="error" title="Could not load job details">
           {errorMessage ?? "An unexpected error occurred."}
         </Alert>
-        <Link to="/" className={styles.backLink}>
+        <Link to={backTo} className={styles.backLink}>
           ← Back to jobs
         </Link>
       </div>
@@ -119,7 +132,7 @@ export function JobDetailPage() {
 
   return (
     <div className={styles.page}>
-      <Link to="/" className={styles.backLink}>
+      <Link to={backTo} className={styles.backLink}>
         ← Back to jobs
       </Link>
 
@@ -201,12 +214,16 @@ export function JobDetailPage() {
           <div className={styles.ctaActions}>
             <Link
               to="/login"
-              state={{ from: `/jobs/${job.id}` }}
+              state={{ from: `/jobs/${job.id}`, backTo }}
               className={styles.actionLink}
             >
               Log in to apply
             </Link>
-            <Link to="/register" className={styles.secondaryActionLink}>
+            <Link
+              to="/register"
+              state={{ from: `/jobs/${job.id}`, backTo }}
+              className={styles.secondaryActionLink}
+            >
               Create candidate account
             </Link>
           </div>

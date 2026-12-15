@@ -33,7 +33,6 @@ export function FormField({
 
   const inputClasses = [
     styles.input,
-    isPasswordToggleVisible ? styles.inputWithToggle : "",
     error ? styles.inputInvalid : "",
     className,
   ]

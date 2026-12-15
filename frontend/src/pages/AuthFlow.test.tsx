@@ -253,4 +253,25 @@ describe("Account registration, login, session, and logout flows", () => {
     expect(await screen.findByRole("heading", { name: "Access restricted" })).toBeInTheDocument();
     expect(screen.queryByText("Employer secret area")).not.toBeInTheDocument();
   });
+
+  it("toggles password visibility via the accessible Show/Hide password control", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={["/login"]}>
+        <AppRoutes />
+      </MemoryRouter>
+    );
+
+    const passwordInput = screen.getByLabelText(/^Password/i);
+    const toggleButton = screen.getByRole("button", { name: "Show password" });
+    expect(passwordInput).toHaveAttribute("type", "password");
+    expect(toggleButton).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(toggleButton);
+    expect(passwordInput).toHaveAttribute("type", "text");
+    expect(screen.getByRole("button", { name: "Hide password" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+  });
 });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { extractApiErrorMessage } from "../api/client";
 import { fetchPublicJobs } from "../api/jobs";
 import { JobCard } from "../components/jobs/JobCard";
@@ -17,6 +17,7 @@ import {
   type Job,
   type WorkMode,
 } from "../types/job";
+import { saveLastJobsSearchUrl } from "../utils/navigationState";
 import styles from "./JobsPage.module.css";
 
 const DEFAULT_PAGE_SIZE = 10;
@@ -45,7 +46,13 @@ function parsePageNumber(raw: string | null): number {
 
 export function JobsPage() {
   const { status: authStatus, user } = useAuth();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const currentSearchUrl = `${location.pathname}${location.search}`;
+
+  useEffect(() => {
+    saveLastJobsSearchUrl(currentSearchUrl);
+  }, [currentSearchUrl]);
 
   const filterValues = useMemo<JobFilterValues>(
     () => ({
@@ -241,7 +248,7 @@ export function JobsPage() {
 
           <section aria-label="Published job results" className={styles.list}>
             {jobs.map((job) => (
-              <JobCard key={job.id} job={job} />
+              <JobCard key={job.id} job={job} backTo={currentSearchUrl} />
             ))}
           </section>
 

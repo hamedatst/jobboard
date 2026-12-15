@@ -7,6 +7,7 @@ import { Card } from "../components/ui/Card";
 import { FormField } from "../components/ui/FormField";
 import { Spinner } from "../components/ui/Spinner";
 import { useAuth } from "../hooks/useAuth";
+import { getSafeRedirectTarget, isSafeInternalPath } from "../utils/navigationState";
 import { validateEmailInput, validateLoginPassword } from "../utils/validation";
 import styles from "./AuthPage.module.css";
 
@@ -15,6 +16,7 @@ interface LoginLocationState {
   successMessage?: string;
   notice?: string;
   from?: string;
+  backTo?: string;
 }
 
 interface FormErrors {
@@ -32,15 +34,9 @@ function readLocationState(state: unknown): LoginLocationState {
       typeof record.registeredEmail === "string" ? record.registeredEmail : undefined,
     successMessage: typeof record.successMessage === "string" ? record.successMessage : undefined,
     notice: typeof record.notice === "string" ? record.notice : undefined,
-    from: typeof record.from === "string" ? record.from : undefined,
+    from: isSafeInternalPath(record.from) ? record.from : undefined,
+    backTo: isSafeInternalPath(record.backTo) ? record.backTo : undefined,
   };
-}
-
-function getSafeRedirectPath(from: string | undefined): string {
-  if (from && from.startsWith("/") && !from.startsWith("//") && from !== "/login") {
-    return from;
-  }
-  return "/account";
 }
 
 export function LoginPage() {
@@ -72,7 +68,13 @@ export function LoginPage() {
   }
 
   if (status === "authenticated") {
-    return <Navigate to={getSafeRedirectPath(navState.from)} replace />;
+    return (
+      <Navigate
+        to={getSafeRedirectTarget(navState.from, "/account")}
+        replace
+        state={navState.backTo ? { backTo: navState.backTo } : undefined}
+      />
+    );
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -93,7 +95,10 @@ export function LoginPage() {
         email: email.trim(),
         password,
       });
-      navigate(getSafeRedirectPath(navState.from), { replace: true });
+      navigate(getSafeRedirectTarget(navState.from, "/account"), {
+        replace: true,
+        state: navState.backTo ? { backTo: navState.backTo } : undefined,
+      });
     } catch (error: unknown) {
       if (error instanceof ApiError && error.status === 401) {
         setSubmitError(extractApiErrorMessage(error, "Invalid email or password."));
@@ -184,7 +189,10 @@ export function LoginPage() {
         </form>
 
         <p className={styles.footer}>
-          New to JobBoard? <Link to="/register">Create an account</Link>
+          New to JobBoard?{" "}
+          <Link to="/register" state={{ from: navState.from, backTo: navState.backTo }}>
+            Create an account
+          </Link>
         </p>
       </Card>
     </div>

@@ -4,6 +4,14 @@ import logging
 
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import (
+    DisconnectionError,
+    InterfaceError,
+    OperationalError,
+)
+from sqlalchemy.exc import (
+    TimeoutError as SQLAlchemyTimeoutError,
+)
 
 from app.services.exceptions import (
     AuthenticationError,
@@ -15,8 +23,21 @@ from app.services.exceptions import (
 logger = logging.getLogger(__name__)
 
 
+def _database_unavailable_response(request: Request, exc: Exception) -> JSONResponse:
+    logger.warning(
+        "Database unavailable while processing %s %s (%s)",
+        request.method,
+        request.url.path,
+        exc.__class__.__name__,
+    )
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={"detail": "Database service is temporarily unavailable. Please try again later."},
+    )
+
+
 def register_exception_handlers(app: FastAPI) -> None:
-    """Attach domain and fallback exception handlers to the FastAPI application."""
+    """Attach domain, database-outage, and fallback exception handlers to the FastAPI app."""
 
     @app.exception_handler(AuthenticationError)
     async def authentication_error_handler(
@@ -58,6 +79,34 @@ def register_exception_handlers(app: FastAPI) -> None:
             status_code=status.HTTP_409_CONFLICT,
             content={"detail": exc.message},
         )
+
+    @app.exception_handler(OperationalError)
+    async def operational_error_handler(
+        request: Request,
+        exc: OperationalError,
+    ) -> JSONResponse:
+        return _database_unavailable_response(request, exc)
+
+    @app.exception_handler(InterfaceError)
+    async def interface_error_handler(
+        request: Request,
+        exc: InterfaceError,
+    ) -> JSONResponse:
+        return _database_unavailable_response(request, exc)
+
+    @app.exception_handler(DisconnectionError)
+    async def disconnection_error_handler(
+        request: Request,
+        exc: DisconnectionError,
+    ) -> JSONResponse:
+        return _database_unavailable_response(request, exc)
+
+    @app.exception_handler(SQLAlchemyTimeoutError)
+    async def db_timeout_error_handler(
+        request: Request,
+        exc: SQLAlchemyTimeoutError,
+    ) -> JSONResponse:
+        return _database_unavailable_response(request, exc)
 
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:

@@ -2,23 +2,21 @@
 
 from collections.abc import Generator
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 import app.db.models  # noqa: F401
-from app.api.dependencies import get_health_service
 from app.core.config import Settings, get_settings
 from app.db.base import Base
 from app.db.models.application import Application
 from app.db.models.job import Job
 from app.db.session import get_db
 from app.main import create_app
-from app.repositories.health_repository import HealthRepository
-from app.services.health_service import HealthService
 
 TEST_SECRET_KEY = "integrated-m5-evaluation-secret"
 
@@ -336,44 +334,117 @@ def test_database_outage_and_recovery_preserves_data(tmp_path: Path) -> None:
         client.post(
             "/api/auth/register",
             json={
-                "email": "resilient@example.com",
+                "email": "resilient-emp@example.com",
                 "password": "Password123!",
                 "role": "Employer",
             },
         ).status_code
         == 201
     )
-    token = client.post(
+    assert (
+        client.post(
+            "/api/auth/register",
+            json={
+                "email": "resilient-cand@example.com",
+                "password": "Password123!",
+                "role": "Candidate",
+            },
+        ).status_code
+        == 201
+    )
+    emp_token = client.post(
         "/api/auth/login",
-        json={"email": "resilient@example.com", "password": "Password123!"},
+        json={"email": "resilient-emp@example.com", "password": "Password123!"},
+    ).json()["access_token"]
+    cand_token = client.post(
+        "/api/auth/login",
+        json={"email": "resilient-cand@example.com", "password": "Password123!"},
     ).json()["access_token"]
 
-    # Simulate temporary DB outage on health check
-    class OutageRepo(HealthRepository):
-        def __init__(self) -> None:
-            pass
+    job_id = client.post(
+        "/api/jobs",
+        json={
+            "title": "Resilient Platform Engineer",
+            "company_name": "Ferrara Cloud",
+            "description": (
+                "Maintain resilient backend APIs and PostgreSQL storage across outages."
+            ),
+            "location": "Ferrara, Italy",
+            "work_mode": "Remote",
+            "employment_type": "Full-time",
+        },
+        headers={"Authorization": f"Bearer {emp_token}"},
+    ).json()["id"]
 
-        def is_database_available(self) -> bool:
-            return False
+    app_id = client.post(
+        f"/api/jobs/{job_id}/applications",
+        json={"cover_letter": "Testing application persistence across temporary DB outages."},
+        headers={"Authorization": f"Bearer {cand_token}"},
+    ).json()["id"]
 
-    client.app.dependency_overrides[get_health_service] = lambda: HealthService(  # type: ignore[attr-defined]
-        health_repository=OutageRepo(),
-        service_name="JobBoard API",
+    # Simulate temporary database outage across all DB-dependent endpoints (M5-15)
+    original_get_db = client.app.dependency_overrides[get_db]  # type: ignore[attr-defined]
+
+    def failing_get_db() -> Generator[Session, None, None]:
+        broken_session = MagicMock(spec=Session)
+        db_down_error = OperationalError(
+            "SELECT 1",
+            {},
+            Exception("connection refused: postgresql://secret:pass@db:5432/jobboard"),
+        )
+        broken_session.execute.side_effect = db_down_error
+        broken_session.get.side_effect = db_down_error
+        yield broken_session
+
+    client.app.dependency_overrides[get_db] = failing_get_db  # type: ignore[attr-defined]
+
+    health_outage = client.get("/api/health")
+    assert health_outage.status_code == 503
+    assert health_outage.json()["database"] == "unavailable"
+
+    jobs_outage = client.get("/api/jobs")
+    assert jobs_outage.status_code == 503
+    assert "secret" not in jobs_outage.text.lower()
+    assert "traceback" not in jobs_outage.text.lower()
+
+    cand_apps_outage = client.get(
+        "/api/me/applications",
+        headers={"Authorization": f"Bearer {cand_token}"},
     )
-    outage_resp = client.get("/api/health")
-    assert outage_resp.status_code == 503
-    assert outage_resp.json()["database"] == "unavailable"
+    assert cand_apps_outage.status_code == 503
 
-    # Simulate recovery: restore DB-backed health service
-    del client.app.dependency_overrides[get_health_service]  # type: ignore[attr-defined]
-    recovered_resp = client.get("/api/health")
-    assert recovered_resp.status_code == 200
-    assert recovered_resp.json()["database"] == "connected"
+    status_outage = client.patch(
+        f"/api/applications/{app_id}/status",
+        json={"status": "Reviewed"},
+        headers={"Authorization": f"Bearer {emp_token}"},
+    )
+    assert status_outage.status_code == 503
 
-    # Verify previously persisted account data is intact after recovery
-    me_resp = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
-    assert me_resp.status_code == 200
-    assert me_resp.json()["email"] == "resilient@example.com"
+    # Simulate database recovery: restore live DB session and verify operations & data intact
+    client.app.dependency_overrides[get_db] = original_get_db  # type: ignore[attr-defined]
+
+    recovered_health = client.get("/api/health")
+    assert recovered_health.status_code == 200
+    assert recovered_health.json()["database"] == "connected"
+
+    recovered_jobs = client.get("/api/jobs")
+    assert recovered_jobs.status_code == 200
+    assert recovered_jobs.json()["total"] == 1
+
+    recovered_apps = client.get(
+        "/api/me/applications",
+        headers={"Authorization": f"Bearer {cand_token}"},
+    )
+    assert recovered_apps.status_code == 200
+    assert recovered_apps.json()["total"] == 1
+
+    recovered_status = client.patch(
+        f"/api/applications/{app_id}/status",
+        json={"status": "Reviewed"},
+        headers={"Authorization": f"Bearer {emp_token}"},
+    )
+    assert recovered_status.status_code == 200
+    assert recovered_status.json()["status"] == "Reviewed"
     assert session_factory is not None
     client.close()
 

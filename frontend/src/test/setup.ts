@@ -53,4 +53,29 @@ if (typeof window !== "undefined") {
       writable: true,
     });
   }
+
+  let hasWorkingSessionStorage = false;
+  try {
+    hasWorkingSessionStorage =
+      typeof window.sessionStorage !== "undefined" &&
+      typeof window.sessionStorage.getItem === "function" &&
+      typeof window.sessionStorage.setItem === "function" &&
+      typeof window.sessionStorage.clear === "function";
+  } catch {
+    hasWorkingSessionStorage = false;
+  }
+
+  if (!hasWorkingSessionStorage) {
+    const memorySessionStorage = new MemoryStorage();
+    Object.defineProperty(window, "sessionStorage", {
+      value: memorySessionStorage,
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(globalThis, "sessionStorage", {
+      value: memorySessionStorage,
+      configurable: true,
+      writable: true,
+    });
+  }
 }

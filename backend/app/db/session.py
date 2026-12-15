@@ -1,8 +1,10 @@
 """SQLAlchemy engine and session lifecycle management."""
 
+import contextlib
 from collections.abc import Generator
 
 from sqlalchemy import Engine, create_engine
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings, get_settings
@@ -65,5 +67,9 @@ def get_db() -> Generator[Session, None, None]:
     session = get_session_factory()()
     try:
         yield session
+    except SQLAlchemyError:
+        with contextlib.suppress(SQLAlchemyError):
+            session.rollback()
+        raise
     finally:
         session.close()
