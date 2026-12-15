@@ -130,6 +130,27 @@ docker compose run --rm backend alembic upgrade head
 2. Temporary database outage (`HTTP 503`): `docker compose stop db && curl -i http://localhost:8000/api/health`
 3. Recovery (`HTTP 200`, data intact): `docker compose start db && curl -i http://localhost:8000/api/health`
 
+### Local Development Outside Docker (Optional)
+
+Run the backend locally against a PostgreSQL database (configured via `DATABASE_URL` in `.env`):
+
+```bash
+cd backend
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+alembic upgrade head
+uvicorn app.main:app --reload --port 8000
+```
+
+Run the frontend Vite dev server (proxies `/api/*` to `http://localhost:8000`):
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
 ## 3. Automated Testing and Static Verification
 
 ### Backend Tests and Linting
@@ -143,8 +164,11 @@ pip install -e ".[dev]"
 # Static analysis
 ruff check app tests alembic
 
-# Unit, API, auth, schema, and architecture-layer tests
+# Unit, API, auth, job, application, schema, architecture-layer, and integrated E2E tests
 pytest -v
+
+# Offline PostgreSQL DDL generation check for Alembic migrations
+alembic upgrade head --sql
 ```
 
 ### Frontend Type-Checking, Linting, Unit Tests, and Build
@@ -204,14 +228,24 @@ After starting the application with `docker compose up --build`:
 - **CSS Design Tokens + CSS Modules (`src/styles/tokens.css`, `*.module.css`)**: Coherent high-contrast color palette, accessible form controls (`FormField`, `RoleSelector`), status badges pairing icons with explicit text (never color alone), visible `:focus-visible` indicators, and `prefers-reduced-motion` support.
 - **Vitest + React Testing Library + jsdom**: Automated component and user-flow regression tests.
 
-## 6. Current Scope (M1–M4) and Known Limitations
+## 6. Architecture Compliance and Scope Summary
 
-Implemented across M1–M4 (complete SRS v1.0 functional scope):
+Architecture compliance ([`docs/architecture-monolith.md`](docs/architecture-monolith.md)):
+
+- All backend business functionality runs within one FastAPI application (`backend/app/`).
+- HTTP route handlers (`backend/app/api/routes/`) delegate business operations to the service layer (`backend/app/services/`) and do not import SQLAlchemy, ORM models, or repositories directly.
+- Service modules do not depend on FastAPI/Starlette HTTP primitives.
+- Database access is encapsulated in `backend/app/db/` and `backend/app/repositories/`, backed by a single shared PostgreSQL database (`db` service with persistent `pgdata` volume).
+- No separate backend microservices or message brokers are introduced.
+- Automated architectural checks in `backend/tests/test_architecture_layers.py` enforce these boundaries continuously.
+
+Implemented functional scope (complete SRS v1.0 functional requirements):
 
 - **M1**: React + TypeScript, FastAPI layered monolith, PostgreSQL 16 with persistent `pgdata` volume, Alembic `0001_initial_schema` migration, `GET /api/health` (`200`/`503` + recovery), Docker Compose orchestration, and System Health status view (`/status`).
 - **M2**: `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`, salted `scrypt` password hashing, HS256 JWT access tokens with configurable expiration, reusable backend role/ownership authorization guards (`401`/`403`), client-side logout, and Register, Login, and protected Account frontend pages.
 - **M3**: `GET /api/jobs` (public search, case-insensitive title/company and location filters, exact work mode and employment type filters, newest-first sorting, deterministic pagination), `GET /api/jobs/{id}` (returns `404` to public/non-owners when closed), `POST /api/jobs`, `PATCH /api/jobs/{id}` (edit & close with ownership enforcement, no deletion), `GET /api/employer/jobs`, and complete frontend pages for public job browsing, job details, employer job management dashboard, and create/edit job forms.
 - **M4**: `POST /api/jobs/{id}/applications` (published-only, duplicate prevention via DB unique constraint + service check, `409` on duplicate or closed job), `GET /api/me/applications`, `GET /api/jobs/{id}/applications`, `PATCH /api/applications/{id}/status`, and frontend interfaces for applying on job details, Candidate applications dashboard (`/applications`), and Employer applicants review page (`/employer/jobs/:id/applicants`).
+- **M5**: Integrated end-to-end SRS evaluation suite (`backend/tests/test_e2e_evaluation.py`), strengthened architectural/Compose compliance checks, verified one-off Alembic execution in `backend/scripts/entrypoint.sh`, and finalized documentation.
 
 Explicit SRS exclusions (not implemented by design):
 
