@@ -12,9 +12,11 @@ from app.core.tokens import AccessTokenCodec
 from app.db.database import Database
 from app.db.models import User
 from app.domain.errors import AuthenticationRequiredError
+from app.repositories.application_repository import ApplicationRepository
 from app.repositories.health_repository import HealthRepository
 from app.repositories.job_repository import JobRepository
 from app.repositories.user_repository import UserRepository
+from app.services.application_service import ApplicationService
 from app.services.auth_service import AuthService
 from app.services.health_service import HealthService
 from app.services.job_service import JobService
@@ -106,3 +108,10 @@ def get_job_service(session: DbSession) -> JobService:
 
 
 JobServiceDep = Annotated[JobService, Depends(get_job_service)]
+
+
+def get_application_service(session: DbSession) -> ApplicationService:
+    return ApplicationService(ApplicationRepository(session), JobRepository(session), session)
+
+
+ApplicationServiceDep = Annotated[ApplicationService, Depends(get_application_service)]

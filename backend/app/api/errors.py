@@ -14,10 +14,13 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
 
 from app.domain.errors import (
+    ApplicationAlreadyExistsError,
+    ApplicationNotFoundError,
     AuthenticationRequiredError,
     DomainError,
     EmailAlreadyRegisteredError,
     InvalidCredentialsError,
+    JobClosedError,
     JobNotFoundError,
     PermissionDeniedError,
 )
@@ -57,6 +60,18 @@ DOMAIN_ERROR_MAPPINGS: dict[type[DomainError], ErrorMapping] = {
     JobNotFoundError: ErrorMapping(
         status.HTTP_404_NOT_FOUND,
         "The requested job was not found.",
+    ),
+    JobClosedError: ErrorMapping(
+        status.HTTP_409_CONFLICT,
+        "This job is closed and no longer accepts applications.",
+    ),
+    ApplicationAlreadyExistsError: ErrorMapping(
+        status.HTTP_409_CONFLICT,
+        "You have already applied for this job.",
+    ),
+    ApplicationNotFoundError: ErrorMapping(
+        status.HTTP_404_NOT_FOUND,
+        "The requested application was not found.",
     ),
 }
 

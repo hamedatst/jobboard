@@ -7,9 +7,10 @@ from datetime import UTC, datetime, timedelta
 from argon2 import PasswordHasher as Argon2PasswordHasher
 
 from app.core.passwords import PasswordHasher
-from app.db.models import Job, User
-from app.domain.enums import JobStatus, UserRole
-from app.domain.errors import EmailAlreadyRegisteredError
+from app.db.models import Application, Job, User
+from app.domain.applications import ApplicationDraft, CandidateApplication, JobApplicant
+from app.domain.enums import ApplicationStatus, JobStatus, UserRole
+from app.domain.errors import ApplicationAlreadyExistsError, EmailAlreadyRegisteredError
 from app.domain.jobs import JobDraft, JobSearchCriteria
 from app.domain.pagination import Page, PageRequest
 
@@ -136,3 +137,81 @@ class InMemoryJobStore:
         ordered = sorted(jobs, key=lambda job: (job.created_at, job.id), reverse=True)
         items = ordered[request.offset : request.offset + request.page_size]
         return Page(items=items, total=len(ordered), request=request)
+
+
+class InMemoryApplicationStore:
+    """Stand-in for ``ApplicationRepository``, joined with in-memory jobs and accounts."""
+
+    def __init__(self, jobs: InMemoryJobStore, users: InMemoryUserStore) -> None:
+        self.applications: list[Application] = []
+        self._jobs = jobs
+        self._users = users
+        self._clock = datetime(2026, 6, 1, tzinfo=UTC)
+
+    def _tick(self) -> datetime:
+        self._clock += timedelta(minutes=1)
+        return self._clock
+
+    def add(self, *, job_id: int, candidate_id: int, draft: ApplicationDraft) -> Application:
+        # Like the unique constraint: independent of ``exists``, which tests may stub out.
+        if self._has(job_id, candidate_id):
+            raise ApplicationAlreadyExistsError
+        now = self._tick()
+        application = Application(
+            id=len(self.applications) + 1,
+            job_id=job_id,
+            candidate_id=candidate_id,
+            status=ApplicationStatus.SUBMITTED,
+            created_at=now,
+            updated_at=now,
+            **asdict(draft),
+        )
+        self.applications.append(application)
+        return application
+
+    def exists(self, *, job_id: int, candidate_id: int) -> bool:
+        return self._has(job_id, candidate_id)
+
+    def _has(self, job_id: int, candidate_id: int) -> bool:
+        return any(
+            item.job_id == job_id and item.candidate_id == candidate_id
+            for item in self.applications
+        )
+
+    def get_by_id(self, application_id: int) -> Application | None:
+        return next((item for item in self.applications if item.id == application_id), None)
+
+    def save(self, application: Application) -> Application:
+        application.updated_at = self._tick()
+        return application
+
+    def list_for_candidate(
+        self, candidate_id: int, request: PageRequest
+    ) -> Page[CandidateApplication]:
+        items = []
+        for application in self._newest_first(candidate_id=candidate_id):
+            job = self._jobs.get_by_id(application.job_id)
+            assert job is not None
+            items.append(CandidateApplication(application, job.title, job.company_name, job.status))
+        return self._page(items, request)
+
+    def list_for_job(self, job_id: int, request: PageRequest) -> Page[JobApplicant]:
+        items = []
+        for application in self._newest_first(job_id=job_id):
+            user = self._users.get_by_id(application.candidate_id)
+            assert user is not None
+            items.append(JobApplicant(application, user.email))
+        return self._page(items, request)
+
+    def _newest_first(self, **criteria: int) -> list[Application]:
+        matching = [
+            item
+            for item in self.applications
+            if all(getattr(item, field) == value for field, value in criteria.items())
+        ]
+        return sorted(matching, key=lambda item: (item.created_at, item.id), reverse=True)
+
+    @staticmethod
+    def _page[T](items: list[T], request: PageRequest) -> Page[T]:
+        page_items = items[request.offset : request.offset + request.page_size]
+        return Page(items=page_items, total=len(items), request=request)

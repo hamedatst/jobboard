@@ -4,7 +4,7 @@ import { fetchEmployerJobs, JOBS_PAGE_SIZE, setJobStatus } from '../api/jobs';
 import { Alert } from '../components/ui/Alert';
 import { Button, ButtonLink } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
-import { PencilIcon, PlusIcon } from '../components/ui/icons';
+import { PencilIcon, PlusIcon, UsersIcon } from '../components/ui/icons';
 import { LoadingState } from '../components/ui/LoadingState';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Pagination } from '../components/ui/Pagination';
@@ -64,6 +64,13 @@ function EmployerJobItem({ job, isUpdating, onToggleStatus }: EmployerJobItemPro
         </p>
       </div>
       <div className={styles.itemActions}>
+        <ButtonLink
+          to={`/employer/jobs/${String(job.id)}/applications`}
+          icon={<UsersIcon />}
+          aria-label={`Applicants for ${job.title}`}
+        >
+          Applicants
+        </ButtonLink>
         <ButtonLink
           to={`/employer/jobs/${String(job.id)}/edit`}
           variant="secondary"

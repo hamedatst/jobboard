@@ -8,6 +8,7 @@ import { ArrowLeftIcon, BuildingIcon, PencilIcon } from '../components/ui/icons'
 import { LoadingState } from '../components/ui/LoadingState';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { useAuth } from '../features/auth/useAuth';
+import { ApplySection } from '../features/applications/ApplySection';
 import { useSession } from '../features/auth/useSession';
 import { isNotFound } from '../features/jobs/jobErrors';
 import { JobFacts } from '../features/jobs/JobFacts';
@@ -81,6 +82,8 @@ function JobDetails({ job, returnSearch }: { job: Job; returnSearch: string }) {
         </h2>
         <p className={styles.description}>{job.description}</p>
       </Card>
+
+      {isClosed ? null : <ApplySection jobId={job.id} />}
     </article>
   );
 }

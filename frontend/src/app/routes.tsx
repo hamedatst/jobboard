@@ -5,10 +5,12 @@ import { RequireRole } from '../features/auth/RequireRole';
 import { AccountPage } from '../pages/AccountPage';
 import { EmployerJobsPage } from '../pages/EmployerJobsPage';
 import { HomePage } from '../pages/HomePage';
+import { JobApplicantsPage } from '../pages/JobApplicantsPage';
 import { JobDetailsPage } from '../pages/JobDetailsPage';
 import { EditJobPage, NewJobPage } from '../pages/JobFormPages';
 import { JobsPage } from '../pages/JobsPage';
 import { LoginPage } from '../pages/LoginPage';
+import { MyApplicationsPage } from '../pages/MyApplicationsPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { RegisterPage } from '../pages/RegisterPage';
 import { RouteErrorPage } from '../pages/RouteErrorPage';
@@ -41,7 +43,12 @@ export const routes: RouteObject[] = [
                   { path: 'employer/jobs', element: <EmployerJobsPage /> },
                   { path: 'employer/jobs/new', element: <NewJobPage /> },
                   { path: 'employer/jobs/:jobId/edit', element: <EditJobPage /> },
+                  { path: 'employer/jobs/:jobId/applications', element: <JobApplicantsPage /> },
                 ],
+              },
+              {
+                element: <RequireRole allowedRole="Candidate" />,
+                children: [{ path: 'applications', element: <MyApplicationsPage /> }],
               },
             ],
           },

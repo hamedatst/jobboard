@@ -1,37 +1,23 @@
 """Job endpoints: public search and details, and employer job management."""
 
-from typing import Annotated, Any
+from typing import Annotated
 
-from fastapi import APIRouter, Path, Query, status
+from fastapi import APIRouter, Query, status
 
 from app.api.dependencies import CurrentUser, JobServiceDep, OptionalUser
+from app.api.params import UNAUTHENTICATED, JobId, PageNumber, PageSize, error_response
 from app.db.models import Job
 from app.domain.enums import EmploymentType, WorkMode
 from app.domain.jobs import JobSearchCriteria
-from app.domain.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, Page, PageRequest
-from app.schemas.errors import ErrorResponse
+from app.domain.pagination import DEFAULT_PAGE_SIZE, Page, PageRequest
 from app.schemas.jobs import JobCreateRequest, JobListResponse, JobResponse, JobUpdateRequest
 
 router = APIRouter(tags=["jobs"])
 
-# PostgreSQL integer range: larger ids cannot exist, and larger page numbers would overflow
-# the query offset, so both are rejected as invalid input (HTTP 422).
-MAX_INTEGER = 2_147_483_647
-JobId = Annotated[int, Path(ge=1, le=MAX_INTEGER)]
-PageNumber = Annotated[int, Query(ge=1, le=MAX_INTEGER, description="Page number, starting at 1.")]
-PageSize = Annotated[
-    int,
-    Query(ge=1, le=MAX_PAGE_SIZE, description=f"Jobs per page (1-{MAX_PAGE_SIZE})."),
-]
-
-
-def _error(description: str) -> dict[str, Any]:
-    return {"model": ErrorResponse, "description": description}
-
-
-_UNAUTHENTICATED = _error("Missing, invalid, or expired access token.")
-_FORBIDDEN = _error("Only employers may do this, and only for their own jobs.")
-_NOT_FOUND = _error("The job does not exist, or it is closed and not owned by the requester.")
+_FORBIDDEN = error_response("Only employers may do this, and only for their own jobs.")
+_NOT_FOUND = error_response(
+    "The job does not exist, or it is closed and not owned by the requester."
+)
 
 
 def _page_response(page: Page[Job]) -> JobListResponse:
@@ -76,7 +62,7 @@ def search_jobs(
     "/jobs",
     status_code=status.HTTP_201_CREATED,
     summary="Create a job",
-    responses={401: _UNAUTHENTICATED, 403: _FORBIDDEN},
+    responses={401: UNAUTHENTICATED, 403: _FORBIDDEN},
 )
 def create_job(payload: JobCreateRequest, user: CurrentUser, service: JobServiceDep) -> JobResponse:
     return JobResponse.model_validate(service.create_job(user, payload.to_draft()))
@@ -91,7 +77,7 @@ def read_job(job_id: JobId, service: JobServiceDep, viewer: OptionalUser) -> Job
 @router.patch(
     "/jobs/{job_id}",
     summary="Update or close an owned job",
-    responses={401: _UNAUTHENTICATED, 403: _FORBIDDEN, 404: _NOT_FOUND},
+    responses={401: UNAUTHENTICATED, 403: _FORBIDDEN, 404: _NOT_FOUND},
 )
 def update_job(
     job_id: JobId, payload: JobUpdateRequest, user: CurrentUser, service: JobServiceDep
@@ -102,7 +88,7 @@ def update_job(
 @router.get(
     "/employer/jobs",
     summary="List the employer's jobs, including closed ones",
-    responses={401: _UNAUTHENTICATED, 403: _FORBIDDEN},
+    responses={401: UNAUTHENTICATED, 403: _FORBIDDEN},
 )
 def list_employer_jobs(
     user: CurrentUser,

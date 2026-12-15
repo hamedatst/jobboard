@@ -27,3 +27,15 @@ class PermissionDeniedError(DomainError):
 
 class JobNotFoundError(DomainError):
     """The job does not exist, or it is closed and the requester does not own it."""
+
+
+class JobClosedError(DomainError):
+    """The job is closed and does not accept applications."""
+
+
+class ApplicationAlreadyExistsError(DomainError):
+    """The candidate has already applied for this job."""
+
+
+class ApplicationNotFoundError(DomainError):
+    """No application exists with the requested id."""

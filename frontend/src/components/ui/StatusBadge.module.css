@@ -34,3 +34,9 @@
   background-color: var(--color-neutral-bg);
   border-color: var(--color-neutral-border);
 }
+
+.info {
+  color: var(--color-info-text);
+  background-color: var(--color-info-bg);
+  border-color: var(--color-info-border);
+}

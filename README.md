@@ -4,16 +4,18 @@ A small recruitment platform connecting employers and job seekers, built as a **
 monolith** for the thesis experiment described in [`docs/SRS.md`](docs/SRS.md) and
 [`docs/architecture-monolith.md`](docs/architecture-monolith.md).
 
-> **Project status — Milestone M3 (job postings and search).** M1 delivered the technology
+> **Project status — Milestone M4 (applications and review).** M1 delivered the technology
 > stack, the persistent PostgreSQL service with the full SRS schema, the health endpoint, and
 > the frontend foundation. M2 added registration, login, current-user lookup, client-side
-> logout, and the account pages. M3 adds job creation, editing, closing and reopening, the
-> employer job list, public job search with filters and pagination, job details, and the
-> corresponding pages. Applications (API endpoints and pages) follow in a later milestone.
+> logout, and the account pages. M3 added job creation, editing, closing and reopening, the
+> employer job list, public job search, and job details. M4 adds applying for jobs, duplicate
+> prevention, the candidate applications dashboard, the employer applicants list, and
+> application status updates. All seven SRS pages now exist.
 > Verification records and known limitations:
 > [`docs/milestones/M1-local-startup.md`](docs/milestones/M1-local-startup.md),
 > [`docs/milestones/M2-accounts-and-access.md`](docs/milestones/M2-accounts-and-access.md),
-> [`docs/milestones/M3-job-postings-and-search.md`](docs/milestones/M3-job-postings-and-search.md).
+> [`docs/milestones/M3-job-postings-and-search.md`](docs/milestones/M3-job-postings-and-search.md),
+> [`docs/milestones/M4-applications-and-review.md`](docs/milestones/M4-applications-and-review.md).
 
 ## Contents
 
@@ -26,6 +28,7 @@ monolith** for the thesis experiment described in [`docs/SRS.md`](docs/SRS.md) a
 - [Health endpoint](#health-endpoint)
 - [Authentication and access tokens](#authentication-and-access-tokens)
 - [Job postings and search](#job-postings-and-search)
+- [Applications and review](#applications-and-review)
 - [Local development without Docker](#local-development-without-docker)
 - [Testing and quality checks](#testing-and-quality-checks)
 - [Frontend smoke test](#frontend-smoke-test)
@@ -361,6 +364,69 @@ only when the search form is submitted. Candidates who open employer pages see a
 instead; visitors are asked to log in. The header shows **Find jobs** for everyone and
 **My jobs** for employers.
 
+## Applications and review
+
+Candidates apply for published jobs with a cover letter and an optional résumé link; employers
+review the applications to their own jobs and set their status.
+
+| Method | Endpoint                         | Who                            | Success                                   | Errors |
+| ------ | -------------------------------- | ------------------------------ | ----------------------------------------- | ------ |
+| POST   | `/api/jobs/{id}/applications`    | candidates                     | `201` application (status `Submitted`)     | `401`, `403` employer, `404` unknown job, `409` closed job or duplicate, `422` |
+| GET    | `/api/me/applications`           | candidates                     | `200` page of own applications            | `401`, `403` employer, `422` |
+| GET    | `/api/jobs/{id}/applications`    | the employer who owns the job  | `200` page of applicants                  | `401`, `403` candidate/other employer, `404` unknown job, `422` |
+| PATCH  | `/api/applications/{id}/status`  | the employer who owns the job  | `200` updated application                 | `401`, `403` candidate/other employer, `404` unknown application, `422` |
+
+**Application objects** contain `id`, `job_id`, `candidate_id`, `cover_letter`, `resume_url`,
+`status` (`Submitted` | `Reviewed` | `Rejected`), `created_at` (the submission time), and
+`updated_at`. Candidate listings add `job_title`, plus `job_company_name` and `job_status`
+for display; employer listings add `candidate_email` (no other account data). Lists use the
+shared `{items, page, page_size, total}` format with `page` and `page_size` parameters
+(default 1 and 10, page size up to 100), newest first.
+
+- **Validation:** `cover_letter` 20–1,000 characters (surrounding whitespace removed and not
+  counted). `resume_url` may be omitted or `null`; otherwise it must be an absolute `http://`
+  or `https://` URL with a host and no spaces, at most 2,048 characters. It is stored exactly
+  as submitted (trimmed). A `status` in the submission body is ignored: new applications are
+  always `Submitted`.
+- **Duplicates:** one application per candidate and job. The service checks first, and the
+  `uq_applications_job_id_candidate_id` constraint in PostgreSQL rejects concurrent
+  duplicates; both cases return `409` "You have already applied for this job."
+- **Closed jobs** accept no applications (`409` "This job is closed and no longer accepts
+  applications."). Their applications are kept: candidates still see them (with
+  `job_status: "Closed"`) and the owner can still list and review them. Reopening a job
+  accepts applications again.
+- **Status updates:** `PATCH /api/applications/{id}/status` with `{"status": "Reviewed"}`
+  (or `Submitted`, `Rejected`; any change is allowed). Only `status` changes; other fields in
+  the body are ignored.
+
+```bash
+curl -s -X POST http://localhost:8000/api/jobs/1/applications -H "Authorization: Bearer $CANDIDATE_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"cover_letter": "I have five years of experience with Python.", "resume_url": "https://example.com/cv.pdf"}'  # → 201
+curl -s http://localhost:8000/api/me/applications -H "Authorization: Bearer $CANDIDATE_TOKEN"
+curl -s http://localhost:8000/api/jobs/1/applications -H "Authorization: Bearer $EMPLOYER_TOKEN"
+curl -s -X PATCH http://localhost:8000/api/applications/1/status -H "Authorization: Bearer $EMPLOYER_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"status": "Reviewed"}'                                     # → 200
+```
+
+**Frontend pages.**
+
+| Path                             | Page                                     | Access                       |
+| -------------------------------- | ---------------------------------------- | ---------------------------- |
+| `/jobs/:id` (section)            | Apply for this job                       | candidates (visitors: login prompt) |
+| `/applications`                  | Candidate applications dashboard         | candidates                   |
+| `/employer/jobs/:id/applications`| Applicants list for an employer-owned job | employers (own jobs)         |
+
+The job page of a published job shows an **Apply for this job** section: the form for
+candidates, a **Log in to apply** prompt for visitors (returning to the job after login), and
+nothing for employers. After submitting, the form is replaced by a confirmation with a link to
+**My applications** (header link for candidates). There, each application shows the job title,
+company, submission date, and status, and can be expanded to show the cover letter and résumé
+link; closed jobs are marked and not linked (their pages are private to the employer). The
+employer dashboard has an **Applicants** button per job; the applicants page shows each
+applicant's email, submission date, cover letter, résumé link (opens in a new tab), and status,
+with buttons to **Mark as reviewed**, **Reject**, or **Move back to submitted**.
+
 ## Local development without Docker
 
 Run only PostgreSQL in Docker and the applications on the host:
@@ -413,6 +479,19 @@ The unit tests need no database. They cover:
   search parameters → 422, the employer list with closed jobs, and the OpenAPI documentation;
   the job service with in-memory doubles; the job repository's SQL (filters, `ILIKE` with
   escaped wildcards, order, limit/offset, employer list without a status filter);
+- **applications:** submission (201, `Submitted` by default whatever is sent, trimmed cover
+  letter, résumé URL stored as submitted, `null` allowed), duplicates → 409 with nothing stored,
+  employers → 403, guests → 401, closed jobs → 409 and accepted again after reopening, unknown
+  job → 404, 14 invalid bodies → 422 without echoing input (cover letter limits, `ftp:`,
+  `javascript:`, relative, empty, spaced, and over-long URLs) and boundary values accepted; the
+  candidate list (own applications only, job title/company/status, newest first, pagination,
+  applications to closed jobs kept), the employer applicant list (email, cover letter, résumé
+  link, owner only, closed jobs kept, unknown job → 404), status updates (owner only, candidate
+  and other employer → 403, any status, nothing else changes, unknown → 404, invalid → 422,
+  candidate sees the new status), invalid pagination → 422, and the OpenAPI documentation; the
+  application service with in-memory doubles (including a duplicate that slips past the
+  pre-check); the repository's SQL (joins, filters, order, paging, no password hash) and the
+  translation of the unique constraint into a duplicate;
 - password hashing (Argon2id, salted, parameters), token issuing/verification (tampering,
   `alg: none`, other algorithms, missing claims), the user repository's SQL and duplicate
   translation, and the auth service with in-memory test doubles;
@@ -428,7 +507,11 @@ keys, allowed values), defaults, the health endpoint, and the account flows agai
 database (repository lookups ignoring case, the unique-index race path, register → login →
 `/me`, stored Argon2id hashes, and accounts and tokens surviving an application restart), and
 the job flows (search, filters, and pagination in SQL, literal `%`/`_`, edit timestamps,
-closing a job with an existing application (public 404, owner still sees it as *Closed*), and jobs surviving an application restart). They are skipped unless
+closing a job with an existing application (public 404, owner still sees it as *Closed*), and jobs surviving an application restart), and
+the application flows (submit → duplicate 409 → applicants with email → mark as reviewed →
+candidate sees *Reviewed*, the unique constraint rejecting a duplicate that bypasses the
+service check, applications kept and new ones refused after closing, and applications
+surviving an application restart). They are skipped unless
 `TEST_DATABASE_URL` is set, and they refuse to run unless the database name ends in `_test`
 because they reset the schema:
 
@@ -469,7 +552,15 @@ editing only for the owner, return to the search, not found), the
 employer dashboard (statuses, closing with confirmation, failure messages, pagination, notices,
 session end on `401`, candidates and visitors kept out), and the create and edit forms
 (validation and focus, trimmed request, API field errors, connection problems, other
-employers' jobs, closed jobs).
+employers' jobs, closed jobs). For applications they cover the application API functions,
+form validation (cover letter limits, résumé URL rules), applying from the job page (success
+with focus on the confirmation, validation and focus, duplicate and closed-job conflicts, API
+field errors, connection problems, login prompt for visitors returning to the job, no form
+for employers or closed jobs), the candidate dashboard (status, date, closed jobs not linked,
+cover letter and résumé on request, empty state, pagination, retry, session end, employers
+kept out), and the applicants page (email, cover letter, résumé link, marking as reviewed with
+confirmation, failed changes, closed jobs, empty state, other employers' jobs, unknown jobs,
+candidates kept out, never linking non-http résumé addresses).
 
 ## Frontend smoke test
 
@@ -548,6 +639,30 @@ A repeatable manual procedure against the Docker Compose stack (`docker compose 
 29. Responsive and keyboard checks of **Find jobs**, a job page, **My jobs**, and the job form
     at 320, 375, 768, and 1280 px. → No horizontal scrolling or overlap; filters stack on
     narrow screens; every control is reachable with a visible focus ring.
+30. Log out, open a published job, and select **Log in to apply**. Log in as the candidate. →
+    Back on the job page with the **Apply for this job** form.
+31. Select **Submit application** with a 10-character cover letter and `example.com/cv` as the
+    résumé link. → Messages under both fields; focus on *Cover letter*.
+32. Enter a cover letter of at least 20 characters and `https://example.com/cv.pdf`, submit. →
+    "Application submitted" with **View my applications**.
+33. Reload the job page and submit again. → "You have already applied for this job".
+34. Select **My applications** in the header. → The job with its company, "Applied on …", and
+    *Submitted*; **Your application** shows the cover letter and résumé link.
+35. Log in as the employer, open **My jobs**, and select **Applicants** for the job. → The
+    candidate's email, cover letter, **View résumé** link, and *Submitted*.
+36. Select **Mark as reviewed**. → "The application from … is marked as reviewed." and status
+    *Reviewed*. Log in as the candidate again. → **My applications** shows *Reviewed*.
+37. Run `docker compose restart backend` and reload **My applications**. → The application is
+    still listed.
+38. As the employer, close the job. → The applicants page still lists the application with a
+    "This job is closed" notice. As a second candidate, the job no longer appears in **Find
+    jobs**; a stale job page form returns "This job no longer accepts applications".
+39. As the employer, open <http://localhost:8080/applications>; as the candidate, open
+    `/employer/jobs/<id>/applications`. → "This page is for candidates" / "This page is for
+    employers".
+40. Responsive and keyboard checks of the apply form, **My applications**, and the applicants
+    page at 320, 375, 768, and 1280 px. → No horizontal scrolling or overlap; status buttons
+    wrap; every control, including **Your application**, is reachable with a visible focus ring.
 
 ## Technical decisions
 
@@ -602,6 +717,17 @@ A repeatable manual procedure against the Docker Compose stack (`docker compose 
   the expected data size; it does not use an index (see the M3 record).
 - **Search state in the URL** (frontend) instead of component state, so searches can be
   shared, bookmarked, and restored with the back button.
+- **Application duplicates: check plus constraint.** The service refuses a second application
+  before inserting, and the insert runs in a savepoint so that the PostgreSQL unique
+  constraint turns a concurrent duplicate into the same `409` instead of a server error.
+- **Application status changes are unrestricted** between `Submitted`, `Reviewed`, and
+  `Rejected` (the SRS defines no workflow), so employers can correct mistakes.
+- **Résumé URLs are validated but stored verbatim.** Pydantic's `HttpUrl` checks the syntax, but
+  it would normalise the address (e.g. add a trailing slash), so the trimmed original is
+  stored. The frontend also links only `http(s)` addresses, with `rel="noopener noreferrer"`.
+- **Extra display fields.** Candidate listings include `job_company_name` and `job_status`
+  besides the required `job_title` (the SRS allows additional non-sensitive fields), so the
+  dashboard can show the company and avoid linking to closed (private) job pages.
 - **Unique-violation safety net.** Registration checks for an existing email first and inserts
   inside a savepoint; if a concurrent request wins, the `lower(email)` unique index rejects the
   insert and the repository reports the same `409`.
@@ -615,10 +741,12 @@ A repeatable manual procedure against the Docker Compose stack (`docker compose 
 - **Organisation (UI-08, UI-09):**
   `src/components/ui` (reusable presentational components: Button, Card, StatusBadge, Alert,
   PageHeader, PageMessage, FormField/TextField/PasswordField/SelectField/TextAreaField,
-  ChoiceGroup, Pagination, Spinner, LoadingState, icons) · `src/components/layout` (app shell) · `src/features` (feature
+  ChoiceGroup, Pagination, Spinner, StatusBadge with an `info` tone, LoadingState, icons) · `src/components/layout` (app shell) · `src/features` (feature
   components and their hooks, e.g. `features/auth`: provider, route and role guards, forms,
   validation, error messages, token storage; `features/jobs`: search form, job card and facts,
-  job form, validation, URL search parameters, error messages) · `src/pages` (route-level pages) · `src/api` (HTTP client
+  job form, validation, URL search parameters, error messages; `features/applications`:
+  application form and apply section, status labels and tones, résumé link, validation, error
+  messages) · `src/pages` (route-level pages) · `src/api` (HTTP client
   and endpoint functions) · `src/types` (API contract types) · `src/hooks` (shared hooks,
   e.g. `useForm`) · `src/app` (providers and routing) · `src/test` (test utilities).
 - **State and data fetching:** local state with focused custom hooks (e.g.
@@ -638,9 +766,11 @@ A repeatable manual procedure against the Docker Compose stack (`docker compose 
   (never colour alone), a polite live region for status updates, and `prefers-reduced-motion`
   support.
 - **States (UI-06):** loading ("Checking…", "Checking your login…", "Loading jobs…",
-  "Publishing…", "Closing…"), success ("Welcome to JobBoard!", "Job published", "Changes
-  saved", "… is closed"), empty ("No jobs match your search", "You have not posted any jobs
-  yet"), validation, warning ("Your login has expired"), information ("This job is closed"),
+  "Publishing…", "Closing…", "Submitting…", "Marking as reviewed…"), success ("Welcome to
+  JobBoard!", "Job published", "Changes saved", "… is closed", "Application submitted", "… is
+  marked as reviewed"), empty ("No jobs match your search", "You have not posted any jobs
+  yet", "You have not applied for any jobs yet", "No applications yet"), conflict ("You have
+  already applied for this job", "This job no longer accepts applications"), validation, warning ("Your login has expired"), information ("This job is closed"),
   error (incorrect credentials, unreachable API, server problem, no permission — never with
   technical details, with **Try again** where useful), not-found, wrong account type, and an
   unexpected-error page.
