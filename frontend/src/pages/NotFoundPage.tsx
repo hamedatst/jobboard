@@ -12,10 +12,10 @@ export function NotFoundPage() {
             Page not found
           </h1>
           <p className={styles.message}>
-            The page you requested does not exist. Return to the overview page to continue.
+            The page you requested does not exist. Return to the job listings to continue.
           </p>
           <Link to="/" className={styles.linkButton}>
-            Return to overview
+            Browse published jobs
           </Link>
         </div>
       </Card>

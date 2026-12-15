@@ -14,7 +14,7 @@ describe("AppRoutes", () => {
     vi.restoreAllMocks();
   });
 
-  it("loads the overview page with semantic landmarks and displays healthy API status", async () => {
+  it("loads the system status page with semantic landmarks and displays healthy API status", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       new Response(
         JSON.stringify({
@@ -31,7 +31,7 @@ describe("AppRoutes", () => {
     );
 
     render(
-      <MemoryRouter initialEntries={["/"]}>
+      <MemoryRouter initialEntries={["/status"]}>
         <AppRoutes />
       </MemoryRouter>
     );
@@ -80,7 +80,7 @@ describe("AppRoutes", () => {
       );
 
     render(
-      <MemoryRouter initialEntries={["/"]}>
+      <MemoryRouter initialEntries={["/status"]}>
         <AppRoutes />
       </MemoryRouter>
     );
@@ -95,11 +95,11 @@ describe("AppRoutes", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("handles network failures without exposing technical internals", async () => {
+  it("handles network failures on /status without exposing technical internals", async () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new TypeError("Failed to fetch"));
 
     render(
-      <MemoryRouter initialEntries={["/"]}>
+      <MemoryRouter initialEntries={["/status"]}>
         <AppRoutes />
       </MemoryRouter>
     );
@@ -110,14 +110,14 @@ describe("AppRoutes", () => {
     );
   });
 
-  it("renders a 404 page for unknown routes with a working link back home", async () => {
+  it("renders a 404 page for unknown routes with a working link back to published jobs", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(
         JSON.stringify({
-          status: "ok",
-          service: "JobBoard API",
-          database: "connected",
-          timestamp: "2026-12-14T20:50:00+00:00",
+          items: [],
+          page: 1,
+          page_size: 10,
+          total: 0,
         }),
         {
           status: 200,
@@ -134,10 +134,10 @@ describe("AppRoutes", () => {
     );
 
     expect(screen.getByRole("heading", { name: "Page not found" })).toBeInTheDocument();
-    await user.click(screen.getByRole("link", { name: "Return to overview" }));
+    await user.click(screen.getByRole("link", { name: "Browse published jobs" }));
 
     expect(
-      await screen.findByRole("heading", { name: "JobBoard Recruitment Platform" })
+      await screen.findByRole("heading", { name: "Browse Published Jobs" })
     ).toBeInTheDocument();
   });
 });

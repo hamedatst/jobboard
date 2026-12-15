@@ -45,12 +45,39 @@ export function AppLayout({ children }: AppLayoutProps) {
                     isActive ? `${styles.navLink} ${styles.navLinkActive}` : styles.navLink
                   }
                 >
-                  Overview
+                  Jobs
                 </NavLink>
               </li>
 
               {status === "authenticated" && user ? (
                 <>
+                  {user.role === "Employer" && (
+                    <>
+                      <li>
+                        <NavLink
+                          to="/employer/jobs"
+                          end
+                          className={({ isActive }) =>
+                            isActive ? `${styles.navLink} ${styles.navLinkActive}` : styles.navLink
+                          }
+                        >
+                          Manage jobs
+                        </NavLink>
+                      </li>
+                      <li>
+                        <NavLink
+                          to="/employer/jobs/new"
+                          className={({ isActive }) =>
+                            isActive
+                              ? `${styles.navLink} ${styles.navLinkActive}`
+                              : styles.navLinkPrimary
+                          }
+                        >
+                          Post a job
+                        </NavLink>
+                      </li>
+                    </>
+                  )}
                   <li>
                     <NavLink
                       to="/account"
@@ -113,7 +140,7 @@ export function AppLayout({ children }: AppLayoutProps) {
       <footer className={styles.footer}>
         <div className={styles.footerInner}>
           <p>JobBoard Recruitment Platform</p>
-          <p>React, TypeScript, FastAPI, PostgreSQL</p>
+          <Link to="/status">System status</Link>
         </div>
       </footer>
     </div>

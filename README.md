@@ -35,6 +35,11 @@ Authentication follows a stateless, signed bearer access-token model matching `d
 | `POST` | `/api/auth/register` | Public | Register a `Candidate` or `Employer` account (`201` / `409` / `422`) |
 | `POST` | `/api/auth/login` | Public | Authenticate with email/password and issue bearer `access_token` (`200` / `401` / `422`) |
 | `GET` | `/api/auth/me` | Bearer token | Retrieve currently authenticated user (`200` / `401`) |
+| `GET` | `/api/jobs` | Public | Search, filter, sort (newest first), and paginate `Published` jobs (`200` / `422`) |
+| `GET` | `/api/jobs/{id}` | Public | Retrieve complete details for a job posting (`200` / `404`) |
+| `POST` | `/api/jobs` | Employer | Create a new `Published` job posting (`201` / `401` / `403` / `422`) |
+| `PATCH` | `/api/jobs/{id}` | Owning Employer | Edit fields or close an owned job posting (`200` / `401` / `403` / `404` / `422`) |
+| `GET` | `/api/employer/jobs` | Employer | List authenticated employer's own `Published` and `Closed` jobs (`200` / `401` / `403` / `422`) |
 
 ## Prerequisites
 
@@ -167,12 +172,19 @@ docker compose config
 
 After starting the application with `docker compose up --build`:
 
-1. **System health (M1)**: Open `http://localhost:3000`, verify **System Health** displays **Operational** (`200 OK`, PostgreSQL `Connected`), click **Refresh status**, and confirm timestamp updates.
-2. **Registration validation & duplicate handling (M2)**: Click **Register**, submit an invalid email and short password (`< 8` characters), and verify inline validation errors appear. Register a `Candidate` account (e.g., `candidate@example.com`), confirm redirect to `/login` with a success banner, then attempt to register `CANDIDATE@example.com` and confirm a duplicate-email error alert appears (`409`).
-3. **Login & current-user lookup (M2)**: Log in with wrong credentials and verify a clear error alert (`401`). Log in with valid credentials, confirm navigation updates to show **Account**, user email/role, and **Log out**, and confirm `/account` displays your verified account details. Reload the page and confirm session hydration via `GET /api/auth/me` preserves access to `/account`. Click **Verify session** and confirm success feedback.
-4. **Logout & protected route enforcement (M2)**: Click **Log out**, confirm redirect to `/login` and guest navigation state, then navigate directly to `http://localhost:3000/account` and confirm redirect back to `/login`.
-5. **Employer registration & login (M2)**: Register an `Employer` account, log in, and confirm `/account` displays role `Employer`.
-6. **Responsive & accessibility checks**: Verify `/`, `/register`, `/login`, and `/account` at **320 px**, **375 px**, **768 px**, and **1280 px** viewports with zero unintended horizontal overflow, accessible labels, and keyboard navigation (`Tab` / `Shift+Tab` / `Enter` including the **Skip to main content** link).
+1. **System health (M1)**: Open `http://localhost:3000/status` (or click **System status** in the footer), verify **System Health** displays **Operational** (`200 OK`, PostgreSQL `Connected`), click **Refresh status**, and confirm timestamp updates.
+2. **Registration, login, session & logout (M2)**:
+   - Register a `Candidate` account and an `Employer` account via `/register`; verify validation errors on invalid inputs and `409` feedback on case-insensitive duplicate emails.
+   - Log in via `/login`, verify `/account` shows verified details from `GET /api/auth/me`, reload the browser to confirm session persistence, then click **Log out** and verify `/account` redirects back to `/login`.
+3. **Employer job creation, editing, closure & ownership (M3)**:
+   - Log in as an `Employer`, click **Post a job** (`/employer/jobs/new`), verify validation feedback on short title/description, then publish a valid job.
+   - Confirm the job appears on `/employer/jobs` with status `Published` and appears on the public job board `/` ordered newest-first.
+   - Click **Edit** (`/employer/jobs/:id/edit`), update fields, and verify changes appear on `/jobs/:id`.
+   - Click **Close job** on `/employer/jobs`, confirm status changes to `Closed`, confirm it remains listed on `/employer/jobs`, and confirm it no longer appears in public search results on `/`.
+   - Confirm a `Candidate` visiting `/employer/jobs` or `/employer/jobs/new` sees **Access restricted**, and another `Employer` visiting `/employer/jobs/:id/edit` sees **Access restricted**.
+4. **Public browsing, search, filters, details & pagination (M3)**:
+   - As a guest on `/`, search by keyword (`q` matching title or company), filter by `location`, `work_mode`, and `employment_type`, clear filters, open a job detail page `/jobs/:id`, and paginate when more than 10 published jobs exist.
+5. **Responsive & accessibility checks**: Verify `/`, `/jobs/:id`, `/register`, `/login`, `/account`, `/employer/jobs`, `/employer/jobs/new`, and `/status` at **320 px**, **375 px**, **768 px**, and **1280 px** viewports with zero unintended horizontal overflow, accessible form labels, and keyboard navigation (`Tab` / `Shift+Tab` / `Enter` including the **Skip to main content** link).
 
 ## 5. Frontend Libraries and Design Decisions
 
@@ -181,14 +193,14 @@ After starting the application with `docker compose up --build`:
 - **CSS Design Tokens + CSS Modules (`src/styles/tokens.css`, `*.module.css`)**: Coherent high-contrast color palette, accessible form controls (`FormField`, `RoleSelector`), status badges pairing icons with explicit text (never color alone), visible `:focus-visible` indicators, and `prefers-reduced-motion` support.
 - **Vitest + React Testing Library + jsdom**: Automated component and user-flow regression tests.
 
-## 6. Current Scope (M1 + M2) and Known Limitations
+## 6. Current Scope (M1–M3) and Known Limitations
 
-Implemented through M2:
+Implemented through M3:
 
-- **M1**: React + TypeScript, FastAPI layered monolith, PostgreSQL 16 with persistent `pgdata` volume, Alembic `0001_initial_schema` migration, `GET /api/health` (`200`/`503` + recovery), Docker Compose orchestration, and frontend shell/status view.
+- **M1**: React + TypeScript, FastAPI layered monolith, PostgreSQL 16 with persistent `pgdata` volume, Alembic `0001_initial_schema` migration, `GET /api/health` (`200`/`503` + recovery), Docker Compose orchestration, and System Health status view (`/status`).
 - **M2**: `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`, salted `scrypt` password hashing, HS256 JWT access tokens with configurable expiration, reusable backend role/ownership authorization guards (`401`/`403`), client-side logout, and Register, Login, and protected Account frontend pages.
+- **M3**: `GET /api/jobs` (public search, case-insensitive title/company and location filters, exact work mode and employment type filters, newest-first sorting, deterministic pagination), `GET /api/jobs/{id}`, `POST /api/jobs`, `PATCH /api/jobs/{id}` (edit & close with ownership enforcement, no deletion), `GET /api/employer/jobs`, and complete frontend pages for public job browsing, job details, employer job management dashboard, and create/edit job forms.
 
-Not yet implemented (scheduled for subsequent milestones):
+Not yet implemented (scheduled for M4):
 
-- Job publishing, editing, closing, public search/filtering, and `/api/jobs/*` + `/api/employer/jobs` endpoints and frontend pages (M3).
-- Candidate application submission, tracking, employer applicant review, and `/api/jobs/{id}/applications`, `/api/me/applications`, `/api/applications/{id}/status` endpoints and frontend pages (M4).
+- Candidate application submission (`POST /api/jobs/{id}/applications`), candidate applications dashboard (`GET /api/me/applications`), employer applicant review (`GET /api/jobs/{id}/applications`), and application status updates (`PATCH /api/applications/{id}/status`) along with their frontend interfaces.

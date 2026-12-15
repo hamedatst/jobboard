@@ -10,10 +10,12 @@ from app.core.config import Settings, get_settings
 from app.db.models.user import UserRole
 from app.db.session import get_db
 from app.repositories.health_repository import HealthRepository
+from app.repositories.job_repository import JobRepository
 from app.repositories.user_repository import UserRepository
 from app.services.auth_service import AuthenticatedUser, AuthService
 from app.services.exceptions import InvalidTokenError
 from app.services.health_service import HealthService
+from app.services.job_service import JobService
 
 _bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -38,6 +40,14 @@ def get_auth_service(
         secret_key=settings.secret_key,
         access_token_expire_minutes=settings.access_token_expire_minutes,
     )
+
+
+def get_job_service(
+    db: Session = Depends(get_db),
+) -> JobService:
+    """Construct a JobService backed by the request database session."""
+    repository = JobRepository(session=db)
+    return JobService(job_repository=repository)
 
 
 def get_current_user(

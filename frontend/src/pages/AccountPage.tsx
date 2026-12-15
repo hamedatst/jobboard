@@ -1,22 +1,12 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Alert } from "../components/ui/Alert";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { StatusBadge } from "../components/ui/StatusBadge";
 import { useAuth } from "../hooks/useAuth";
+import { formatDateTime } from "../utils/date";
 import styles from "./AccountPage.module.css";
-
-function formatAccountDate(isoTimestamp: string): string {
-  const parsed = new Date(isoTimestamp);
-  if (Number.isNaN(parsed.getTime())) {
-    return isoTimestamp;
-  }
-  return parsed.toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-}
 
 export function AccountPage() {
   const { user, logout, refreshUser } = useAuth();
@@ -124,7 +114,7 @@ export function AccountPage() {
             </div>
             <div className={styles.detailItem}>
               <dt className={styles.detailLabel}>Created</dt>
-              <dd className={styles.detailValue}>{formatAccountDate(user.created_at)}</dd>
+              <dd className={styles.detailValue}>{formatDateTime(user.created_at)}</dd>
             </div>
           </dl>
 
@@ -155,6 +145,13 @@ export function AccountPage() {
             Logging out clears your access token and session state from this browser. Protected
             pages will require you to log in again.
           </p>
+          <div className={styles.actions}>
+            {user.role === "Employer" ? (
+              <Link to="/employer/jobs">Manage my job postings →</Link>
+            ) : (
+              <Link to="/">Browse published jobs →</Link>
+            )}
+          </div>
         </Card>
       </div>
     </div>

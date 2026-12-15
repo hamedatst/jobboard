@@ -33,3 +33,20 @@ export function validateLoginPassword(value: string): string | null {
   }
   return null;
 }
+
+export function validateTextLength(
+  value: string,
+  options: { label: string; min: number; max: number }
+): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return `${options.label} is required.`;
+  }
+  if (trimmed.length < options.min) {
+    return `${options.label} must be at least ${options.min} characters.`;
+  }
+  if (trimmed.length > options.max) {
+    return `${options.label} must be ${options.max} characters or fewer.`;
+  }
+  return null;
+}
