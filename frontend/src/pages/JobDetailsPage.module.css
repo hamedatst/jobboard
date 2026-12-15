@@ -1,0 +1,68 @@
+.page {
+  display: grid;
+  gap: var(--space-6);
+  max-width: var(--content-max);
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  justify-self: start;
+  min-height: var(--control-min-height);
+  font-weight: var(--font-weight-semibold);
+}
+
+.header {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.titleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.title {
+  font-size: var(--font-size-2xl);
+  line-height: var(--line-height-tight);
+  overflow-wrap: anywhere;
+}
+
+.company {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.dates {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.ownerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.descriptionCard {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.sectionTitle {
+  font-size: var(--font-size-xl);
+}
+
+/* Keep the employer's line breaks and paragraphs. */
+.description {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}

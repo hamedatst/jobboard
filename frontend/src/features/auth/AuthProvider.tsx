@@ -129,6 +129,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     endSession('logged-out');
   }, [endSession]);
 
+  const expireSession = useCallback(() => {
+    endSession('expired');
+  }, [endSession]);
+
   const retrySessionCheck = useCallback(() => {
     const stored = readStoredSession();
     setState((current) => {
@@ -142,8 +146,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ state, logIn, logOut, retrySessionCheck }),
-    [state, logIn, logOut, retrySessionCheck],
+    () => ({ state, logIn, logOut, expireSession, retrySessionCheck }),
+    [state, logIn, logOut, expireSession, retrySessionCheck],
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;

@@ -23,3 +23,7 @@ class AuthenticationRequiredError(DomainError):
 
 class PermissionDeniedError(DomainError):
     """The authenticated user's role or ownership does not allow the operation."""
+
+
+class JobNotFoundError(DomainError):
+    """No job exists with the requested id."""

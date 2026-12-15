@@ -19,6 +19,8 @@ export interface AuthContextValue {
   logIn: (credentials: Credentials) => Promise<User>;
   /** Client-side logout: discards the access token and the authenticated user. */
   logOut: () => void;
+  /** Ends the session because the API rejected the token (HTTP 401), e.g. after expiry. */
+  expireSession: () => void;
   /** Verifies an `unverified` session again, e.g. after a connection problem. */
   retrySessionCheck: () => void;
 }

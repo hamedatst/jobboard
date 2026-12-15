@@ -6,17 +6,19 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.api.dependencies import get_auth_service, get_health_service
+from app.api.dependencies import get_auth_service, get_health_service, get_job_service
 from app.core.config import Settings
 from app.domain.enums import UserRole
 from app.main import create_app
 from app.services.auth_service import AuthService
 from app.services.health_service import HealthService
+from app.services.job_service import JobService
 from tests.support import (
     DEFAULT_PASSWORD,
     TEST_JWT_SECRET,
     UNREACHABLE_DATABASE_URL,
     FakeDatabaseAvailability,
+    InMemoryJobStore,
     InMemoryUserStore,
     LogIn,
     RecordingTransaction,
@@ -107,3 +109,12 @@ def log_in(client: TestClient, user_store: InMemoryUserStore) -> LogIn:
         return token
 
     return authenticate
+
+
+@pytest.fixture
+def job_store(app: FastAPI, user_store: InMemoryUserStore) -> InMemoryJobStore:
+    """Serve jobs from memory (accounts too, via ``user_store``) for API tests."""
+    store = InMemoryJobStore()
+    service = JobService(store, RecordingTransaction())
+    app.dependency_overrides[get_job_service] = lambda: service
+    return store

@@ -4,14 +4,16 @@ A small recruitment platform connecting employers and job seekers, built as a **
 monolith** for the thesis experiment described in [`docs/SRS.md`](docs/SRS.md) and
 [`docs/architecture-monolith.md`](docs/architecture-monolith.md).
 
-> **Project status — Milestone M2 (accounts and access).** M1 delivered the technology stack,
-> the persistent PostgreSQL service with the full SRS schema, the health endpoint, and the
-> frontend foundation. M2 adds registration, login, current-user lookup, client-side logout,
-> the access-token approach, role-based authorization rules, and the login, registration, and
-> account pages. Jobs and applications (API endpoints and pages) follow in later milestones.
+> **Project status — Milestone M3 (job postings and search).** M1 delivered the technology
+> stack, the persistent PostgreSQL service with the full SRS schema, the health endpoint, and
+> the frontend foundation. M2 added registration, login, current-user lookup, client-side
+> logout, and the account pages. M3 adds job creation, editing, closing and reopening, the
+> employer job list, public job search with filters and pagination, job details, and the
+> corresponding pages. Applications (API endpoints and pages) follow in a later milestone.
 > Verification records and known limitations:
 > [`docs/milestones/M1-local-startup.md`](docs/milestones/M1-local-startup.md),
-> [`docs/milestones/M2-accounts-and-access.md`](docs/milestones/M2-accounts-and-access.md).
+> [`docs/milestones/M2-accounts-and-access.md`](docs/milestones/M2-accounts-and-access.md),
+> [`docs/milestones/M3-job-postings-and-search.md`](docs/milestones/M3-job-postings-and-search.md).
 
 ## Contents
 
@@ -23,6 +25,7 @@ monolith** for the thesis experiment described in [`docs/SRS.md`](docs/SRS.md) a
 - [Database initialization and migrations](#database-initialization-and-migrations)
 - [Health endpoint](#health-endpoint)
 - [Authentication and access tokens](#authentication-and-access-tokens)
+- [Job postings and search](#job-postings-and-search)
 - [Local development without Docker](#local-development-without-docker)
 - [Testing and quality checks](#testing-and-quality-checks)
 - [Frontend smoke test](#frontend-smoke-test)
@@ -266,8 +269,7 @@ answers wrong passwords and unknown emails with the same `401` message and simil
 `app/api/dependencies.py`: missing, malformed, expired, or forged tokens → `401` with
 `WWW-Authenticate: Bearer`). Role and ownership rules live in the service layer
 (`ensure_role` in `app/services/authorization.py`) and raise `PermissionDeniedError` → `403`.
-M2 has no role-restricted endpoint yet; the job and application endpoints of later milestones
-use these building blocks, and the tests exercise them through a test-only route.
+The job endpoints (below) use these building blocks for the employer role and job ownership.
 
 **Frontend.**
 
@@ -277,11 +279,85 @@ use these building blocks, and the tests exercise them through a test-only route
 - Logging out (header or account page) removes the token and the user and opens the login
   page with a confirmation. Protected pages (currently **My account**) redirect to the login
   page and return there after logging in. Logging out in one tab also logs out other tabs.
+  When a protected API request is rejected with `401`, the session ends in the same way.
 - When the token expires, the frontend ends the session automatically and asks the user to
   log in again.
 - Because a script injected into the page could read `localStorage`, nginx sends a strict
   `Content-Security-Policy` that only allows the application's own scripts and styles.
 - Route guards only shape the interface; the API enforces authentication and permissions.
+
+## Job postings and search
+
+Employers publish jobs; everyone, including guests, can search and read published jobs.
+
+| Method | Endpoint             | Who                        | Success                          | Errors                                       |
+| ------ | -------------------- | -------------------------- | -------------------------------- | -------------------------------------------- |
+| GET    | `/api/jobs`          | anyone                     | `200` page of published jobs     | `422` invalid parameters                     |
+| GET    | `/api/jobs/{id}`     | anyone                     | `200` job (published or closed)  | `404` unknown, `422` invalid id              |
+| POST   | `/api/jobs`          | employers                  | `201` job (status `Published`)   | `401`, `403` candidate, `422`                |
+| PATCH  | `/api/jobs/{id}`     | the employer who owns it   | `200` updated job                | `401`, `403` candidate/other employer, `404`, `422` |
+| GET    | `/api/employer/jobs` | employers                  | `200` page of own jobs (all statuses) | `401`, `403` candidate                  |
+
+**Job fields** (SRS): `title` 3–120 characters, `company_name` 2–100, `description` 30–5,000,
+`location` 2–100, `work_mode` `Remote` | `Hybrid` | `On-site`, `employment_type` `Full-time` |
+`Part-time` | `Internship`. Surrounding whitespace is removed and does not count; lengths are
+counted in Unicode characters. Responses also contain `id`, `employer_id`, `status`
+(`Published` | `Closed`), `created_at`, and `updated_at`.
+
+- **Creating:** new jobs are always `Published`; a `status` in the request body is ignored.
+- **Editing and closing:** `PATCH` changes only the fields it contains (at least one, none
+  `null`). `{"status": "Closed"}` closes a job, `{"status": "Published"}` reopens it. Only the
+  employer who created a job may change it (`403` for anyone else). Jobs are never deleted, so
+  applications stay stored when a job is closed.
+- **Closed jobs** disappear from `GET /api/jobs`, but `GET /api/jobs/{id}` still returns them
+  with `status: "Closed"`. Candidates can then still open jobs they applied to, and the job
+  page explains that the job is closed.
+
+**Search and pagination** (`GET /api/jobs`):
+
+| Parameter         | Meaning                                                              |
+| ----------------- | -------------------------------------------------------------------- |
+| `q`               | case-insensitive substring of the title **or** company name (≤ 200)  |
+| `location`        | case-insensitive substring of the location (≤ 100)                   |
+| `work_mode`       | exact value                                                          |
+| `employment_type` | exact value                                                          |
+| `page`            | page number, from 1 (default 1)                                      |
+| `page_size`       | jobs per page, 1–100 (default 10)                                    |
+
+All given filters must match. Empty `q`/`location` values do not filter, and `%` and `_` match
+literally. Results are ordered by creation time, newest first, with the id as tie-breaker so
+pages never overlap or skip jobs while the data is unchanged. List responses are
+`{"items": [...], "page", "page_size", "total"}`; `total` counts all matches. Invalid values
+(page < 1, page size outside 1–100, unknown enumeration values) return `422`; a page beyond the
+end returns an empty `items` list. `GET /api/employer/jobs` accepts `page` and `page_size`
+in the same way and lists the employer's own jobs in every status.
+
+```bash
+curl -s 'http://localhost:8000/api/jobs?q=engineer&work_mode=Remote&page=1&page_size=10'
+curl -s -X POST http://localhost:8000/api/jobs -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"title": "Backend Engineer", "company_name": "Acme", "location": "Ferrara",
+       "work_mode": "Hybrid", "employment_type": "Full-time",
+       "description": "Build and maintain the services behind our recruitment platform."}'  # → 201
+curl -s -X PATCH http://localhost:8000/api/jobs/1 -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"status": "Closed"}'                           # → 200
+```
+
+**Frontend pages.**
+
+| Path                         | Page                                   | Access          |
+| ---------------------------- | -------------------------------------- | --------------- |
+| `/jobs`                      | Public job listings and search         | everyone        |
+| `/jobs/:id`                  | Job details                            | everyone        |
+| `/employer/jobs`             | Employer job management dashboard      | employers       |
+| `/employer/jobs/new`         | Create job form                        | employers       |
+| `/employer/jobs/:id/edit`    | Edit job form (own jobs only)          | employers       |
+
+The search lives in the URL (`/jobs?q=…&location=…&work_mode=…&employment_type=…&page=…`),
+so results can be bookmarked and the back button restores the previous search. Results change
+only when the search form is submitted. Candidates who open employer pages see an explanation
+instead; visitors are asked to log in. The header shows **Find jobs** for everyone and
+**My jobs** for employers.
 
 ## Local development without Docker
 
@@ -325,6 +401,15 @@ The unit tests need no database. They cover:
   and deleted accounts → 401), client-side logout semantics, 503 without details when
   PostgreSQL is down, and a generic JSON 500;
 - **authorization:** `ensure_role` and the 401 → 403 → 200 chain through a test-only route;
+- **jobs:** creation (201, published by default, whitespace trimmed, every field's limits and
+  allowed values → 422 and boundary values accepted), editing, closing and reopening, role and
+  ownership rules (candidate → 403, other employer → 403 with the job unchanged, guest → 401,
+  unknown job → 404), invalid updates and ids → 422, public details of published and closed
+  jobs, search by text, location, work mode, and employment type (case-insensitive, combined,
+  closed jobs excluded), newest-first order, pagination without gaps or duplicates, invalid
+  search parameters → 422, the employer list with closed jobs, and the OpenAPI documentation;
+  the job service with in-memory doubles; the job repository's SQL (filters, `ILIKE` with
+  escaped wildcards, order, limit/offset, employer list without a status filter);
 - password hashing (Argon2id, salted, parameters), token issuing/verification (tampering,
   `alg: none`, other algorithms, missing claims), the user repository's SQL and duplicate
   translation, and the auth service with in-memory test doubles;
@@ -338,7 +423,9 @@ PostgreSQL integration tests (`tests/integration/`) apply the real migrations an
 live schema, constraints (case-insensitive email, one application per job/candidate, foreign
 keys, allowed values), defaults, the health endpoint, and the account flows against the real
 database (repository lookups ignoring case, the unique-index race path, register → login →
-`/me`, stored Argon2id hashes, and accounts and tokens surviving an application restart). They are skipped unless
+`/me`, stored Argon2id hashes, and accounts and tokens surviving an application restart), and
+the job flows (search, filters, and pagination in SQL, literal `%`/`_`, edit timestamps,
+closing a job with an existing application, and jobs surviving an application restart). They are skipped unless
 `TEST_DATABASE_URL` is set, and they refuse to run unless the database name ends in `_test`
 because they reset the schema:
 
@@ -370,7 +457,15 @@ token storage, the login and registration pages (validation messages and focus, 
 registration, return to the requested page), the account page, session restore (loading,
 rejected token, unreachable API with retry), logout from the header and the account page
 (token and user cleared, protected page requires login again), logout in another tab, token
-expiry, and the header navigation for visitors and logged-in users.
+expiry, and the header navigation for visitors and logged-in users. For jobs they cover the
+job API functions (query strings, field mapping, response validation), job form validation
+and URL search parameters, the listing page (results, search and filters in the URL, clearing,
+empty and no-match states, pagination with focus on the results, retry after errors), the job
+details page (closed jobs, editing only for the owner, return to the search, not found), the
+employer dashboard (statuses, closing with confirmation, failure messages, pagination, notices,
+session end on `401`, candidates and visitors kept out), and the create and edit forms
+(validation and focus, trimmed request, API field errors, connection problems, other
+employers' jobs, closed jobs).
 
 ## Frontend smoke test
 
@@ -418,6 +513,36 @@ A repeatable manual procedure against the Docker Compose stack (`docker compose 
     password** toggle, the account type options (arrow keys), and the submit button are
     reachable with a visible focus ring; error messages are read with their field by a screen
     reader.
+17. Log in as the employer from step 9. → The header shows **Find jobs** and **My jobs**.
+    Select **My jobs**. → "You have not posted any jobs yet" with **Post your first job**.
+18. Select **Post a job** and **Publish job** without filling in anything. → A message under
+    every field, focus on *Job title*. Enter a 10-character description. → "Description must be
+    at least 30 characters."
+19. Fill in a valid job (e.g. *Backend Engineer*, *Acme Corp*, *Ferrara*, *Hybrid*,
+    *Full-time*, a description of a few sentences) and publish. → **My jobs** with "Job
+    published" and the job marked *Published*.
+20. Publish a second job (*Data Analyst*, *Globex*, *Bologna*, *Remote*, *Part-time*).
+21. Log out and select **Find jobs**. → Both jobs, newest first, "Showing 1–2 of 2 jobs".
+22. Search for `acme` (lower case). → Only *Backend Engineer*; the URL contains `?q=acme`.
+    Select **Clear filters**, choose *Work mode: Remote*, and search. → Only *Data Analyst*.
+    Select the browser's back button. → The previous search is shown again.
+23. Open *Backend Engineer*. → The full description, company, location, work mode, employment
+    type, and posting date. **Back to jobs** returns to the search.
+24. Log in as the employer, open **My jobs**, and select **Edit** for *Data Analyst*. Change
+    the title and save. → "Changes saved" and the new title.
+25. Select **Close job** for *Data Analyst*. → "… is closed. It no longer appears in public
+    search." and the status *Closed*. In a private window, **Find jobs** no longer lists it;
+    its address (`/jobs/<id>`) shows "This job is closed".
+26. Log in as the candidate from step 15 and open <http://localhost:8080/employer/jobs>. →
+    "This page is for employers"; the header has no **My jobs** link.
+27. Run `docker compose restart backend` and reload **Find jobs**. → The published job is
+    still listed.
+28. With 11 or more published jobs (create more as the employer): **Find jobs** shows
+    "Showing 1–10 of …" and **Next**; the second page shows the rest and focus moves to
+    "Search results".
+29. Responsive and keyboard checks of **Find jobs**, a job page, **My jobs**, and the job form
+    at 320, 375, 768, and 1280 px. → No horizontal scrolling or overlap; filters stack on
+    narrow screens; every control is reachable with a visible focus ring.
 
 ## Technical decisions
 
@@ -458,6 +583,19 @@ A repeatable manual procedure against the Docker Compose stack (`docker compose 
   failures become `503` and unexpected errors a generic `500`, both without details.
 - **Authorization in the service layer** (`ensure_role`), as the architecture specification
   requires; the API layer only authenticates.
+- **Closed jobs stay readable by id.** The SRS removes closed jobs from search results and
+  treats them as existing resources (applications to a closed job return `409`), so
+  `GET /api/jobs/{id}` returns them with their status instead of `404`.
+- **Partial updates with an explicit allow-list.** `PATCH /api/jobs/{id}` accepts any subset of
+  the editable fields, including `status` for closing and reopening; the service refuses any
+  other field, so `employer_id` and timestamps cannot be changed through the API.
+- **Bounded pagination.** `page_size` is limited to 100 and `page` to the PostgreSQL integer
+  range to keep queries cheap; larger values return `422`. Sorting is fixed to newest first, as
+  the SRS specifies; there are no other sort options.
+- **Search with `ILIKE`.** Substring matching with escaped wildcards is simple and correct for
+  the expected data size; it does not use an index (see the M3 record).
+- **Search state in the URL** (frontend) instead of component state, so searches can be
+  shared, bookmarked, and restored with the back button.
 - **Unique-violation safety net.** Registration checks for an existing email first and inserts
   inside a savepoint; if a concurrent request wins, the `lower(email)` unique index rejects the
   insert and the repository reports the same `409`.
@@ -470,14 +608,16 @@ A repeatable manual procedure against the Docker Compose stack (`docker compose 
   contrast (≥ 4.5:1) and control borders meet 3:1.
 - **Organisation (UI-08, UI-09):**
   `src/components/ui` (reusable presentational components: Button, Card, StatusBadge, Alert,
-  PageHeader, PageMessage, FormField/TextField/PasswordField, ChoiceGroup, Spinner,
-  LoadingState, icons) · `src/components/layout` (app shell) · `src/features` (feature
-  components and their hooks, e.g. `features/auth`: provider, route guard, forms, validation,
-  error messages, token storage) · `src/pages` (route-level pages) · `src/api` (HTTP client
+  PageHeader, PageMessage, FormField/TextField/PasswordField/SelectField/TextAreaField,
+  ChoiceGroup, Pagination, Spinner, LoadingState, icons) · `src/components/layout` (app shell) · `src/features` (feature
+  components and their hooks, e.g. `features/auth`: provider, route and role guards, forms,
+  validation, error messages, token storage; `features/jobs`: search form, job card and facts,
+  job form, validation, URL search parameters, error messages) · `src/pages` (route-level pages) · `src/api` (HTTP client
   and endpoint functions) · `src/types` (API contract types) · `src/hooks` (shared hooks,
   e.g. `useForm`) · `src/app` (providers and routing) · `src/test` (test utilities).
 - **State and data fetching:** local state with focused custom hooks (e.g.
-  `useServiceHealth`, `useForm`). Authentication state is shared through React context
+  `useServiceHealth`, `useForm`, and `useRemoteData`, which loads data for a key, cancels
+  outdated requests, and offers a retry). Authentication state is shared through React context
   (`AuthProvider`, `useAuth`) as an explicit state machine: `restoring` → `authenticated` /
   `anonymous` / `unverified`. No global state library is needed. API responses are validated
   with type guards instead of unchecked casts.
@@ -491,10 +631,13 @@ A repeatable manual procedure against the Docker Compose stack (`docker compose 
   focus ring on all controls, 44 px minimum control height, status conveyed by text and icon
   (never colour alone), a polite live region for status updates, and `prefers-reduced-motion`
   support.
-- **States (UI-06):** loading ("Checking…", "Checking your login…", "Logging in…"),
-  success ("Welcome to JobBoard!", "You have logged out"), validation, warning ("Your login
-  has expired"), error (incorrect credentials, unreachable API, server problem — never with
-  technical details), not-found, and an unexpected-error page.
+- **States (UI-06):** loading ("Checking…", "Checking your login…", "Loading jobs…",
+  "Publishing…", "Closing…"), success ("Welcome to JobBoard!", "Job published", "Changes
+  saved", "… is closed"), empty ("No jobs match your search", "You have not posted any jobs
+  yet"), validation, warning ("Your login has expired"), information ("This job is closed"),
+  error (incorrect credentials, unreachable API, server problem, no permission — never with
+  technical details, with **Try again** where useful), not-found, wrong account type, and an
+  unexpected-error page.
 - **Dependencies:** runtime — `react`, `react-dom`, `react-router`. Development — Vite,
   TypeScript, Vitest, jsdom, Testing Library, axe-core, ESLint (typescript-eslint,
   react-hooks, react-refresh, `eslint-plugin-jsx-a11y-x`), Prettier.

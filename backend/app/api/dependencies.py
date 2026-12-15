@@ -13,9 +13,11 @@ from app.db.database import Database
 from app.db.models import User
 from app.domain.errors import AuthenticationRequiredError
 from app.repositories.health_repository import HealthRepository
+from app.repositories.job_repository import JobRepository
 from app.repositories.user_repository import UserRepository
 from app.services.auth_service import AuthService
 from app.services.health_service import HealthService
+from app.services.job_service import JobService
 
 
 def get_database(request: Request) -> Database:
@@ -78,3 +80,10 @@ def get_current_user(
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+def get_job_service(session: DbSession) -> JobService:
+    return JobService(JobRepository(session), session)
+
+
+JobServiceDep = Annotated[JobService, Depends(get_job_service)]

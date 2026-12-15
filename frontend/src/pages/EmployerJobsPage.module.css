@@ -1,0 +1,105 @@
+.page {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.newJob {
+  flex-shrink: 0;
+}
+
+.messages:empty {
+  display: none;
+}
+
+.listSection {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.listTitle {
+  font-size: var(--font-size-xl);
+}
+
+.count {
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-regular);
+}
+
+.list {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+@media (min-width: 48rem) {
+  .item {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+  }
+}
+
+.itemMain {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.itemHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.itemTitle {
+  font-size: var(--font-size-lg);
+  line-height: var(--line-height-tight);
+  overflow-wrap: anywhere;
+}
+
+.company {
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.posted {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.itemActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+}
+
+.emptyTitle {
+  font-size: var(--font-size-lg);
+}

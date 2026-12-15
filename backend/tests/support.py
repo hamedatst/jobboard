@@ -1,14 +1,17 @@
 """Test doubles and constants shared across backend tests."""
 
 from collections.abc import Callable
-from datetime import UTC, datetime
+from dataclasses import asdict
+from datetime import UTC, datetime, timedelta
 
 from argon2 import PasswordHasher as Argon2PasswordHasher
 
 from app.core.passwords import PasswordHasher
-from app.db.models import User
-from app.domain.enums import UserRole
+from app.db.models import Job, User
+from app.domain.enums import JobStatus, UserRole
 from app.domain.errors import EmailAlreadyRegisteredError
+from app.domain.jobs import JobDraft, JobSearchCriteria
+from app.domain.pagination import Page, PageRequest
 
 # Nothing listens on the discard port, so connections fail quickly without a real database.
 UNREACHABLE_DATABASE_URL = "postgresql://jobboard:not-a-real-secret@127.0.0.1:9/jobboard"
@@ -79,3 +82,57 @@ class RecordingTransaction:
 
     def commit(self) -> None:
         self.commits += 1
+
+
+class InMemoryJobStore:
+    """Stand-in for ``JobRepository`` with the same filtering, ordering, and paging rules."""
+
+    def __init__(self) -> None:
+        self.jobs: list[Job] = []
+        self._clock = datetime(2026, 1, 1, tzinfo=UTC)
+
+    def _tick(self) -> datetime:
+        self._clock += timedelta(minutes=1)
+        return self._clock
+
+    def add(self, *, employer_id: int, draft: JobDraft) -> Job:
+        now = self._tick()
+        job = Job(
+            id=len(self.jobs) + 1,
+            employer_id=employer_id,
+            status=JobStatus.PUBLISHED,
+            created_at=now,
+            updated_at=now,
+            **asdict(draft),
+        )
+        self.jobs.append(job)
+        return job
+
+    def get_by_id(self, job_id: int) -> Job | None:
+        return next((job for job in self.jobs if job.id == job_id), None)
+
+    def save(self, job: Job) -> Job:
+        job.updated_at = self._tick()
+        return job
+
+    def search_published(self, criteria: JobSearchCriteria, request: PageRequest) -> Page[Job]:
+        def matches(job: Job) -> bool:
+            text = (criteria.text or "").lower()
+            return (
+                job.status is JobStatus.PUBLISHED
+                and (text in job.title.lower() or text in job.company_name.lower())
+                and (criteria.location or "").lower() in job.location.lower()
+                and criteria.work_mode in (None, job.work_mode)
+                and criteria.employment_type in (None, job.employment_type)
+            )
+
+        return self._page([job for job in self.jobs if matches(job)], request)
+
+    def list_by_employer(self, employer_id: int, request: PageRequest) -> Page[Job]:
+        return self._page([job for job in self.jobs if job.employer_id == employer_id], request)
+
+    @staticmethod
+    def _page(jobs: list[Job], request: PageRequest) -> Page[Job]:
+        ordered = sorted(jobs, key=lambda job: (job.created_at, job.id), reverse=True)
+        items = ordered[request.offset : request.offset + request.page_size]
+        return Page(items=items, total=len(ordered), request=request)

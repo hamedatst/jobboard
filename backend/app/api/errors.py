@@ -18,6 +18,7 @@ from app.domain.errors import (
     DomainError,
     EmailAlreadyRegisteredError,
     InvalidCredentialsError,
+    JobNotFoundError,
     PermissionDeniedError,
 )
 
@@ -52,6 +53,10 @@ DOMAIN_ERROR_MAPPINGS: dict[type[DomainError], ErrorMapping] = {
     PermissionDeniedError: ErrorMapping(
         status.HTTP_403_FORBIDDEN,
         "You do not have permission to perform this action.",
+    ),
+    JobNotFoundError: ErrorMapping(
+        status.HTTP_404_NOT_FOUND,
+        "The requested job was not found.",
     ),
 }
 

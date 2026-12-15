@@ -1,8 +1,13 @@
 import type { RouteObject } from 'react-router';
 import { AppLayout } from '../components/layout/AppLayout';
 import { RequireAuth } from '../features/auth/RequireAuth';
+import { RequireRole } from '../features/auth/RequireRole';
 import { AccountPage } from '../pages/AccountPage';
+import { EmployerJobsPage } from '../pages/EmployerJobsPage';
 import { HomePage } from '../pages/HomePage';
+import { JobDetailsPage } from '../pages/JobDetailsPage';
+import { EditJobPage, NewJobPage } from '../pages/JobFormPages';
+import { JobsPage } from '../pages/JobsPage';
 import { LoginPage } from '../pages/LoginPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { RegisterPage } from '../pages/RegisterPage';
@@ -24,9 +29,21 @@ export const routes: RouteObject[] = [
           { index: true, element: <HomePage /> },
           { path: 'login', element: <LoginPage /> },
           { path: 'register', element: <RegisterPage /> },
+          { path: 'jobs', element: <JobsPage /> },
+          { path: 'jobs/:jobId', element: <JobDetailsPage /> },
           {
             element: <RequireAuth />,
-            children: [{ path: 'account', element: <AccountPage /> }],
+            children: [
+              { path: 'account', element: <AccountPage /> },
+              {
+                element: <RequireRole allowedRole="Employer" />,
+                children: [
+                  { path: 'employer/jobs', element: <EmployerJobsPage /> },
+                  { path: 'employer/jobs/new', element: <NewJobPage /> },
+                  { path: 'employer/jobs/:jobId/edit', element: <EditJobPage /> },
+                ],
+              },
+            ],
           },
           { path: '*', element: <NotFoundPage /> },
         ],

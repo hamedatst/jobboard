@@ -3,3 +3,9 @@
   gap: var(--space-6);
   max-width: var(--content-max);
 }
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}

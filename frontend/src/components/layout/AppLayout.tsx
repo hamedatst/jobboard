@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { Outlet } from 'react-router';
 import { AccountNavigation } from '../../features/auth/AccountNavigation';
+import { MainNavigation } from '../../features/auth/MainNavigation';
 import { useFocusOnNavigation } from '../../hooks/useFocusOnNavigation';
 import { Container } from './Container';
 import { SiteFooter } from './SiteFooter';
@@ -18,7 +19,14 @@ export function AppLayout() {
   return (
     <div className={styles.shell}>
       <SkipLink targetId={MAIN_CONTENT_ID} />
-      <SiteHeader navigation={<AccountNavigation />} />
+      <SiteHeader
+        navigation={
+          <>
+            <MainNavigation />
+            <AccountNavigation />
+          </>
+        }
+      />
       <main id={MAIN_CONTENT_ID} ref={mainRef} tabIndex={-1} className={styles.main}>
         <Container>
           <Outlet />
