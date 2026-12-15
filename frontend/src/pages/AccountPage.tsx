@@ -114,7 +114,9 @@ export function AccountPage() {
             </div>
             <div className={styles.detailItem}>
               <dt className={styles.detailLabel}>Created</dt>
-              <dd className={styles.detailValue}>{formatDateTime(user.created_at)}</dd>
+              <dd className={styles.detailValue}>
+                <time dateTime={user.created_at}>{formatDateTime(user.created_at)}</time>
+              </dd>
             </div>
           </dl>
 

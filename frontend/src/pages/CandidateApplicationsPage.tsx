@@ -159,7 +159,12 @@ export function CandidateApplicationsPage() {
                 <p className={styles.coverLetter}>{application.cover_letter}</p>
 
                 <div className={styles.cardFooter}>
-                  <span>Submitted {formatDateTime(application.created_at)}</span>
+                  <span>
+                    Submitted{" "}
+                    <time dateTime={application.created_at}>
+                      {formatDateTime(application.created_at)}
+                    </time>
+                  </span>
                   {application.resume_url ? (
                     <a
                       href={application.resume_url}

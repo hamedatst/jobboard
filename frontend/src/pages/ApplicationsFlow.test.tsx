@@ -212,6 +212,10 @@ describe("M4 application submission, candidate tracking, and employer review", (
     expect(await screen.findByText("Full-Stack Engineer")).toBeInTheDocument();
     expect(screen.getByText("Reviewed")).toBeInTheDocument();
     expect(screen.getByText("Job closed")).toBeInTheDocument();
+    const candidateArticle = screen.getByRole("article");
+    const submittedTime = candidateArticle.querySelector("time");
+    expect(submittedTime).not.toBeNull();
+    expect(submittedTime).toHaveAttribute("datetime", "2026-12-15T12:00:00+00:00");
     expect(screen.getByRole("link", { name: "Open résumé link" })).toHaveAttribute(
       "href",
       "https://example.com/cv.pdf"
@@ -285,6 +289,9 @@ describe("M4 application submission, candidate tracking, and employer review", (
       await screen.findByRole("heading", { name: "Applicants — Full-Stack Engineer" })
     ).toBeInTheDocument();
     expect(screen.getByText("applicant@example.com")).toBeInTheDocument();
+    const applicantTime = screen.getByRole("article").querySelector("time");
+    expect(applicantTime).not.toBeNull();
+    expect(applicantTime).toHaveAttribute("datetime", "2026-12-15T12:00:00+00:00");
     expect(
       screen.getByRole("link", { name: "https://example.com/applicant-cv.pdf" })
     ).toBeInTheDocument();

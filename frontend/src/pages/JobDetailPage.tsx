@@ -161,7 +161,9 @@ export function JobDetailPage() {
           </div>
           <div className={styles.metaItem}>
             <dt className={styles.metaLabel}>Posted</dt>
-            <dd className={styles.metaValue}>{formatDateTime(job.created_at)}</dd>
+            <dd className={styles.metaValue}>
+              <time dateTime={job.created_at}>{formatDateTime(job.created_at)}</time>
+            </dd>
           </div>
         </dl>
 

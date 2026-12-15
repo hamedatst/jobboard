@@ -84,7 +84,9 @@ export function SystemStatusCard({ state, onRefresh }: SystemStatusCardProps) {
             </div>
             <div className={styles.detailItem}>
               <dt className={styles.detailLabel}>Last checked</dt>
-              <dd className={styles.detailValue}>{formatTimestamp(state.data.timestamp)}</dd>
+              <dd className={styles.detailValue}>
+                <time dateTime={state.data.timestamp}>{formatTimestamp(state.data.timestamp)}</time>
+              </dd>
             </div>
           </dl>
         </>
@@ -111,7 +113,9 @@ export function SystemStatusCard({ state, onRefresh }: SystemStatusCardProps) {
             </div>
             <div className={styles.detailItem}>
               <dt className={styles.detailLabel}>Last checked</dt>
-              <dd className={styles.detailValue}>{formatTimestamp(state.data.timestamp)}</dd>
+              <dd className={styles.detailValue}>
+                <time dateTime={state.data.timestamp}>{formatTimestamp(state.data.timestamp)}</time>
+              </dd>
             </div>
           </dl>
         </>

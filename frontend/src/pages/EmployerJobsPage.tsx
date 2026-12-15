@@ -207,8 +207,8 @@ export function EmployerJobsPage() {
 
                 <div className={styles.rowFooter}>
                   <span className={styles.timestamps}>
-                    Posted {formatDateTime(job.created_at)} · Updated{" "}
-                    {formatDateTime(job.updated_at)}
+                    Posted <time dateTime={job.created_at}>{formatDateTime(job.created_at)}</time> ·
+                    Updated <time dateTime={job.updated_at}>{formatDateTime(job.updated_at)}</time>
                   </span>
 
                   <div className={styles.rowActions}>
