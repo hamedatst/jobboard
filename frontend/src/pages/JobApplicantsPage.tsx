@@ -6,12 +6,16 @@ import { fetchJobById } from "../api/jobs";
 import { ApplicationStatusBadge } from "../components/applications/ApplicationStatusBadge";
 import { Alert } from "../components/ui/Alert";
 import { Button } from "../components/ui/Button";
+import { ButtonLink } from "../components/ui/ButtonLink";
 import { Card } from "../components/ui/Card";
+import { EmptyState } from "../components/ui/EmptyState";
+import { LoadingState } from "../components/ui/LoadingState";
+import { PageHeader } from "../components/ui/PageHeader";
 import { Pagination } from "../components/ui/Pagination";
 import { SelectField } from "../components/ui/SelectField";
-import { Spinner } from "../components/ui/Spinner";
 import { StatusBadge } from "../components/ui/StatusBadge";
 import { useAuth } from "../hooks/useAuth";
+import { usePageTitle } from "../hooks/usePageTitle";
 import {
   APPLICATION_STATUSES,
   type ApplicationStatus,
@@ -19,21 +23,17 @@ import {
 } from "../types/application";
 import type { Job } from "../types/job";
 import { formatDateTime } from "../utils/date";
+import { parsePositivePage } from "../utils/pagination";
 import styles from "./JobApplicantsPage.module.css";
 
 const DEFAULT_PAGE_SIZE = 10;
 const STATUS_OPTIONS = APPLICATION_STATUSES.map((status) => ({ value: status, label: status }));
 
-function parsePage(raw: string | null): number {
-  const parsed = Number(raw);
-  return Number.isInteger(parsed) && parsed >= 1 ? parsed : 1;
-}
-
 export function JobApplicantsPage() {
   const { id } = useParams();
   const { token } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-  const page = parsePage(searchParams.get("page"));
+  const page = parsePositivePage(searchParams.get("page"));
 
   const [job, setJob] = useState<Job | null>(null);
   const [applicants, setApplicants] = useState<EmployerApplicant[]>([]);
@@ -47,6 +47,8 @@ export function JobApplicantsPage() {
   const [savingId, setSavingId] = useState<number | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  usePageTitle(job ? `Applicants — ${job.title}` : "Job Applicants");
 
   useEffect(() => {
     if (!id) {
@@ -157,12 +159,7 @@ export function JobApplicantsPage() {
   if (isLoading) {
     return (
       <div className={styles.page}>
-        <Card aria-busy="true">
-          <div className={styles.loadingBox}>
-            <Spinner label="Loading applicants" />
-            <span>Loading applicants…</span>
-          </div>
-        </Card>
+        <LoadingState label="Loading applicants" message="Loading applicants…" />
       </div>
     );
   }
@@ -177,9 +174,7 @@ export function JobApplicantsPage() {
             account.
           </Alert>
           <div className={styles.actions}>
-            <Link to="/employer/jobs" className={styles.linkButton}>
-              Back to my jobs
-            </Link>
+            <ButtonLink to="/employer/jobs">Back to my jobs</ButtonLink>
           </div>
         </Card>
       </div>
@@ -193,9 +188,7 @@ export function JobApplicantsPage() {
           <h1 className={styles.title}>Job posting not found</h1>
           <p className={styles.subtitle}>The requested job posting does not exist.</p>
           <div className={styles.actions}>
-            <Link to="/employer/jobs" className={styles.linkButton}>
-              Back to my jobs
-            </Link>
+            <ButtonLink to="/employer/jobs">Back to my jobs</ButtonLink>
           </div>
         </Card>
       </div>
@@ -221,23 +214,18 @@ export function JobApplicantsPage() {
         ← Back to my jobs
       </Link>
 
-      <div className={styles.header}>
-        <div className={styles.headingGroup}>
-          <h1 className={styles.title}>
-            Applicants{job ? ` — ${job.title}` : ""}
-          </h1>
-          <p className={styles.subtitle}>
-            {job ? `${job.company_name} · ` : ""}
-            {total === 1 ? "1 applicant" : `${total} applicants`}
-          </p>
-        </div>
-        {job && (
-          <StatusBadge
-            tone={job.status === "Published" ? "success" : "warning"}
-            label={job.status}
-          />
-        )}
-      </div>
+      <PageHeader
+        title={`Applicants${job ? ` — ${job.title}` : ""}`}
+        subtitle={`${job ? `${job.company_name} · ` : ""}${total === 1 ? "1 applicant" : `${total} applicants`}`}
+        trailing={
+          job ? (
+            <StatusBadge
+              tone={job.status === "Published" ? "success" : "warning"}
+              label={job.status}
+            />
+          ) : undefined
+        }
+      />
 
       {actionSuccess && (
         <Alert variant="success" title="Status updated">
@@ -252,12 +240,10 @@ export function JobApplicantsPage() {
       )}
 
       {applicants.length === 0 ? (
-        <Card>
-          <h2 className={styles.emptyTitle}>No applications received yet</h2>
-          <p className={styles.emptyBody}>
-            Candidate applications submitted for this job posting will appear here for review.
-          </p>
-        </Card>
+        <EmptyState
+          title="No applications received yet"
+          description="Candidate applications submitted for this job posting will appear here for review."
+        />
       ) : (
         <>
           <section aria-label="Job applicants" className={styles.list}>

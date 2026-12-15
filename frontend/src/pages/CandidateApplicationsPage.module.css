@@ -4,52 +4,6 @@
   gap: var(--space-5);
 }
 
-.header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.headingGroup {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.title {
-  font-size: var(--text-2xl);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--color-text-primary);
-}
-
-.subtitle {
-  font-size: var(--text-sm);
-  color: var(--color-text-secondary);
-}
-
-.primaryLink {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 2.75rem;
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-md);
-  background-color: var(--color-brand);
-  color: var(--color-on-brand);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.primaryLink:hover {
-  background-color: var(--color-brand-hover);
-  color: var(--color-on-brand);
-}
-
 .list {
   display: flex;
   flex-direction: column;
@@ -131,30 +85,4 @@
 .resumeLink {
   font-size: var(--text-sm);
   font-weight: 600;
-}
-
-.loadingBox {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  color: var(--color-text-secondary);
-  font-size: var(--text-sm);
-}
-
-.emptyState {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-3);
-}
-
-.emptyTitle {
-  font-size: var(--text-lg);
-  font-weight: 700;
-  color: var(--color-text-primary);
-}
-
-.emptyBody {
-  font-size: var(--text-sm);
-  color: var(--color-text-secondary);
 }

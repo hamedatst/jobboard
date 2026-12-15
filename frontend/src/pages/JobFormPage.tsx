@@ -4,9 +4,11 @@ import { ApiError, extractApiErrorMessage } from "../api/client";
 import { createJob, fetchJobById, updateJob } from "../api/jobs";
 import { JobForm, type JobFormValues } from "../components/jobs/JobForm";
 import { Alert } from "../components/ui/Alert";
+import { ButtonLink } from "../components/ui/ButtonLink";
 import { Card } from "../components/ui/Card";
-import { Spinner } from "../components/ui/Spinner";
+import { LoadingState } from "../components/ui/LoadingState";
 import { useAuth } from "../hooks/useAuth";
+import { usePageTitle } from "../hooks/usePageTitle";
 import type { Job } from "../types/job";
 import styles from "./JobFormPage.module.css";
 
@@ -25,6 +27,8 @@ export interface JobFormPageProps {
 }
 
 export function JobFormPage({ mode }: JobFormPageProps) {
+  usePageTitle(mode === "create" ? "Post a New Job" : "Edit Job Posting");
+
   const { id } = useParams();
   const { token, user } = useAuth();
   const navigate = useNavigate();
@@ -150,12 +154,7 @@ export function JobFormPage({ mode }: JobFormPageProps) {
   if (isLoadingJob) {
     return (
       <div className={styles.page}>
-        <Card aria-busy="true">
-          <div className={styles.loadingBox}>
-            <Spinner label="Loading job details" />
-            <span>Loading job posting…</span>
-          </div>
-        </Card>
+        <LoadingState label="Loading job details" message="Loading job posting…" />
       </div>
     );
   }
@@ -167,9 +166,7 @@ export function JobFormPage({ mode }: JobFormPageProps) {
           <h1 className={styles.title}>Job posting not found</h1>
           <p className={styles.subtitle}>The job posting you requested could not be found.</p>
           <div className={styles.actions}>
-            <Link to="/employer/jobs" className={styles.linkButton}>
-              Back to my jobs
-            </Link>
+            <ButtonLink to="/employer/jobs">Back to my jobs</ButtonLink>
           </div>
         </Card>
       </div>
@@ -185,9 +182,7 @@ export function JobFormPage({ mode }: JobFormPageProps) {
             You can only edit job postings created by your own employer account.
           </Alert>
           <div className={styles.actions}>
-            <Link to="/employer/jobs" className={styles.linkButton}>
-              Back to my jobs
-            </Link>
+            <ButtonLink to="/employer/jobs">Back to my jobs</ButtonLink>
           </div>
         </Card>
       </div>

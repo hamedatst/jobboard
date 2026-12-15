@@ -4,26 +4,28 @@ import { fetchMyApplications } from "../api/applications";
 import { extractApiErrorMessage } from "../api/client";
 import { ApplicationStatusBadge } from "../components/applications/ApplicationStatusBadge";
 import { Alert } from "../components/ui/Alert";
+import { ButtonLink } from "../components/ui/ButtonLink";
 import { Card } from "../components/ui/Card";
+import { EmptyState } from "../components/ui/EmptyState";
+import { LoadingState } from "../components/ui/LoadingState";
+import { PageHeader } from "../components/ui/PageHeader";
 import { Pagination } from "../components/ui/Pagination";
-import { Spinner } from "../components/ui/Spinner";
 import { StatusBadge } from "../components/ui/StatusBadge";
 import { useAuth } from "../hooks/useAuth";
+import { usePageTitle } from "../hooks/usePageTitle";
 import type { CandidateApplication } from "../types/application";
 import { formatDateTime } from "../utils/date";
+import { parsePositivePage } from "../utils/pagination";
 import styles from "./CandidateApplicationsPage.module.css";
 
 const DEFAULT_PAGE_SIZE = 10;
 
-function parsePage(raw: string | null): number {
-  const parsed = Number(raw);
-  return Number.isInteger(parsed) && parsed >= 1 ? parsed : 1;
-}
-
 export function CandidateApplicationsPage() {
+  usePageTitle("My Applications");
+
   const { token } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-  const page = parsePage(searchParams.get("page"));
+  const page = parsePositivePage(searchParams.get("page"));
 
   const [applications, setApplications] = useState<CandidateApplication[]>([]);
   const [total, setTotal] = useState(0);
@@ -87,17 +89,11 @@ export function CandidateApplicationsPage() {
 
   return (
     <div className={styles.page}>
-      <div className={styles.header}>
-        <div className={styles.headingGroup}>
-          <h1 className={styles.title}>My Applications</h1>
-          <p className={styles.subtitle}>
-            Track the submission date and current review status of your job applications.
-          </p>
-        </div>
-        <Link to="/" className={styles.primaryLink}>
-          Browse published jobs
-        </Link>
-      </div>
+      <PageHeader
+        title="My Applications"
+        subtitle="Track the submission date and current review status of your job applications."
+        trailing={<ButtonLink to="/">Browse published jobs</ButtonLink>}
+      />
 
       {errorMessage && (
         <Alert variant="error" title="Could not load applications">
@@ -106,27 +102,18 @@ export function CandidateApplicationsPage() {
       )}
 
       {isLoading && (
-        <Card aria-busy="true">
-          <div className={styles.loadingBox}>
-            <Spinner label="Loading your applications" />
-            <span>Loading your submitted applications…</span>
-          </div>
-        </Card>
+        <LoadingState
+          label="Loading your applications"
+          message="Loading your submitted applications…"
+        />
       )}
 
       {!isLoading && !errorMessage && applications.length === 0 && (
-        <Card>
-          <div className={styles.emptyState}>
-            <h2 className={styles.emptyTitle}>No applications submitted yet</h2>
-            <p className={styles.emptyBody}>
-              Explore published job opportunities and submit an application to track your progress
-              here.
-            </p>
-            <Link to="/" className={styles.primaryLink}>
-              Browse published jobs
-            </Link>
-          </div>
-        </Card>
+        <EmptyState
+          title="No applications submitted yet"
+          description="Explore published job opportunities and submit an application to track your progress here."
+          action={<ButtonLink to="/">Browse published jobs</ButtonLink>}
+        />
       )}
 
       {!isLoading && !errorMessage && applications.length > 0 && (

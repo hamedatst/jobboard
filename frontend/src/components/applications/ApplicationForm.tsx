@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
 import { submitApplication } from "../../api/applications";
 import { ApiError, extractApiErrorMessage } from "../../api/client";
 import { validateOptionalHttpUrl, validateTextLength } from "../../utils/validation";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
+import { ButtonLink } from "../ui/ButtonLink";
 import { Card } from "../ui/Card";
 import { FormField } from "../ui/FormField";
 import { TextAreaField } from "../ui/TextAreaField";
@@ -87,9 +87,7 @@ export function ApplicationForm({ jobId, jobTitle, token }: ApplicationFormProps
         <Alert variant="success" title="Application submitted">
           <p>Your application has been recorded with status Submitted.</p>
           <div className={styles.successActions}>
-            <Link to="/applications" className={styles.linkButton}>
-              View my applications
-            </Link>
+            <ButtonLink to="/applications">View my applications</ButtonLink>
           </div>
         </Alert>
       ) : (

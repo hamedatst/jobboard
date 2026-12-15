@@ -4,10 +4,12 @@ import { ApiError, extractApiErrorMessage } from "../api/client";
 import { fetchJobById } from "../api/jobs";
 import { ApplicationForm } from "../components/applications/ApplicationForm";
 import { Alert } from "../components/ui/Alert";
+import { ButtonLink } from "../components/ui/ButtonLink";
 import { Card } from "../components/ui/Card";
-import { Spinner } from "../components/ui/Spinner";
+import { LoadingState } from "../components/ui/LoadingState";
 import { StatusBadge } from "../components/ui/StatusBadge";
 import { useAuth } from "../hooks/useAuth";
+import { usePageTitle } from "../hooks/usePageTitle";
 import type { Job } from "../types/job";
 import { formatDateTime } from "../utils/date";
 import { getLastJobsSearchUrl, isSafeInternalPath } from "../utils/navigationState";
@@ -33,6 +35,8 @@ export function JobDetailPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  usePageTitle(job ? `${job.title} at ${job.company_name}` : "Job Details");
 
   useEffect(() => {
     if (!id) {
@@ -85,12 +89,7 @@ export function JobDetailPage() {
   if (isLoading) {
     return (
       <div className={styles.page}>
-        <Card aria-busy="true">
-          <div className={styles.loadingBox}>
-            <Spinner label="Loading job details" />
-            <span>Loading job details…</span>
-          </div>
-        </Card>
+        <LoadingState label="Loading job details" message="Loading job details…" />
       </div>
     );
   }
@@ -106,9 +105,7 @@ export function JobDetailPage() {
             This job posting does not exist or may have an invalid identifier.
           </p>
           <div className={styles.errorActions}>
-            <Link to="/" className={styles.actionLink}>
-              Browse published jobs
-            </Link>
+            <ButtonLink to="/">Browse published jobs</ButtonLink>
           </div>
         </Card>
       </div>
@@ -189,19 +186,18 @@ export function JobDetailPage() {
 
         {isOwner && (
           <div className={styles.ownerActions}>
-            <Link to={`/employer/jobs/${job.id}/applicants`} className={styles.actionLink}>
-              View applicants
-            </Link>
-            <Link to={`/employer/jobs/${job.id}/edit`} className={styles.secondaryActionLink}>
+            <ButtonLink to={`/employer/jobs/${job.id}/applicants`}>View applicants</ButtonLink>
+            <ButtonLink to={`/employer/jobs/${job.id}/edit`} variant="secondary">
               Edit job posting
-            </Link>
+            </ButtonLink>
           </div>
         )}
       </Card>
 
-      {job.status === "Published" && authStatus === "authenticated" && user?.role === "Candidate" && token && (
-        <ApplicationForm jobId={job.id} jobTitle={job.title} token={token} />
-      )}
+      {job.status === "Published" &&
+        authStatus === "authenticated" &&
+        user?.role === "Candidate" &&
+        token && <ApplicationForm jobId={job.id} jobTitle={job.title} token={token} />}
 
       {job.status === "Published" && authStatus === "unauthenticated" && (
         <Card aria-labelledby="apply-guest-heading">
@@ -212,20 +208,16 @@ export function JobDetailPage() {
             Log in or create a Candidate account to submit your application for {job.title}.
           </p>
           <div className={styles.ctaActions}>
-            <Link
-              to="/login"
-              state={{ from: `/jobs/${job.id}`, backTo }}
-              className={styles.actionLink}
-            >
+            <ButtonLink to="/login" state={{ from: `/jobs/${job.id}`, backTo }}>
               Log in to apply
-            </Link>
-            <Link
+            </ButtonLink>
+            <ButtonLink
               to="/register"
               state={{ from: `/jobs/${job.id}`, backTo }}
-              className={styles.secondaryActionLink}
+              variant="secondary"
             >
               Create candidate account
-            </Link>
+            </ButtonLink>
           </div>
         </Card>
       )}

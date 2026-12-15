@@ -1,8 +1,11 @@
-import { Link } from "react-router-dom";
+import { ButtonLink } from "../components/ui/ButtonLink";
 import { Card } from "../components/ui/Card";
+import { usePageTitle } from "../hooks/usePageTitle";
 import styles from "./NotFoundPage.module.css";
 
 export function NotFoundPage() {
+  usePageTitle("Page Not Found");
+
   return (
     <div className={styles.container}>
       <Card aria-labelledby="not-found-heading">
@@ -14,9 +17,7 @@ export function NotFoundPage() {
           <p className={styles.message}>
             The page you requested does not exist. Return to the job listings to continue.
           </p>
-          <Link to="/" className={styles.linkButton}>
-            Browse published jobs
-          </Link>
+          <ButtonLink to="/">Browse published jobs</ButtonLink>
         </div>
       </Card>
     </div>

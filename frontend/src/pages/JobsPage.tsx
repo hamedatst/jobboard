@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useLocation, useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { extractApiErrorMessage } from "../api/client";
 import { fetchPublicJobs } from "../api/jobs";
 import { JobCard } from "../components/jobs/JobCard";
 import { JobFilters, type JobFilterValues } from "../components/jobs/JobFilters";
 import { Alert } from "../components/ui/Alert";
 import { Button } from "../components/ui/Button";
-import { Card } from "../components/ui/Card";
+import { ButtonLink } from "../components/ui/ButtonLink";
+import { EmptyState } from "../components/ui/EmptyState";
+import { LoadingState } from "../components/ui/LoadingState";
 import { Pagination } from "../components/ui/Pagination";
-import { Spinner } from "../components/ui/Spinner";
 import { useAuth } from "../hooks/useAuth";
+import { usePageTitle } from "../hooks/usePageTitle";
 import {
   EMPLOYMENT_TYPES,
   WORK_MODES,
@@ -18,6 +20,7 @@ import {
   type WorkMode,
 } from "../types/job";
 import { saveLastJobsSearchUrl } from "../utils/navigationState";
+import { parsePositivePage } from "../utils/pagination";
 import styles from "./JobsPage.module.css";
 
 const DEFAULT_PAGE_SIZE = 10;
@@ -36,15 +39,9 @@ function parseEmploymentType(raw: string | null): EmploymentType | "" {
   return "";
 }
 
-function parsePageNumber(raw: string | null): number {
-  const parsed = Number(raw);
-  if (Number.isInteger(parsed) && parsed >= 1) {
-    return parsed;
-  }
-  return 1;
-}
-
 export function JobsPage() {
+  usePageTitle("Published Jobs");
+
   const { status: authStatus, user } = useAuth();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -64,7 +61,7 @@ export function JobsPage() {
     [searchParams]
   );
 
-  const page = parsePageNumber(searchParams.get("page"));
+  const page = parsePositivePage(searchParams.get("page"));
 
   const [jobs, setJobs] = useState<Job[]>([]);
   const [total, setTotal] = useState(0);
@@ -72,12 +69,16 @@ export function JobsPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
 
-  const hasActiveFilters = Boolean(
-    filterValues.q ||
-      filterValues.location ||
-      filterValues.work_mode ||
-      filterValues.employment_type
-  );
+  const activeFilterSummary = useMemo(() => {
+    const chips: string[] = [];
+    if (filterValues.q) chips.push(`Keyword: ${filterValues.q}`);
+    if (filterValues.location) chips.push(`Location: ${filterValues.location}`);
+    if (filterValues.work_mode) chips.push(`Work mode: ${filterValues.work_mode}`);
+    if (filterValues.employment_type) chips.push(`Type: ${filterValues.employment_type}`);
+    return chips;
+  }, [filterValues]);
+
+  const hasActiveFilters = activeFilterSummary.length > 0;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -158,6 +159,7 @@ export function JobsPage() {
   return (
     <div className={styles.page}>
       <section className={styles.hero} aria-labelledby="jobs-hero-heading">
+        <span className={styles.eyebrow}>Open opportunities</span>
         <h1 id="jobs-hero-heading" className={styles.title}>
           Browse Published Jobs
         </h1>
@@ -169,22 +171,23 @@ export function JobsPage() {
         <div className={styles.heroActions}>
           {authStatus === "authenticated" && user?.role === "Employer" && (
             <>
-              <Link to="/employer/jobs/new" className={styles.primaryLink}>
-                Post a new job
-              </Link>
-              <Link to="/employer/jobs" className={styles.secondaryLink}>
+              <ButtonLink to="/employer/jobs/new">Post a new job</ButtonLink>
+              <ButtonLink to="/employer/jobs" variant="secondary">
                 Manage my jobs
-              </Link>
+              </ButtonLink>
             </>
+          )}
+          {authStatus === "authenticated" && user?.role === "Candidate" && (
+            <ButtonLink to="/applications" variant="secondary">
+              View my applications
+            </ButtonLink>
           )}
           {authStatus === "unauthenticated" && (
             <>
-              <Link to="/register" className={styles.primaryLink}>
-                Create an account
-              </Link>
-              <Link to="/login" className={styles.secondaryLink}>
+              <ButtonLink to="/register">Create an account</ButtonLink>
+              <ButtonLink to="/login" variant="secondary">
                 Log in
-              </Link>
+              </ButtonLink>
             </>
           )}
         </div>
@@ -196,6 +199,16 @@ export function JobsPage() {
         onReset={handleResetFilters}
         disabled={isLoading}
       />
+
+      {hasActiveFilters && (
+        <div className={styles.activeFilters} aria-label="Active filters">
+          {activeFilterSummary.map((chip) => (
+            <span key={chip} className={styles.activeFilterChip}>
+              {chip}
+            </span>
+          ))}
+        </div>
+      )}
 
       {errorMessage && (
         <Alert variant="error" title="Could not load jobs">
@@ -209,32 +222,25 @@ export function JobsPage() {
       )}
 
       {isLoading && (
-        <Card aria-busy="true">
-          <div className={styles.loadingBox}>
-            <Spinner label="Loading published jobs" />
-            <span>Loading published jobs…</span>
-          </div>
-        </Card>
+        <LoadingState label="Loading published jobs" message="Loading published jobs…" />
       )}
 
       {!isLoading && !errorMessage && jobs.length === 0 && (
-        <Card>
-          <div className={styles.emptyState}>
-            <h2 className={styles.emptyTitle}>
-              {hasActiveFilters ? "No matching jobs found" : "No published jobs yet"}
-            </h2>
-            <p className={styles.emptyBody}>
-              {hasActiveFilters
-                ? "Try broadening your keyword, location, work mode, or employment type filters."
-                : "New opportunities will appear here as soon as employers publish them."}
-            </p>
-            {hasActiveFilters && (
+        <EmptyState
+          title={hasActiveFilters ? "No matching jobs found" : "No published jobs yet"}
+          description={
+            hasActiveFilters
+              ? "Try broadening your keyword, location, work mode, or employment type filters."
+              : "New opportunities will appear here as soon as employers publish them."
+          }
+          action={
+            hasActiveFilters ? (
               <Button variant="secondary" onClick={handleResetFilters}>
                 Clear filters
               </Button>
-            )}
-          </div>
-        </Card>
+            ) : undefined
+          }
+        />
       )}
 
       {!isLoading && !errorMessage && jobs.length > 0 && (

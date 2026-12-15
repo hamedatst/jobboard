@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
-import { Link, Navigate, useLocation } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
 import type { UserRole } from "../../types/auth";
 import { Alert } from "../ui/Alert";
+import { ButtonLink } from "../ui/ButtonLink";
 import { Card } from "../ui/Card";
-import { Spinner } from "../ui/Spinner";
+import { LoadingState } from "../ui/LoadingState";
 import styles from "./ProtectedRoute.module.css";
 
 export interface ProtectedRouteProps {
@@ -19,12 +20,10 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
   if (status === "loading") {
     return (
       <div className={styles.centered}>
-        <Card aria-busy="true">
-          <div className={styles.loadingBody}>
-            <Spinner label="Verifying authentication session" />
-            <span>Verifying your session…</span>
-          </div>
-        </Card>
+        <LoadingState
+          label="Verifying authentication session"
+          message="Verifying your session…"
+        />
       </div>
     );
   }
@@ -54,9 +53,7 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
               Your current account role ({user.role}) does not have permission to view this page.
             </Alert>
             <div className={styles.actions}>
-              <Link to="/account" className={styles.linkButton}>
-                Go to my account
-              </Link>
+              <ButtonLink to="/account">Go to my account</ButtonLink>
             </div>
           </div>
         </Card>

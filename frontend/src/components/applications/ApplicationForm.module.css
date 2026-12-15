@@ -32,22 +32,3 @@
 .successActions {
   margin-top: var(--space-3);
 }
-
-.linkButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 2.5rem;
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-md);
-  background-color: var(--color-brand);
-  color: var(--color-on-brand);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.linkButton:hover {
-  background-color: var(--color-brand-hover);
-  color: var(--color-on-brand);
-}

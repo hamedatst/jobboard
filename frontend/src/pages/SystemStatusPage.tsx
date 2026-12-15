@@ -1,9 +1,11 @@
 import { SystemStatusCard } from "../components/health/SystemStatusCard";
 import { Card } from "../components/ui/Card";
 import { useHealthStatus } from "../hooks/useHealthStatus";
-import styles from "./HomePage.module.css";
+import { usePageTitle } from "../hooks/usePageTitle";
+import styles from "./SystemStatusPage.module.css";
 
 export function SystemStatusPage() {
+  usePageTitle("System Status");
   const { state, refresh } = useHealthStatus();
 
   return (

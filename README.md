@@ -221,12 +221,19 @@ After starting the application with `docker compose up --build`:
    - As the `Employer`, close the job on `/employer/jobs`, confirm new applications to that closed job return `409`, and confirm the existing application remains visible to both the candidate and the employer.
 6. **Responsive & accessibility checks**: Verify `/`, `/jobs/:id`, `/register`, `/login`, `/account`, `/applications`, `/employer/jobs`, `/employer/jobs/new`, `/employer/jobs/:id/applicants`, and `/status` at **320 px**, **375 px**, **768 px**, and **1280 px** viewports with zero unintended horizontal overflow, accessible form labels, and keyboard navigation (`Tab` / `Shift+Tab` / `Enter` including the **Skip to main content** link).
 
-## 5. Frontend Libraries and Design Decisions
+## 5. Frontend Design System, Libraries, and UI Quality (UI-01–UI-13)
 
-- **React 19 + TypeScript + Vite 6**: Strict TypeScript checking and modular build pipeline.
-- **React Router 7**: Client-side routing with `ProtectedRoute` supporting authentication and role-based route guards.
-- **CSS Design Tokens + CSS Modules (`src/styles/tokens.css`, `*.module.css`)**: Coherent high-contrast color palette, accessible form controls (`FormField`, `RoleSelector`), status badges pairing icons with explicit text (never color alone), visible `:focus-visible` indicators, and `prefers-reduced-motion` support.
-- **Vitest + React Testing Library + jsdom**: Automated component and user-flow regression tests.
+- **Stack & dependencies (UI-08, UI-11)**:
+  - **React 19 + TypeScript 5.7 (strict mode) + Vite 6**: Fast compilation, zero `any` usage, strict unused-variable and null checking.
+  - **React Router 7**: Client-side routing with `ProtectedRoute` (authentication + role guards) and preserved return-to-job / filtered-pagination navigation state (`src/utils/navigationState.ts`).
+  - **Zero third-party UI/CSS framework bloat**: Uses standard CSS Custom Properties (`src/styles/tokens.css`, `src/styles/global.css`) + scoped CSS Modules (`*.module.css`) for deterministic builds, minimal bundle size, and full control over responsive behavior and contrast.
+  - **Vitest + React Testing Library + jsdom**: Automated unit, accessibility, and user-flow regression tests (`src/test/uiQuality.test.tsx`, `AuthFlow.test.tsx`, `JobsFlow.test.tsx`, `ApplicationsFlow.test.tsx`, `App.test.tsx`, `SystemStatusCard.test.tsx`).
+- **Component organization & separation of concerns (UI-08, UI-09, UI-10)**:
+  - `src/components/ui/`: Shared design-system primitives (`Button`, `ButtonLink`, `Card`, `Alert`, `FormField`, `SelectField`, `TextAreaField`, `FieldError`, `RoleSelector`, `StatusBadge`, `Spinner`, `LoadingState`, `EmptyState`, `PageHeader`, `Pagination`).
+  - `src/components/layout/`, `src/components/auth/`, `src/components/jobs/`, `src/components/applications/`, `src/components/health/`: Focused feature components.
+  - `src/api/`, `src/context/`, `src/hooks/`, `src/types/`, `src/utils/`: Clean separation of API communication, auth session state, reusable hooks (`useAuth`, `useHealthStatus`, `usePageTitle`), TypeScript contracts, and pure validation/formatting helpers.
+- **Accessibility & responsiveness (UI-04, UI-06, UI-07)**:
+  - Semantic landmarks (`<header>`, `<nav>`, `<main id="main-content">`, `<footer>`), single `<h1>` per page, dynamic per-route `document.title`, semantic `<time dateTime="...">` elements for all timestamps, in-bounds keyboard-focusable skip link, non-overlapping flex password visibility controls, icon + text status badges (never color alone), high-contrast WCAG AA/AAA tokens, `:focus-visible` outlines, `prefers-reduced-motion` support, and fluid layouts designed for **320 px, 375 px, 768 px, and 1280 px** viewports without horizontal overflow.
 
 ## 6. Architecture Compliance and Scope Summary
 
@@ -245,7 +252,8 @@ Implemented functional scope (complete SRS v1.0 functional requirements):
 - **M2**: `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`, salted `scrypt` password hashing, HS256 JWT access tokens with configurable expiration, reusable backend role/ownership authorization guards (`401`/`403`), client-side logout, and Register, Login, and protected Account frontend pages.
 - **M3**: `GET /api/jobs` (public search, case-insensitive title/company and location filters, exact work mode and employment type filters, newest-first sorting, deterministic pagination), `GET /api/jobs/{id}` (returns `404` to public/non-owners when closed), `POST /api/jobs`, `PATCH /api/jobs/{id}` (edit & close with ownership enforcement, no deletion), `GET /api/employer/jobs`, and complete frontend pages for public job browsing, job details, employer job management dashboard, and create/edit job forms.
 - **M4**: `POST /api/jobs/{id}/applications` (published-only, duplicate prevention via DB unique constraint + service check, `409` on duplicate or closed job), `GET /api/me/applications`, `GET /api/jobs/{id}/applications`, `PATCH /api/applications/{id}/status`, and frontend interfaces for applying on job details, Candidate applications dashboard (`/applications`), and Employer applicants review page (`/employer/jobs/:id/applicants`).
-- **M5**: Integrated end-to-end SRS evaluation suite (`backend/tests/test_e2e_evaluation.py`), strengthened architectural/Compose compliance checks, verified one-off Alembic execution in `backend/scripts/entrypoint.sh`, and finalized documentation.
+- **M5**: Integrated end-to-end SRS evaluation suite (`backend/tests/test_e2e_evaluation.py`), HTTP `503` database-outage handling across all DB-dependent endpoints, strengthened architectural/Compose compliance checks, verified one-off Alembic execution in `backend/scripts/entrypoint.sh`, and finalized documentation.
+- **M6**: Frontend quality refactor and UI-01–UI-13 verification — unified reusable UI primitives (`ButtonLink`, `FieldError`, `LoadingState`, `EmptyState`, `PageHeader`), dynamic WCAG page titles (`usePageTitle`), active filter summary chips on public job search, refined 320 px responsive spacing, inline SVG favicon, and dedicated UI/accessibility automated tests (`frontend/src/test/uiQuality.test.tsx`).
 
 Explicit SRS exclusions (not implemented by design):
 

@@ -5,8 +5,9 @@ import { Alert } from "../components/ui/Alert";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { FormField } from "../components/ui/FormField";
-import { Spinner } from "../components/ui/Spinner";
+import { LoadingState } from "../components/ui/LoadingState";
 import { useAuth } from "../hooks/useAuth";
+import { usePageTitle } from "../hooks/usePageTitle";
 import { getSafeRedirectTarget, isSafeInternalPath } from "../utils/navigationState";
 import { validateEmailInput, validateLoginPassword } from "../utils/validation";
 import styles from "./AuthPage.module.css";
@@ -40,6 +41,8 @@ function readLocationState(state: unknown): LoginLocationState {
 }
 
 export function LoginPage() {
+  usePageTitle("Log In");
+
   const { status, login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -57,12 +60,7 @@ export function LoginPage() {
   if (status === "loading") {
     return (
       <div className={styles.container}>
-        <Card aria-busy="true">
-          <div className={styles.loadingBody}>
-            <Spinner label="Checking existing session" />
-            <span>Checking your session…</span>
-          </div>
-        </Card>
+        <LoadingState label="Checking existing session" message="Checking your session…" />
       </div>
     );
   }

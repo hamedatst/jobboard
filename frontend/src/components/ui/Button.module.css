@@ -4,16 +4,17 @@
   justify-content: center;
   gap: var(--space-2);
   min-height: 2.75rem;
-  padding: 0 var(--space-4);
+  max-width: 100%;
+  padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-md);
   border: 1px solid transparent;
   font-size: var(--text-sm);
   font-weight: 600;
   line-height: 1.25;
+  text-align: center;
   cursor: pointer;
   transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
   text-decoration: none;
-  white-space: nowrap;
 }
 
 .button:disabled {
@@ -28,6 +29,7 @@
 
 .primary:hover:not(:disabled) {
   background-color: var(--color-brand-hover);
+  color: var(--color-on-brand);
 }
 
 .secondary {
@@ -38,4 +40,5 @@
 
 .secondary:hover:not(:disabled) {
   background-color: var(--color-bg-subtle);
+  color: var(--color-text-primary);
 }

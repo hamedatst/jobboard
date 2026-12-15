@@ -4,21 +4,21 @@ import { extractApiErrorMessage } from "../api/client";
 import { fetchEmployerJobs, updateJob } from "../api/jobs";
 import { Alert } from "../components/ui/Alert";
 import { Button } from "../components/ui/Button";
+import { ButtonLink } from "../components/ui/ButtonLink";
 import { Card } from "../components/ui/Card";
+import { EmptyState } from "../components/ui/EmptyState";
+import { LoadingState } from "../components/ui/LoadingState";
+import { PageHeader } from "../components/ui/PageHeader";
 import { Pagination } from "../components/ui/Pagination";
-import { Spinner } from "../components/ui/Spinner";
 import { StatusBadge } from "../components/ui/StatusBadge";
 import { useAuth } from "../hooks/useAuth";
+import { usePageTitle } from "../hooks/usePageTitle";
 import type { Job } from "../types/job";
 import { formatDateTime } from "../utils/date";
+import { parsePositivePage } from "../utils/pagination";
 import styles from "./EmployerJobsPage.module.css";
 
 const DEFAULT_PAGE_SIZE = 10;
-
-function parsePage(raw: string | null): number {
-  const parsed = Number(raw);
-  return Number.isInteger(parsed) && parsed >= 1 ? parsed : 1;
-}
 
 function readSuccessMessage(state: unknown): string | null {
   if (typeof state === "object" && state !== null) {
@@ -31,10 +31,12 @@ function readSuccessMessage(state: unknown): string | null {
 }
 
 export function EmployerJobsPage() {
+  usePageTitle("Employer Job Management");
+
   const { token } = useAuth();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
-  const page = parsePage(searchParams.get("page"));
+  const page = parsePositivePage(searchParams.get("page"));
 
   const [jobs, setJobs] = useState<Job[]>([]);
   const [total, setTotal] = useState(0);
@@ -130,17 +132,15 @@ export function EmployerJobsPage() {
 
   return (
     <div className={styles.page}>
-      <div className={styles.header}>
-        <div className={styles.headingGroup}>
-          <h1 className={styles.title}>Employer Job Management</h1>
-          <p className={styles.subtitle}>
-            Create, edit, and close your published and closed job postings.
-          </p>
-        </div>
-        <Link to="/employer/jobs/new" className={styles.primaryLink}>
-          Post a new job
-        </Link>
-      </div>
+      <PageHeader
+        title="Employer Job Management"
+        subtitle={
+          total > 0
+            ? `Managing ${total === 1 ? "1 job posting" : `${total} job postings`} across published and closed listings.`
+            : "Create, edit, and close your published and closed job postings."
+        }
+        trailing={<ButtonLink to="/employer/jobs/new">Post a new job</ButtonLink>}
+      />
 
       {actionMessage && (
         <Alert variant="success" title="Updated">
@@ -161,26 +161,15 @@ export function EmployerJobsPage() {
       )}
 
       {isLoading && (
-        <Card aria-busy="true">
-          <div className={styles.loadingBox}>
-            <Spinner label="Loading employer jobs" />
-            <span>Loading your job postings…</span>
-          </div>
-        </Card>
+        <LoadingState label="Loading employer jobs" message="Loading your job postings…" />
       )}
 
       {!isLoading && !errorMessage && jobs.length === 0 && (
-        <Card>
-          <div className={styles.emptyState}>
-            <h2 className={styles.emptyTitle}>No job postings yet</h2>
-            <p className={styles.emptyBody}>
-              Publish your first opportunity to make it visible to candidates in public search.
-            </p>
-            <Link to="/employer/jobs/new" className={styles.primaryLink}>
-              Post your first job
-            </Link>
-          </div>
-        </Card>
+        <EmptyState
+          title="No job postings yet"
+          description="Publish your first opportunity to make it visible to candidates in public search."
+          action={<ButtonLink to="/employer/jobs/new">Post your first job</ButtonLink>}
+        />
       )}
 
       {!isLoading && !errorMessage && jobs.length > 0 && (
@@ -212,18 +201,18 @@ export function EmployerJobsPage() {
                   </span>
 
                   <div className={styles.rowActions}>
-                    <Link
+                    <ButtonLink
                       to={`/employer/jobs/${job.id}/applicants`}
-                      className={styles.secondaryLink}
+                      variant="secondary"
                     >
                       Applicants
-                    </Link>
-                    <Link to={`/jobs/${job.id}`} className={styles.secondaryLink}>
+                    </ButtonLink>
+                    <ButtonLink to={`/jobs/${job.id}`} variant="secondary">
                       View
-                    </Link>
-                    <Link to={`/employer/jobs/${job.id}/edit`} className={styles.secondaryLink}>
+                    </ButtonLink>
+                    <ButtonLink to={`/employer/jobs/${job.id}/edit`} variant="secondary">
                       Edit
-                    </Link>
+                    </ButtonLink>
                     {job.status === "Published" && (
                       <Button
                         variant="secondary"

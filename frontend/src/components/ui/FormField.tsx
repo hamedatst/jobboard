@@ -1,4 +1,5 @@
 import { useState, type InputHTMLAttributes } from "react";
+import { FieldError } from "./FieldError";
 import styles from "./FormField.module.css";
 
 export interface FormFieldProps
@@ -80,23 +81,7 @@ export function FormField({
         </p>
       )}
 
-      {error && (
-        <p id={errorId} role="alert" className={styles.error}>
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 16 16"
-            fill="none"
-            aria-hidden="true"
-            className={styles.errorIcon}
-          >
-            <circle cx="8" cy="8" r="6.5" stroke="currentColor" strokeWidth="1.5" />
-            <path d="M8 4.75V8.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-            <circle cx="8" cy="11" r="0.85" fill="currentColor" />
-          </svg>
-          <span>{error}</span>
-        </p>
-      )}
+      {error && errorId && <FieldError id={errorId} message={error} />}
     </div>
   );
 }

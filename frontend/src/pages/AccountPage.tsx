@@ -3,12 +3,16 @@ import { Link, useNavigate } from "react-router-dom";
 import { Alert } from "../components/ui/Alert";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
+import { PageHeader } from "../components/ui/PageHeader";
 import { StatusBadge } from "../components/ui/StatusBadge";
 import { useAuth } from "../hooks/useAuth";
+import { usePageTitle } from "../hooks/usePageTitle";
 import { formatDateTime } from "../utils/date";
 import styles from "./AccountPage.module.css";
 
 export function AccountPage() {
+  usePageTitle("My Account");
+
   const { user, logout, refreshUser } = useAuth();
   const navigate = useNavigate();
 
@@ -71,15 +75,15 @@ export function AccountPage() {
 
   return (
     <div className={styles.page}>
-      <div className={styles.header}>
-        <div className={styles.headingGroup}>
-          <h1 className={styles.title}>My Account</h1>
-          <p className={styles.subtitle}>
+      <PageHeader
+        title="My Account"
+        subtitle={
+          <>
             Signed in and verified via <code>GET /api/auth/me</code>.
-          </p>
-        </div>
-        <StatusBadge tone="success" label="Authenticated" />
-      </div>
+          </>
+        }
+        trailing={<StatusBadge tone="success" label="Authenticated" />}
+      />
 
       <div className={styles.grid}>
         <Card aria-labelledby="profile-details-heading" aria-busy={isRefreshing}>

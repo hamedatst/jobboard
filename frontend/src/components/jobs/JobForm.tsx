@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
 import {
   EMPLOYMENT_TYPES,
   JOB_STATUSES,
@@ -11,6 +10,7 @@ import {
 import { validateTextLength } from "../../utils/validation";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
+import { ButtonLink } from "../ui/ButtonLink";
 import { FormField } from "../ui/FormField";
 import { SelectField } from "../ui/SelectField";
 import { TextAreaField } from "../ui/TextAreaField";
@@ -233,9 +233,9 @@ export function JobForm({
               ? "Publish job"
               : "Save changes"}
         </Button>
-        <Link to={cancelTo} className={styles.cancelLink}>
+        <ButtonLink to={cancelTo} variant="secondary">
           Cancel
-        </Link>
+        </ButtonLink>
       </div>
     </form>
   );
