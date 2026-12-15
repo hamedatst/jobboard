@@ -4,6 +4,7 @@ import { LoadingState } from '../components/ui/LoadingState';
 import { AuthPageLayout } from '../features/auth/AuthPageLayout';
 import {
   DEFAULT_PATH_AFTER_LOGIN,
+  forwardReturnTarget,
   readLoginPageState,
   type AccountPageState,
   type LoginPageState,
@@ -17,7 +18,7 @@ export function RegisterPage() {
   const { state } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const { from } = readLoginPageState(location.state);
+  const { from, fromState } = readLoginPageState(location.state);
   const [isNewAccount, setIsNewAccount] = useState(false);
 
   if (state.status === 'authenticated') {
@@ -26,7 +27,7 @@ export function RegisterPage() {
       <Navigate
         to={from ?? DEFAULT_PATH_AFTER_LOGIN}
         replace
-        state={isNewAccount ? welcomeState : undefined}
+        state={isNewAccount ? { ...fromState, ...welcomeState } : (fromState ?? undefined)}
       />
     );
   }
@@ -34,7 +35,7 @@ export function RegisterPage() {
     return <LoadingState label="Checking your login…" />;
   }
 
-  const loginState: LoginPageState = from ? { from } : {};
+  const loginState: LoginPageState = forwardReturnTarget({ from, fromState });
 
   return (
     <AuthPageLayout

@@ -1,6 +1,6 @@
 # M5 — Integrated functional evaluation: verification record
 
-- **Date:** 2026-12-15
+- **Date:** 2026-12-15 (round 0), 2026-12-16 (round 1: corrections for M5-04 and M5-24)
 - **Specifications:** `docs/SRS.md` (v1.0), `docs/architecture-monolith.md` (v1.0)
 - **Scope:** verify the complete functional application against the SRS: clean
   installation, end-to-end workflows, authentication, authorization, input validation, data
@@ -16,7 +16,7 @@
 | Area | Result in the sandbox | Deferred to external evaluation |
 | --- | --- | --- |
 | Functional requirements | All SRS functional requirements are implemented. The traceability matrix below maps each one to evidence. | Runtime confirmation on PostgreSQL, the Compose stack, and in a browser |
-| End-to-end workflows | The 12 SRS evaluation scenarios, plus health and outage recovery, pass through the HTTP API (in memory) | The same 13 scenarios against PostgreSQL and against the live stack; frontend smoke test (46 steps) |
+| End-to-end workflows | The 12 SRS evaluation scenarios, plus health and outage recovery, pass through the HTTP API (in memory) | The same 13 scenarios against PostgreSQL and against the live stack; frontend smoke test (50 steps) |
 | Authentication and authorization | Access-control matrix: 17 endpoint cases × 5 kinds of user, all as specified | — |
 | Validation and data integrity | 422 cases, duplicate handling, schema drift check, constraint translation | Constraint, foreign-key, and race tests on PostgreSQL |
 | Persistence and outage recovery | Restart and outage scenarios (in memory); every endpoint returns 503 without details when PostgreSQL is unreachable | Restart, container recreation, and real outage on PostgreSQL and the stack |
@@ -24,8 +24,102 @@
 | Clean installation | A fresh copy installs with `venv`/`pip` and `npm ci` and passes every check. Compose configuration is valid with and without `.env` | `docker compose up --build` from a fresh clone |
 | Documentation | README status, testing section, complete verification runbook, smoke-test procedure, technical decisions | — |
 
-No functional defects in the application were found in M5, so no application code changed.
-One gap in the tests was found and closed (see "Mutation checks").
+No functional defects in the application were found in round 0, so no application code
+changed then. One gap in the tests was found and closed (see "Mutation checks"). The external
+evaluation of round 0 then found two frontend defects, corrected in round 1 (next section).
+
+## Round 1 corrections (2026-12-16)
+
+The external evaluation reported two failed criteria. Both were frontend defects; the backend
+did not change.
+
+### M5-04 — Candidate workflow: returning to the filtered results
+
+- **Observed:** a guest opened a job from page 2 of a filtered search, registered, and got
+  back to the job with the application form. **Back to jobs** then opened page 1 without
+  filters.
+- **Root cause:** a job page receives the search it was opened from as router state
+  (`returnSearch`). The login and registration pages returned to the job with only its path
+  (`from`), so the state was lost and **Back to jobs** fell back to `/jobs`. Also,
+  **Create an account** in the job page's apply section passed no return target at all, so
+  registering there led to **My account** instead of the job.
+- **Fix:**
+  - `features/auth/navigationState.ts`: `LoginPageState.fromState` carries the router state
+    of the page to return to. `returnTo(location)` builds it. `readLoginPageState` accepts it
+    only together with a valid internal `from`, and only as a plain object.
+    `forwardReturnTarget` passes it on between the login and registration pages.
+  - `features/applications/ApplySection.tsx`: **Log in to apply** and **Create an account**
+    both pass `returnTo(location)`.
+  - `pages/LoginPage.tsx`, `pages/RegisterPage.tsx`: return to `from` with the restored
+    state; the registration welcome flag is merged in for the account page. The links
+    between the two pages keep the target.
+  - `features/auth/RequireAuth.tsx` is unchanged. It still returns to protected pages by path
+    only, so one-time notices such as "Job published" are not shown again after a later
+    login.
+- **Tests:**
+  - `src/pages/ReturnToSearch.test.tsx` covers three routes: registering with **Create an
+    account** on the job page; **Log in to apply** followed by **Create an account** on the
+    login page (the evaluator's path); and **Log in to apply** with a login. Each checks the
+    job page with the application form, then page 2 with all four filters in the address and
+    in the search form.
+  - Without the fix, all 3 tests fail. With only the job page's **Create an account** link
+    lacking a return target, 1 fails.
+  - `src/features/auth/navigationState.test.ts` has 11 cases, including external `from`
+    values being rejected.
+
+### M5-24 — Responsive interface: the Show password control
+
+- **Observed:** at 320 px, the layout check reported overlap between the password input and
+  **Show password** on the login and registration pages.
+- **Root cause:** the toggle was positioned absolutely inside the input's box, with padding
+  reserving space for it. The two element boxes therefore always intersected, which
+  box-based layout checks report as overlap.
+- **Fix:** in `components/ui/FormField.module.css`, the input and the toggle are now two flex
+  items with a gap.
+  - The input shrinks (`flex: 1 1 0; min-width: 0`).
+  - The bordered 44 × 44 px button keeps its size (`flex: none`), its accessible name
+    "Show password", `aria-pressed`, and `aria-controls`.
+  - Each control keeps its own focus ring, and the gap is wider than the ring.
+- **Audit of other CSS:** no other control is laid over another. The remaining
+  `position: absolute` uses are the visually hidden helper, the skip link (shown only on
+  focus), and the job card link's stretched `::after` pseudo-element on cards without other
+  controls.
+- **Tests:** `src/components/ui/PasswordField.test.tsx` checks the keyboard order (input,
+  then toggle) and that <kbd>Enter</kbd> on the toggle reveals the password. jsdom cannot
+  measure layout, and Vitest serves CSS modules only as class-name maps, so a style-level
+  test was not possible. The layout itself is **Deferred to external evaluation**.
+
+### Smoke-test procedure (README)
+
+- New section **I. Pagination and returning to the search** (steps 37–40):
+  - Publish 11 jobs with a `curl` loop. The snippet's shell syntax is valid, and all 11
+    payloads pass the backend's job validation.
+  - Open page 2 of a search that uses all four filters, register from a job page, and check
+    that **Back to jobs** returns to page 2 with the filters.
+  - Repeat with **Log in to apply**.
+  - The round-0 rewrite of the procedure had dropped its pagination step; this section
+    restores it.
+- Step 47 checks the **Show password** button at 320 px explicitly. The later sections are
+  now J–L (steps 41–50).
+- README "Job postings and search" documents the return to the search after logging in.
+
+### Commands and results (round 1)
+
+| Command | Result |
+| --- | --- |
+| `cd frontend && npm run check` (typecheck, ESLint, Prettier, Vitest, build) | All passed; **259 tests** in 24 files (15 new); build succeeded |
+| `cd backend && .venv/bin/ruff check . && .venv/bin/ruff format --check . && .venv/bin/mypy && .venv/bin/pytest -W error` | Backend code unchanged; all checks pass; 431 passed, 55 skipped (PostgreSQL, live stack, port binding) |
+| `docker-compose config --quiet` | Valid |
+| Mutations: router state not carried back / no return target on **Create an account** | 3 of 3 and 1 of 3 return-to-search tests fail; files restored |
+
+### Remaining failures and deferred checks
+
+- Re-checking M5-04 and M5-24 in a browser is **Deferred to external evaluation**: smoke
+  steps 38–40 and 47, and the shared browser steps.
+- Round 0 skipped the dependent browser checks: candidate dashboard, logout and private
+  routes, and the employer screens with their layout checks. They were not run here either
+  (**Deferred to external evaluation**). No defects are known in them, and the CSS audit
+  found no other overlaid controls.
 
 ## Changes made
 
@@ -41,7 +135,7 @@ One gap in the tests was found and closed (see "Mutation checks").
 | `backend/tests/support.py` | `api_endpoints(app)` helper (from the OpenAPI document, because this FastAPI version mounts included routers lazily) |
 | `backend/pyproject.toml` | `e2e` marker registered |
 | `frontend/eslint.config.js` | Only `src/api/client.ts` may call `fetch`, `XMLHttpRequest`, `WebSocket`, or `EventSource` |
-| `README.md` | Status line for M5. New testing section: overview table, complete verification from a fresh clone, coverage per area, integration and end-to-end instructions. Smoke test reworked into 46 steps in sections A–K with fixed test data. Stale "protected pages (currently My account)" fixed. Compliance checks noted under Architecture; three technical decisions added. |
+| `README.md` | Status line for M5. New testing section: overview table, complete verification from a fresh clone, coverage per area, integration and end-to-end instructions. Smoke test reworked into 46 steps in sections A–K with fixed test data (50 steps, A–L, after round 1). Stale "protected pages (currently My account)" fixed. Compliance checks noted under Architecture; three technical decisions added. |
 | `docs/milestones/M5-integrated-functional-evaluation.md` (new) | This record |
 
 ### Technical decisions
@@ -191,9 +285,9 @@ evaluation scenarios in `backend/tests/scenarios.py`.
 
 | Page | Evidence | Status |
 | --- | --- | --- |
-| 1. Public job listings and search | `JobsPage.test.tsx`; smoke 16–17 | Verified (jsdom); browser Deferred |
+| 1. Public job listings and search | `JobsPage.test.tsx`, `ReturnToSearch.test.tsx`; smoke 16–17, 38–40 | Verified (jsdom); browser Deferred |
 | 2. Job details | `JobDetailsPage.test.tsx`; smoke 18 | Verified (jsdom); browser Deferred |
-| 3. Registration and login | `RegisterPage.test.tsx`, `LoginPage.test.tsx`; smoke 4–11 | Verified (jsdom); browser Deferred |
+| 3. Registration and login | `RegisterPage.test.tsx`, `LoginPage.test.tsx`, `ReturnToSearch.test.tsx`; smoke 4–11, 39–40, 47 | Verified (jsdom); browser Deferred |
 | 4. Candidate applications dashboard | `MyApplicationsPage.test.tsx`; smoke 23, 27, 36 | Verified (jsdom); browser Deferred |
 | 5. Employer job management dashboard | `EmployerJobsPage.test.tsx`; smoke 12–15, 32 | Verified (jsdom); browser Deferred |
 | 6. Create/edit job form | `JobFormPages.test.tsx`; smoke 13–15 | Verified (jsdom); browser Deferred |
@@ -221,10 +315,10 @@ evaluation scenarios in `backend/tests/scenarios.py`.
 | Requirement | Evidence | Status |
 | --- | --- | --- |
 | NFR-01 Architecture | "Architecture compliance" below | Verified |
-| NFR-02 Persistence and reliability | Restart and outage scenarios (in memory); integration restart tests; smoke 37–42 | Simulated here; Deferred on PostgreSQL and the stack (restart, container recreation, outage) |
+| NFR-02 Persistence and reliability | Restart and outage scenarios (in memory); integration restart tests; smoke 41–46 | Simulated here; Deferred on PostgreSQL and the stack (restart, container recreation, outage) |
 | NFR-03 Security | Argon2id; access matrix; 422 validation; secrets from environment variables (`test_config.py`, Compose `${…}` values, `.env` ignored by git); CSP in nginx (e2e header check) | Verified; header check Deferred |
 | NFR-04 Reproducibility | Clean installation above; Compose configuration valid | Dependencies and configuration Verified; `docker compose up` Deferred |
-| NFR-05 Testability | 431 backend and 244 frontend tests; integration and e2e suites; 46-step smoke procedure | Verified (sandbox suites); others Deferred |
+| NFR-05 Testability | 431 backend and 259 frontend tests; integration and e2e suites; 50-step smoke procedure | Verified (sandbox suites); others Deferred |
 | NFR-06 Maintainability | Layered structure enforced by tests; strict mypy and TypeScript; linters | Verified |
 | NFR-07 Documentation | README: installation, quick start, configuration, database initialization, testing, complete verification, smoke test | Verified (sandbox parts) |
 | NFR-08 Frontend quality | UI-01 – UI-13 status below; full evaluation in M6 | Partially; M6 |
@@ -311,7 +405,7 @@ keep it and offer a retry.
 
 ## Frontend smoke test results
 
-The procedure is in the README ("Frontend smoke test", steps 1–46, sections A–K). It needs the
+The procedure is in the README ("Frontend smoke test", steps 1–50, sections A–L). It needs the
 Compose stack and a browser, so every step is **Deferred to external evaluation**.
 
 | Section | Steps | Covers | Result |
@@ -324,9 +418,10 @@ Compose stack and a browser, so every step is **Deferred to external evaluation*
 | F. Review and tracking | 25–27 | Applicants list, mark as reviewed, candidate sees Reviewed | Deferred to external evaluation |
 | G. Ownership and roles | 28–29 | Other employer's edit and applicants pages refused, candidate page refused | Deferred to external evaluation |
 | H. Closing and retention | 30–36 | Close, stale form refused, applications kept, public 404, candidate sees closed job | Deferred to external evaluation |
-| I. Persistence | 37–38 | Backend restart, container recreation | Deferred to external evaluation |
-| J. Database outage | 39–42 | 503 states, login kept, recovery, API unreachable | Deferred to external evaluation |
-| K. Responsive, keyboard, accessibility | 43–46 | 320/375/768/1280 px, keyboard, screen reader, axe/Lighthouse | Deferred to external evaluation |
+| I. Pagination and returning to the search | 37–40 | 11 seeded jobs, page 2 with four filters, register or log in from the job, **Back to jobs** keeps page 2 and the filters (M5-04) | Deferred to external evaluation |
+| J. Persistence | 41–42 | Backend restart, container recreation | Deferred to external evaluation |
+| K. Database outage | 43–46 | 503 states, login kept, recovery, API unreachable | Deferred to external evaluation |
+| L. Responsive, keyboard, accessibility | 47–50 | 320/375/768/1280 px including **Show password** (M5-24), keyboard, screen reader, axe/Lighthouse | Deferred to external evaluation |
 
 ## Deferred to external evaluation
 
@@ -337,14 +432,15 @@ Run from a fresh clone, as in README "Complete verification from a fresh clone":
 | Images build and stack starts | `docker compose up --build --detach --wait`, `docker compose ps` | All three services healthy; `curl -i http://localhost:8080/api/health` → 200 `{"status":"ok","database":"ok"}` |
 | PostgreSQL integration tests | `TEST_DATABASE_URL=postgresql://jobboard:jobboard_local_dev@localhost:5432/jobboard_test .venv/bin/pytest -m integration` (after `createdb … jobboard_test`) | 36 passed, including 13 evaluation scenarios with the real outage simulation |
 | End-to-end tests against the stack | `E2E_BASE_URL=http://localhost:8080 E2E_RESTART_COMMAND="docker compose restart backend" E2E_DB_STOP_COMMAND="docker compose stop db" E2E_DB_START_COMMAND="docker compose start db" .venv/bin/pytest -m e2e` | 18 passed |
-| Persistence across container recreation | `docker compose down && docker compose up --detach --wait` | Accounts, jobs, and applications unchanged (smoke step 38) |
-| Frontend smoke test | README steps 1–46 | As listed per step |
-| Responsive layout and browser accessibility | Smoke steps 43–46 (also part of M6) | No horizontal overflow; keyboard and screen-reader checks pass; no axe violations |
+| Persistence across container recreation | `docker compose down && docker compose up --detach --wait` | Accounts, jobs, and applications unchanged (smoke step 42) |
+| Frontend smoke test | README steps 1–50 | As listed per step |
+| Responsive layout and browser accessibility | Smoke steps 47–50 (also part of M6) | No horizontal overflow; keyboard and screen-reader checks pass; no axe violations |
 
 ## Frontend quality requirements (UI-01 – UI-13)
 
-There were no frontend source changes in M5 apart from the ESLint rule. The status recorded
-in M4 still applies. M6 performs the comprehensive evaluation: visual inspection, responsive
+Round 0 changed no frontend source apart from the ESLint rule. Round 1 corrected the return
+to the search after logging in (UI-05) and the password field layout (UI-04). Otherwise the
+status recorded in M4 still applies. M6 performs the comprehensive evaluation: visual inspection, responsive
 checks at the four widths, accessibility audits, and code review.
 
 | Requirement | Status after M5 |
@@ -353,7 +449,7 @@ checks at the four widths, accessibility audits, and code review.
 | UI-05 Navigation and usability | Workflows A–H of the smoke procedure document the navigation paths |
 | UI-06 States | Loading, empty, validation, error (including 503 during an outage), success, conflict, not found, wrong role, session expiry |
 | UI-09 Separation of concerns | Now enforced for API access by ESLint |
-| UI-12 Preservation | All earlier frontend tests pass unchanged (244) |
+| UI-12 Preservation | All earlier frontend tests pass unchanged (244 of the 259) |
 | UI-13 Verification | Repeatable smoke procedure with fixed test data; automated frontend checks pass |
 | UI-01, 02, 04, 07, 08, 10, 11 | Unchanged since M4; evaluated in M6 |
 
@@ -370,9 +466,12 @@ checks at the four widths, accessibility audits, and code review.
 - The end-to-end suite leaves its uniquely named accounts and jobs in the database. Its
   restart and outage scenarios disturb the running stack, so do not run them against a shared
   environment.
-- Frontend workflows are verified page by page in jsdom with mocked HTTP. There is no
-  automated cross-page browser test; the manual smoke procedure covers the journeys, as the
-  SRS specifies.
+- Frontend workflows are verified in jsdom with mocked HTTP, mostly page by page; one
+  cross-page test follows the M5-04 journey (search, job, login or registration, back to the
+  search). There is no automated browser test; the manual smoke procedure covers the
+  journeys, as the SRS specifies.
+- Layout (M5-24 and the other responsive checks) cannot be measured without a browser; it is
+  deferred to the external runner.
 - Carried over from M4: candidates cannot open the page of a closed job they applied to (the
   dashboard still shows the title, cover letter, and status); simultaneous status changes are
   last-write-wins; status changes have no confirmation dialog.

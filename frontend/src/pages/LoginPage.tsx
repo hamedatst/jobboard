@@ -5,6 +5,7 @@ import { AuthPageLayout } from '../features/auth/AuthPageLayout';
 import { LoginForm } from '../features/auth/LoginForm';
 import {
   DEFAULT_PATH_AFTER_LOGIN,
+  forwardReturnTarget,
   readLoginPageState,
   type LoginNotice,
   type LoginPageState,
@@ -46,17 +47,19 @@ export function LoginPage() {
   useDocumentTitle('Log in');
   const { state } = useAuth();
   const location = useLocation();
-  const { from, notice } = readLoginPageState(location.state);
+  const { from, fromState, notice } = readLoginPageState(location.state);
 
   if (state.status === 'authenticated') {
-    return <Navigate to={from ?? DEFAULT_PATH_AFTER_LOGIN} replace />;
+    return (
+      <Navigate to={from ?? DEFAULT_PATH_AFTER_LOGIN} replace state={fromState ?? undefined} />
+    );
   }
   if (state.status === 'restoring') {
     return <LoadingState label="Checking your login…" />;
   }
 
   const message = notice ? NOTICES[notice] : from ? LOGIN_REQUIRED : null;
-  const registrationState: LoginPageState = from ? { from } : {};
+  const registrationState: LoginPageState = forwardReturnTarget({ from, fromState });
 
   return (
     <AuthPageLayout

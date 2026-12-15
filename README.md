@@ -369,7 +369,10 @@ curl -s -X PATCH http://localhost:8000/api/jobs/1 -H "Authorization: Bearer $TOK
 
 The search lives in the URL (`/jobs?q=…&location=…&work_mode=…&employment_type=…&page=…`),
 so results can be bookmarked and the back button restores the previous search. Results change
-only when the search form is submitted. Candidates who open employer pages see an explanation
+only when the search form is submitted. **Back to jobs** on a job page returns to the results
+page and filters the job was opened from. This also works after logging in or registering
+from that job page to apply: the login and registration pages pass the job page's state on
+and restore it when they return to the job. Candidates who open employer pages see an explanation
 instead; visitors are asked to log in. The header shows **Find jobs** for everyone and
 **My jobs** for employers.
 
@@ -620,7 +623,9 @@ The tests mock `fetch` and render pages through the real router. They cover:
   in another tab, token expiry, and the header navigation per role.
 - **Jobs:** the job API functions, form validation, URL search parameters, the listing page
   (search and filters in the URL, empty and no-match states, pagination with focus, retry),
-  job details (closed jobs only for their owner, editing only for the owner), the employer
+  job details (closed jobs only for their owner, editing only for the owner), returning
+  from a job to the same results page and filters, also after logging in or registering
+  there to apply (`ReturnToSearch.test.tsx`), the employer
   dashboard (statuses, closing, failures, pagination, session end on `401`, other roles kept
   out), and the create and edit forms (validation and focus, API field errors, connection
   problems, other employers' jobs).
@@ -640,7 +645,8 @@ through the documented API functions in `src/api`.
 
 A repeatable manual procedure for the complete application in a browser. It covers the guest,
 candidate, and employer workflows, every SRS evaluation scenario, persistence, recovery from a
-database outage, and responsive and keyboard checks. Each step gives the expected result
+database outage, pagination with a return to the search after logging in, and responsive and
+keyboard checks. Each step gives the expected result
 after "→". Record the result of each step (pass or fail, with notes). The M5 record
 ([`docs/milestones/M5-integrated-functional-evaluation.md`](docs/milestones/M5-integrated-functional-evaluation.md))
 has a results table.
@@ -657,7 +663,7 @@ has a results table.
 | --------------------- | ------------------------------------------------------------------------------------ |
 | Password (every user) | `smoke-test-pass`                                                                    |
 | Employers             | `employer1@example.com`, `employer2@example.com`                                     |
-| Candidates            | `candidate1@example.com`, `candidate2@example.com`                                   |
+| Candidates            | `candidate1@example.com` … `candidate4@example.com`                                   |
 | Job A                 | *Backend Engineer*, *Acme Corp*, *Ferrara*, *Hybrid*, *Full-time*                    |
 | Job B                 | *Data Analyst*, *Globex*, *Bologna*, *Remote*, *Part-time*                           |
 | Job description       | `Build and maintain the services behind our recruitment platform with a small team.` |
@@ -773,42 +779,74 @@ has a results table.
 36. Log in as candidate2 and open **My applications**. → *Senior Data Analyst* (not a link)
     with "This job is now closed" and the status *Submitted*.
 
-**I. Persistence**
+**I. Pagination and returning to the search**
 
-37. Run `docker compose restart backend` and reload **My applications** as candidate1. → The
+37. Publish 11 more jobs for employer1 through the API (from any terminal):
+
+    ```bash
+    TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/login -H 'Content-Type: application/json' \
+      -d '{"email": "employer1@example.com", "password": "smoke-test-pass"}' \
+      | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')
+    for i in $(seq 1 11); do
+      curl -s -o /dev/null -w '%{http_code} ' -X POST http://localhost:8080/api/jobs \
+        -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+        -d "{\"title\": \"Pagination Test $i\", \"company_name\": \"Initech\", \"location\": \"Ferrara\",
+             \"work_mode\": \"Remote\", \"employment_type\": \"Full-time\",
+             \"description\": \"Build and maintain the services behind our recruitment platform.\"}"
+    done
+    ```
+
+    → `201` printed 11 times.
+38. As a guest, open **Find jobs** and search for `pagination` with location `ferrara`,
+    *Work mode: Remote*, and *Employment type: Full-time*. → "Showing 1–10 of 11 jobs" and
+    **Next**. Select **Next**. → "Showing 11–11 of 11 jobs", "Page 2 of 2", and focus on
+    "Search results"; the address contains `page=2` and all four filters.
+39. Open *Pagination Test 1*, select **Create an account** in **Apply for this job**, and
+    register `candidate3@example.com` as **Candidate**. → Back on *Pagination Test 1*, logged
+    in, with the application form.
+40. Select **Back to jobs**. → Page 2 of the same search: "Showing 11–11 of 11 jobs" and the
+    search form still filled in with `pagination`, `ferrara`, *Remote*, and *Full-time*.
+    Repeat steps 38–40 after logging out, this time with **Log in to apply**, either logging
+    in as candidate3 or choosing **Create an account** on the login page (with
+    `candidate4@example.com`). → The same results.
+
+**J. Persistence**
+
+41. Run `docker compose restart backend` and reload **My applications** as candidate1. → The
     application to *Backend Engineer* is still listed as *Reviewed*; you are still logged in.
-38. Run `docker compose down`, then `docker compose up --detach --wait` (new containers, same
+42. Run `docker compose down`, then `docker compose up --detach --wait` (new containers, same
     volume). Reload the page. → Still logged in; accounts, jobs (**Find jobs**, **My jobs**),
     applications, and statuses are unchanged.
 
-**J. Database outage and recovery**
+**K. Database outage and recovery**
 
-39. Run `docker compose stop db`. On the start page, select **Check again**. → *Database:
+43. Run `docker compose stop db`. On the start page, select **Check again**. → *Database:
     Unavailable* and a "Database unavailable" warning; *API* stays *Operational*.
-40. Open **Find jobs**. → "Something went wrong on our side" with **Try again**. Reload **My
+44. Open **Find jobs**. → "Something went wrong on our side" with **Try again**. Reload **My
     applications**. → "We could not confirm your login" with **Try again** and **Go to login**
     (the login is kept).
-41. Run `docker compose start db`, wait about 5 seconds, and select **Try again** on both
+45. Run `docker compose start db`, wait about 5 seconds, and select **Try again** on both
     pages. → The jobs and the application appear again, unchanged. **Check again** on the start
     page shows both services *Operational*. As employer1, publish another job. → "Job
     published".
-42. Run `docker compose stop backend` and select **Check again** on the start page. → *API:
+46. Run `docker compose stop backend` and select **Check again** on the start page. → *API:
     Unavailable*, *Database: Unknown*, and an "API unreachable" message. Run
     `docker compose start backend`.
 
-**K. Responsive layout, keyboard, and accessibility**
+**L. Responsive layout, keyboard, and accessibility**
 
-43. In the browser's device toolbar, check widths of 320, 375, 768, and 1280 px for: the start
+47. In the browser's device toolbar, check widths of 320, 375, 768, and 1280 px for: the start
     page, **Find jobs**, a job page with the application form, **Log in**, **Create account**,
     **My applications**, **My jobs**, the job form, and an applicants page. → No horizontal page
     scrolling and no overlapping or clipped content. On narrow screens, the header links wrap
-    below the brand, the search filters stack, and buttons wrap.
-44. Go through the same pages with the keyboard only. → Every link, field, button, account type
+    below the brand, the search filters stack, and buttons wrap. On **Log in** and **Create
+    account**, the **Show password** button sits next to the password field, also at 320 px.
+48. Go through the same pages with the keyboard only. → Every link, field, button, account type
     option (arrow keys), **Show password**, and **Your application** can be reached and used,
     always with a visible focus ring.
-45. Spot-check with a screen reader (VoiceOver or NVDA). → Field errors are read together
+49. Spot-check with a screen reader (VoiceOver or NVDA). → Field errors are read together
     with their fields; "Application submitted" and status change confirmations are announced.
-46. Optional: run axe DevTools or the Lighthouse accessibility audit on the same pages. → No
+50. Optional: run axe DevTools or the Lighthouse accessibility audit on the same pages. → No
     violations.
 
 ## Technical decisions

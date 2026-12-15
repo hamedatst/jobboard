@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router';
 import { Alert } from '../../components/ui/Alert';
 import { ButtonLink } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
-import { pathOf, type LoginPageState } from '../auth/navigationState';
+import { returnTo, type LoginPageState } from '../auth/navigationState';
 import { useSession } from '../auth/useSession';
 import { ApplicationForm, type ApplicationOutcome } from './ApplicationForm';
 import styles from './ApplySection.module.css';
@@ -68,7 +68,9 @@ export function ApplySection({ jobId }: { jobId: number }) {
     return null;
   }
 
-  const loginState: LoginPageState = { from: pathOf(location) };
+  // Logging in or registering returns to this job with its router state, so "Back to jobs"
+  // still leads to the results page and filters the job was opened from.
+  const returnState: LoginPageState = returnTo(location);
 
   return (
     <Card aria-labelledby={headingId} className={styles.section}>
@@ -79,10 +81,10 @@ export function ApplySection({ jobId }: { jobId: number }) {
         <>
           <p>Log in with a candidate account to apply. It only takes a cover letter.</p>
           <div className={styles.actions}>
-            <ButtonLink to="/login" state={loginState}>
+            <ButtonLink to="/login" state={returnState}>
               Log in to apply
             </ButtonLink>
-            <ButtonLink to="/register" variant="secondary">
+            <ButtonLink to="/register" state={returnState} variant="secondary">
               Create an account
             </ButtonLink>
           </div>

@@ -12,8 +12,13 @@ export const DEFAULT_PATH_AFTER_LOGIN = '/account';
 export type LoginNotice = SessionEndReason | 'account-created';
 
 export interface LoginPageState {
-  /** The protected page to return to after logging in. */
+  /** The page to return to after logging in or registering. */
   from?: string;
+  /**
+   * The router state of that page, restored on return, e.g. the job search a job page was
+   * opened from, so that "Back to jobs" still returns to the same results page and filters.
+   */
+  fromState?: Record<string, unknown>;
   notice?: LoginNotice;
 }
 
@@ -33,7 +38,30 @@ export function pathOf({ pathname, search, hash }: PathParts): string {
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Login page state that returns to `location` afterwards, including its router state. */
+export function returnTo(location: PathParts & { state: unknown }): LoginPageState {
+  const state: LoginPageState = { from: pathOf(location) };
+  if (isRecord(location.state)) {
+    state.fromState = location.state;
+  }
+  return state;
+}
+
+/** The same return target, to pass on when switching between the login and registration pages. */
+export function forwardReturnTarget({
+  from,
+  fromState,
+}: {
+  from: string | null;
+  fromState: Record<string, unknown> | null;
+}): LoginPageState {
+  if (from === null) {
+    return {};
+  }
+  return fromState === null ? { from } : { from, fromState };
 }
 
 function isLoginNotice(value: unknown): value is LoginNotice {
@@ -47,13 +75,16 @@ function isInternalPath(value: unknown): value is string {
 
 export function readLoginPageState(state: unknown): {
   from: string | null;
+  fromState: Record<string, unknown> | null;
   notice: LoginNotice | null;
 } {
   if (!isRecord(state)) {
-    return { from: null, notice: null };
+    return { from: null, fromState: null, notice: null };
   }
+  const from = isInternalPath(state.from) ? state.from : null;
   return {
-    from: isInternalPath(state.from) ? state.from : null,
+    from,
+    fromState: from !== null && isRecord(state.fromState) ? state.fromState : null,
     notice: isLoginNotice(state.notice) ? state.notice : null,
   };
 }
