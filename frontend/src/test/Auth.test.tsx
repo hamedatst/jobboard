@@ -198,4 +198,56 @@ describe('Accounts and access workflows', () => {
     expect(alert).toHaveTextContent(/does not have access to this section/i);
     expect(screen.queryByText('Employer Workspace')).not.toBeInTheDocument();
   });
+
+  it('accepts RFC 2606 .test email addresses on register and login forms', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: 'user-test-1',
+            email: 'candidate@example.test',
+            role: 'Candidate',
+            created_at: '2026-12-16T22:00:00+00:00',
+          }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            access_token: 'test-domain-jwt',
+            token_type: 'bearer',
+            expires_in: 3600,
+            user: {
+              id: 'user-test-1',
+              email: 'candidate@example.test',
+              role: 'Candidate',
+              created_at: '2026-12-16T22:00:00+00:00',
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+
+    renderApp(['/register']);
+    const user = userEvent.setup();
+
+    await user.type(screen.getByLabelText(/email address/i), 'candidate@example.test');
+    await user.type(screen.getByLabelText(/^password/i), 'password123');
+    await user.click(screen.getByRole('button', { name: /create account/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /sign in to jobboard/i })).toBeInTheDocument();
+    });
+
+    await user.type(screen.getByLabelText(/^password/i), 'password123');
+    await user.click(screen.getByRole('button', { name: /^sign in$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /your account/i })).toBeInTheDocument();
+    });
+    expect(screen.getAllByText('candidate@example.test').length).toBeGreaterThanOrEqual(1);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
 });

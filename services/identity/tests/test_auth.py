@@ -126,6 +126,69 @@ def test_register_rejects_invalid_input_with_422(payload: dict) -> None:
     engine.dispose()
 
 
+def test_rfc2606_test_domain_accounts_register_duplicate_login_and_me() -> None:
+    """Regression test for M2-01, M2-02, M2-03, M2-06, M2-07 with .test domains."""
+    engine = _create_test_engine()
+    app = create_app(settings=_test_settings(), engine=engine)
+
+    with TestClient(app) as client:
+        candidate_reg = client.post(
+            "/api/auth/register",
+            json={
+                "email": "candidate@example.test",
+                "password": "password123",
+                "role": "Candidate",
+            },
+        )
+        assert candidate_reg.status_code == 201
+        assert candidate_reg.json()["email"] == "candidate@example.test"
+        assert candidate_reg.json()["role"] == "Candidate"
+
+        employer_reg = client.post(
+            "/api/auth/register",
+            json={
+                "email": "owner@example.test",
+                "password": "password123",
+                "role": "Employer",
+            },
+        )
+        assert employer_reg.status_code == 201
+        assert employer_reg.json()["email"] == "owner@example.test"
+        assert employer_reg.json()["role"] == "Employer"
+
+        duplicate_reg = client.post(
+            "/api/auth/register",
+            json={
+                "email": "CANDIDATE@EXAMPLE.TEST",
+                "password": "password123",
+                "role": "Candidate",
+            },
+        )
+        assert duplicate_reg.status_code == 409
+
+        valid_login = client.post(
+            "/api/auth/login",
+            json={"email": "candidate@example.test", "password": "password123"},
+        )
+        assert valid_login.status_code == 200
+        token = valid_login.json()["access_token"]
+        assert token
+
+        invalid_login = client.post(
+            "/api/auth/login",
+            json={"email": "candidate@example.test", "password": "wrongpassword"},
+        )
+        assert invalid_login.status_code == 401
+
+        me_resp = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
+        assert me_resp.status_code == 200
+        assert me_resp.json()["email"] == "candidate@example.test"
+        assert me_resp.json()["role"] == "Candidate"
+        assert "password_hash" not in me_resp.json()
+
+    engine.dispose()
+
+
 def test_login_and_me_lifecycle_including_case_insensitive_email() -> None:
     engine = _create_test_engine()
     app = create_app(settings=_test_settings(), engine=engine)
