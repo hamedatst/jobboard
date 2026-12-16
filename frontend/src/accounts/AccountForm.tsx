@@ -1,0 +1,91 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { AccountError, login, register, type Role } from './api'
+
+type Props = { mode: 'login' | 'register'; startSession: (token: string) => void }
+
+export function AccountForm({ mode, startSession }: Props) {
+  const creating = mode === 'register'
+  const navigate = useNavigate()
+  const location = useLocation()
+  const registeredEmail = !creating && typeof location.state?.registeredEmail === 'string'
+    ? location.state.registeredEmail : ''
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [role, setRole] = useState<Role>('Candidate')
+  const pending = useRef<AbortController | null>(null)
+  useEffect(() => () => pending.current?.abort(), [])
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    const data = new FormData(event.currentTarget)
+    const details = { email: String(data.get('email')).trim(), password: String(data.get('password')) }
+    const controller = new AbortController()
+    pending.current = controller
+    setBusy(true)
+    setError('')
+    try {
+      if (creating) {
+        const user = await register({ ...details, role }, controller.signal)
+        if (!controller.signal.aborted) {
+          navigate('/login', { replace: true, state: { registeredEmail: user.email } })
+        }
+      } else {
+        const token = await login(details, controller.signal)
+        if (!controller.signal.aborted) {
+          startSession(token)
+          navigate('/account', { replace: true })
+        }
+      }
+    } catch (cause) {
+      if (!controller.signal.aborted) {
+        setError(cause instanceof AccountError ? cause.message : 'Unable to reach your account. Try again.')
+      }
+    } finally {
+      if (!controller.signal.aborted) setBusy(false)
+    }
+  }
+
+  return (
+    <section className="panel account-panel" aria-labelledby="account-heading">
+      <h1 id="account-heading">{creating ? 'Create an account' : 'Log in'}</h1>
+      {registeredEmail && <p className="notice" role="status">Account created. Log in with your password.</p>}
+      <form onSubmit={submit} aria-busy={busy}>
+        {creating && (
+          <fieldset>
+            <legend>Account type</legend>
+            <div className="role-options">
+              {(['Candidate', 'Employer'] as const).map(option => (
+                <label key={option}>
+                  <input type="radio" name="role" value={option} checked={role === option}
+                    onChange={() => setRole(option)} />
+                  {option}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        <div className="field">
+          <label htmlFor="email">Email address</label>
+          <input id="email" name="email" type="email" autoComplete="email" required defaultValue={registeredEmail} />
+        </div>
+        <div className="field">
+          <label htmlFor="password">Password</label>
+          <input id="password" name="password" type="password" required minLength={creating ? 8 : undefined}
+            autoComplete={creating ? 'new-password' : 'current-password'}
+            aria-describedby={creating ? 'password-hint' : undefined} />
+          {creating && <small id="password-hint">Use at least 8 characters.</small>}
+        </div>
+        {error && <p role="alert" className="form-error">{error}</p>}
+        <button type="submit" disabled={busy}>
+          {creating ? (busy ? 'Creating account…' : 'Create account') : (busy ? 'Logging in…' : 'Log in')}
+        </button>
+      </form>
+      <p className="alternate">
+        {creating ? 'Already registered? ' : 'New to JobBoard? '}
+        <Link to={creating ? '/login' : '/register'}>{creating ? 'Log in' : 'Create an account'}</Link>
+      </p>
+    </section>
+  )
+}

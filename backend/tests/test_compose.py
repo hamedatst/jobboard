@@ -81,3 +81,16 @@ def test_database_has_one_owner_and_persistent_storage(topology, owner):
                 other["source"] != mount["source"]
                 for other in services[name].get("volumes", [])
             )
+
+
+def test_access_token_secret_only_reaches_business_services(topology):
+    services = topology["services"]
+    configured = {
+        name
+        for name, service in services.items()
+        if "ACCESS_TOKEN_SECRET" in service.get("environment", {})
+    }
+    assert configured == set(OWNERS)
+    keys = {services[name]["environment"]["ACCESS_TOKEN_SECRET"] for name in configured}
+    assert len(keys) == 1
+    assert len(keys.pop().encode()) >= 32
