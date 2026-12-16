@@ -109,13 +109,19 @@ docker compose down -v
 - **Stateless local verification (`jobs` and `applications`):** Business services verify JWT signatures, issuer, expiration, and role claims locally using `JWT_SECRET` and `JWT_ALGORITHM` supplied via environment variables—never calling `identity` synchronously during request handling. Insufficient roles return HTTP `403 Forbidden`.
 - **Client-side logout:** Logging out clears `jobboard_access_token` from `localStorage` and resets authenticated React state without a backend logout endpoint. After logout, protected frontend pages (`/account` and upcoming role workspaces) redirect to `/login`. Previously issued tokens remain valid until expiration per the SRS.
 
-### Implemented Account Endpoints
+### Implemented API Endpoints
 
 | Method | Endpoint | Service | Status Codes |
 | --- | --- | --- | --- |
+| `GET` | `/api/health` | `gateway` (aggregates all services) | `200 OK`, `503 Service Unavailable` |
 | `POST` | `/api/auth/register` | `identity` (via `gateway`) | `201 Created`, `409 Conflict`, `422 Unprocessable Entity` |
 | `POST` | `/api/auth/login` | `identity` (via `gateway`) | `200 OK`, `401 Unauthorized`, `422 Unprocessable Entity` |
 | `GET` | `/api/auth/me` | `identity` (via `gateway`) | `200 OK`, `401 Unauthorized` |
+| `GET` | `/api/jobs` | `jobs` (via `gateway`) | `200 OK`, `422 Unprocessable Entity` |
+| `GET` | `/api/jobs/{id}` | `jobs` (via `gateway`) | `200 OK`, `404 Not Found` |
+| `POST` | `/api/jobs` | `jobs` (via `gateway`, Employer only) | `201 Created`, `401`, `403`, `422` |
+| `PATCH` | `/api/jobs/{id}` | `jobs` (via `gateway`, owning Employer) | `200 OK`, `401`, `403`, `404`, `422` |
+| `GET` | `/api/employer/jobs` | `jobs` (via `gateway`, Employer only) | `200 OK`, `401`, `403`, `422` |
 
 ## Event Catalogue
 
@@ -178,25 +184,24 @@ npm run build
 
 After starting the full stack with `docker compose up --build -d`:
 
-1. Open `http://localhost:3000` in a browser.
-2. Confirm the page renders the **JobBoard** header (`Platform Home`, `Sign in`, `Register`), main heading, footer, and **Platform Availability** panel without console errors.
-3. Confirm the **Platform Availability** panel transitions from its loading spinner to **Operational** across `Identity Service`, `Jobs Service`, and `Applications Service` (each showing `Database: Connected`), communicated with both icons and text labels.
-4. Click **Refresh status** and confirm the status re-fetches cleanly through `/api/health`.
-5. Navigate to **Register** (`/register`), verify validation feedback for invalid email and short passwords (`< 8` characters), then register a `Candidate` account and an `Employer` account and confirm case-insensitive duplicate email submission returns a clear error.
-6. Sign in at **Sign in** (`/login`) with invalid credentials to verify an accessible error alert, then sign in with valid credentials and verify navigation to `/account` displaying email, role badge, account ID, and registration timestamp.
-7. Click **Verify session** on `/account` to confirm `GET /api/auth/me` succeeds with the stored Bearer token, then click **Sign out** and confirm redirect to `/login` and that revisiting `/account` requires signing in again.
+1. Verify `curl -i http://localhost:8000/api/health` returns HTTP `200 OK`.
+2. Open `http://localhost:3000` in a browser and confirm the **JobBoard** header (`Browse Jobs`, `Sign in`, `Register`), search/filter form, results section, and footer render without console errors.
+3. Navigate to **Register** (`/register`), verify validation feedback for invalid email and short passwords (`< 8` characters), then register an `Employer` account and a `Candidate` account and confirm case-insensitive duplicate email submission returns a clear error.
+4. Sign in as the `Employer` at `/login`, confirm navigation to `/account`, then open **Post a Job** (`/employer/jobs/new`). Verify validation for short titles/descriptions, then publish a valid job and confirm it appears in **My Jobs** (`/employer/jobs`) with status `Published`.
+5. Return to **Browse Jobs** (`/`), search by title or company (`q`), filter by `location`, `work_mode`, and `employment_type`, open the job details page (`/jobs/:id`) to verify the complete description, and verify newest-first ordering and pagination when >10 jobs exist.
+6. Return to **My Jobs** (`/employer/jobs`), edit the job via **Edit** (`/employer/jobs/:id/edit`), then close the job with **Close job** and verify it remains listed under **My Jobs** with status `Closed` while disappearing from public search results on `/`.
+7. Sign out, verify `/employer/jobs` and `/account` redirect to `/login`, then sign in as the `Candidate` and verify `/employer/jobs` displays `Access Restricted`.
 8. Verify responsive layout at widths `320px`, `375px`, `768px`, and `1280px` with no unintended horizontal overflow and visible keyboard focus indicators (`Tab` navigation including the "Skip to main content" link).
-9. (Optional outage recovery check) Run `docker compose stop jobs-db`, click **Refresh status**, and confirm an accessible warning alert displays `Degraded`/`Unavailable` without leaking internal details; then run `docker compose start jobs-db`, click **Refresh status**, and confirm recovery to **Operational**.
 
 ## Technical Decisions
 
 - **API Gateway (`FastAPI` + `httpx`):** Chosen over a plain reverse proxy so `GET /api/health` can concurrently aggregate readiness across `identity`, `jobs`, and `applications` (returning `200` vs `503` cleanly) while keeping the gateway strictly free of business logic and easily unit-testable.
 - **Authentication & Security (`Argon2id` + `PyJWT` HS256):** `identity` hashes passwords using `argon2-cffi` (Argon2id) and signs short-lived HS256 JWTs (`60` minutes default). `jobs` and `applications` validate tokens locally via `PyJWT` using environment-supplied `JWT_SECRET` with zero synchronous calls to `identity`.
-- **Message Broker (`RabbitMQ 3.13` + `pika`):** Lightweight, open-source AMQP broker with native durable topic exchanges, persistent queues, publisher confirms, and simple local Docker Compose deployment.
-- **Database Layer (`SQLAlchemy 2.0` + `psycopg[binary]` + `Alembic`):** Standard Python PostgreSQL stack supporting strict per-service migrations, `pool_pre_ping=True`, short connect timeouts (`3s`), and immediate connection-pool disposal on transient DB failure for clean recovery.
+- **Reliable Job Choreography (`OutboxEvent` + `OutboxRelay`):** Job creations, edits, and closures atomically write an `outbox_events` record in the same PostgreSQL transaction in `jobs-db`. A background `OutboxRelay` thread publishes events (`job.created`, `job.updated`, `job.closed`) to the durable RabbitMQ topic exchange `jobboard.events` with publisher confirms and retries across broker or service restarts.
+- **Database Layer (`SQLAlchemy 2.0` + `psycopg[binary]` + `Alembic`):** Standard Python PostgreSQL stack supporting strict per-service migrations, `pool_pre_ping=True`, short connect timeouts (`3s`), deterministic newest-first pagination (`created_at DESC, id DESC`), and immediate connection-pool disposal on transient DB failure for clean recovery.
 - **Frontend Styling & Libraries:** Minimal dependency footprint (`react`, `react-dom`, `react-router-dom`) styled with structured CSS custom property design tokens (`src/styles/tokens.css`) and semantic CSS (`src/styles/global.css`) for WCAG AA contrast, responsive grids down to `320px`, and zero UI-framework bloat.
 
 ## Current Milestone Scope and Known Limitations
 
-- **Implemented through M2:** Full microservices topology, Docker Compose configuration with all nine required services, persistent PostgreSQL and RabbitMQ volumes, per-service Alembic initial schemas, FastAPI API gateway with path routing and aggregated `GET /api/health`, per-service `/health` endpoints with DB recovery handling, event contracts/topology scaffolding, Identity registration (`POST /api/auth/register`), login (`POST /api/auth/login`), and current-user lookup (`GET /api/auth/me`) with Argon2id hashing and HS256 JWTs, local JWT validation and RBAC dependencies in `jobs` and `applications`, and the accessible React + TypeScript frontend with `/login`, `/register`, protected `/account`, client-side logout, and role-aware navigation.
-- **Upcoming milestones:** Job management and public search endpoints (`/api/jobs`, `/api/employer/jobs`), application workflows and live outbox relay/broker consumer background workers, and the remaining SRS frontend pages (public job listings/search, job details, candidate applications dashboard, employer job management dashboard, create/edit job form, and applicants list) will be implemented in subsequent milestones.
+- **Implemented through M3:** Full microservices topology, Docker Compose configuration with all nine required services, persistent PostgreSQL and RabbitMQ volumes, per-service Alembic schemas, FastAPI API gateway with path routing and aggregated `GET /api/health`, Identity authentication endpoints (`/api/auth/register`, `/api/auth/login`, `/api/auth/me`) with Argon2id hashing and HS256 JWTs, local JWT validation and RBAC in `jobs` and `applications`, Jobs management & public search endpoints (`POST /api/jobs`, `PATCH /api/jobs/{id}`, `GET /api/employer/jobs`, `GET /api/jobs`, `GET /api/jobs/{id}`) with transactional outbox relay to RabbitMQ, and accessible React + TypeScript pages for public job listings/search, job details, registration/login, account profile, employer job management dashboard, and create/edit job form.
+- **Upcoming milestones:** Application submission (`POST /api/jobs/{id}/applications`), candidate application tracking (`GET /api/me/applications`), employer applicant review (`GET /api/jobs/{id}/applications`, `PATCH /api/applications/{id}/status`), live RabbitMQ consumer worker in `applications`, and the corresponding frontend pages (application submission form on job details, candidate applications dashboard, and applicants list for employer-owned jobs) will be implemented in subsequent milestones.

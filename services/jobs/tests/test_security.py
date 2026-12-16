@@ -42,6 +42,7 @@ def _create_app_with_protected_route():
         database_url="sqlite+pysqlite:///:memory:",
         broker_url="amqp://guest:guest@broker:5672/%2F",
         jwt_secret=TEST_SECRET,
+        enable_outbox_relay=False,
     )
     engine = create_engine("sqlite+pysqlite:///:memory:")
     app = create_app(settings=settings, engine=engine)

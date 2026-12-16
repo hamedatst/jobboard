@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { Alert } from '../components/ui/Alert';
 import { Badge } from '../components/ui/Badge';
@@ -119,6 +119,23 @@ export function AccountPage() {
             <dd>{formatTimestamp(user.created_at)}</dd>
           </div>
         </dl>
+
+        <div className="filter-actions" style={{ marginTop: '1.25rem' }}>
+          {user.role === 'Employer' ? (
+            <>
+              <Link to="/employer/jobs" className="btn btn--primary">
+                Manage job postings
+              </Link>
+              <Link to="/employer/jobs/new" className="btn btn--secondary">
+                Post a new job
+              </Link>
+            </>
+          ) : (
+            <Link to="/" className="btn btn--primary">
+              Browse published jobs
+            </Link>
+          )}
+        </div>
       </Card>
     </div>
   );

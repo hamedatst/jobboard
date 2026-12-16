@@ -5,12 +5,16 @@ from fastapi import FastAPI
 from sqlalchemy import Engine
 
 from app.api.health import router as health_router
+from app.api.jobs import router as jobs_router
 from app.core.config import JobsSettings
 from app.core.security import LocalTokenVerifier
 from app.db.session import create_db_engine, create_session_factory
+from app.events.outbox_relay import OutboxRelay
 from app.events.publisher import BrokerConfig, JobEventPublisher
 from app.repositories.health_repository import HealthRepository
+from app.repositories.job_repository import JobRepository
 from app.services.health_service import HealthService
+from app.services.jobs_service import JobsService
 
 
 def create_app(
@@ -23,15 +27,32 @@ def create_app(
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         db_engine = engine or create_db_engine(resolved_settings)
         owns_engine = engine is None
+        session_factory = create_session_factory(db_engine)
         broker_config = BrokerConfig(
             broker_url=resolved_settings.broker_url,
             exchange_name=resolved_settings.broker_exchange,
         )
+        event_publisher = JobEventPublisher(broker_config)
+        job_repository = JobRepository(session_factory)
+        outbox_relay = OutboxRelay(
+            job_repository=job_repository,
+            publisher=event_publisher,
+            poll_interval_seconds=resolved_settings.outbox_poll_interval_seconds,
+        )
+
         app.state.settings = resolved_settings
         app.state.engine = db_engine
-        app.state.session_factory = create_session_factory(db_engine)
+        app.state.session_factory = session_factory
         app.state.broker_config = broker_config
-        app.state.event_publisher = JobEventPublisher(broker_config)
+        app.state.event_publisher = event_publisher
+        app.state.job_repository = job_repository
+        app.state.outbox_relay = outbox_relay
+        app.state.jobs_service = JobsService(
+            job_repository=job_repository,
+            on_outbox_enqueued=(
+                outbox_relay.notify if resolved_settings.enable_outbox_relay else None
+            ),
+        )
         app.state.token_verifier = LocalTokenVerifier(
             secret=resolved_settings.jwt_secret,
             algorithm=resolved_settings.jwt_algorithm,
@@ -40,9 +61,12 @@ def create_app(
             service_name=resolved_settings.service_name,
             health_repository=HealthRepository(db_engine),
         )
+        if resolved_settings.enable_outbox_relay:
+            outbox_relay.start()
         try:
             yield
         finally:
+            outbox_relay.stop()
             if owns_engine:
                 db_engine.dispose()
 
@@ -52,4 +76,5 @@ def create_app(
         lifespan=lifespan,
     )
     app.include_router(health_router)
+    app.include_router(jobs_router)
     return app

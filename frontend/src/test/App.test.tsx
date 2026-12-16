@@ -15,7 +15,22 @@ function renderApp(initialEntries: string[] = ['/']) {
   );
 }
 
-describe('JobBoard frontend foundation', () => {
+const SAMPLE_JOB = {
+  id: 'job-1',
+  employer_id: 'emp-1',
+  title: 'Senior Backend Engineer',
+  company_name: 'Acme Labs',
+  description:
+    'Build reliable distributed services and APIs for a modern recruitment platform in Python.',
+  location: 'Milan, Italy',
+  work_mode: 'Hybrid',
+  employment_type: 'Full-time',
+  status: 'Published',
+  created_at: '2026-12-16T18:00:00+00:00',
+  updated_at: '2026-12-16T18:00:00+00:00',
+};
+
+describe('JobBoard frontend foundation and public landing', () => {
   beforeEach(() => {
     window.localStorage.clear();
   });
@@ -24,16 +39,14 @@ describe('JobBoard frontend foundation', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders semantic landmarks and operational service status when /api/health returns 200', async () => {
+  it('renders semantic landmarks and published jobs from /api/jobs', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(
         JSON.stringify({
-          status: 'ok',
-          services: {
-            identity: { status: 'ok', database: 'ok' },
-            jobs: { status: 'ok', database: 'ok' },
-            applications: { status: 'ok', database: 'ok' },
-          },
+          items: [SAMPLE_JOB],
+          page: 1,
+          page_size: 10,
+          total: 1,
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
       ),
@@ -48,36 +61,24 @@ describe('JobBoard frontend foundation', () => {
     expect(screen.getByRole('contentinfo')).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(screen.getByText('Identity Service')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Senior Backend Engineer' })).toBeInTheDocument();
     });
 
-    expect(screen.getByText('Jobs Service')).toBeInTheDocument();
-    expect(screen.getByText('Applications Service')).toBeInTheDocument();
-    expect(screen.getAllByText('Operational')).toHaveLength(4);
-    expect(screen.getAllByText('Connected')).toHaveLength(3);
+    expect(screen.getByText(/Acme Labs · Milan, Italy/)).toBeInTheDocument();
+    expect(screen.getByText(/showing 1–1 of 1 published job/i)).toBeInTheDocument();
   });
 
-  it('renders degraded alert state when /api/health returns 503', async () => {
+  it('renders an empty state when no published jobs exist', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(
-        JSON.stringify({
-          status: 'degraded',
-          services: {
-            identity: { status: 'ok', database: 'ok' },
-            jobs: { status: 'degraded', database: 'unavailable' },
-            applications: { status: 'ok', database: 'ok' },
-          },
-        }),
-        { status: 503, headers: { 'Content-Type': 'application/json' } },
+        JSON.stringify({ items: [], page: 1, page_size: 10, total: 0 }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
       ),
     );
 
     renderApp();
 
-    const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent(/one or more services are currently unavailable/i);
-    expect(screen.getAllByText('Degraded')).toHaveLength(2);
-    expect(screen.getByText('Unavailable')).toBeInTheDocument();
+    expect(await screen.findByText(/no published jobs yet/i)).toBeInTheDocument();
   });
 
   it('shows a user-friendly error state on network failure and recovers on retry', async () => {
@@ -86,14 +87,7 @@ describe('JobBoard frontend foundation', () => {
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockResolvedValueOnce(
         new Response(
-          JSON.stringify({
-            status: 'ok',
-            services: {
-              identity: { status: 'ok', database: 'ok' },
-              jobs: { status: 'ok', database: 'ok' },
-              applications: { status: 'ok', database: 'ok' },
-            },
-          }),
+          JSON.stringify({ items: [SAMPLE_JOB], page: 1, page_size: 10, total: 1 }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         ),
       );
@@ -104,10 +98,10 @@ describe('JobBoard frontend foundation', () => {
     expect(alert).toHaveTextContent(/unable to reach the jobboard api gateway/i);
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: /refresh platform availability status/i }));
+    await user.click(screen.getByRole('button', { name: /retry/i }));
 
     await waitFor(() => {
-      expect(screen.getAllByText('Operational')).toHaveLength(4);
+      expect(screen.getByRole('link', { name: 'Senior Backend Engineer' })).toBeInTheDocument();
     });
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });

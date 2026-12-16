@@ -13,3 +13,5 @@ class JobsSettings(BaseSettings):
     jwt_secret: str = Field(..., min_length=16, description="Secret for local JWT verification")
     jwt_algorithm: str = "HS256"
     db_connect_timeout_seconds: int = 3
+    enable_outbox_relay: bool = True
+    outbox_poll_interval_seconds: float = 2.0

@@ -33,11 +33,33 @@ export function Header() {
               isActive ? 'nav-link nav-link--active' : 'nav-link'
             }
           >
-            Platform Home
+            Browse Jobs
           </NavLink>
 
           {isAuthenticated && user ? (
             <div className="nav-account">
+              {user.role === 'Employer' ? (
+                <>
+                  <NavLink
+                    to="/employer/jobs"
+                    end
+                    className={({ isActive }) =>
+                      isActive ? 'nav-link nav-link--active' : 'nav-link'
+                    }
+                  >
+                    My Jobs
+                  </NavLink>
+                  <NavLink
+                    to="/employer/jobs/new"
+                    className={({ isActive }) =>
+                      isActive ? 'nav-link nav-link--active' : 'nav-link'
+                    }
+                  >
+                    Post a Job
+                  </NavLink>
+                </>
+              ) : null}
+
               <NavLink
                 to="/account"
                 className={({ isActive }) =>
