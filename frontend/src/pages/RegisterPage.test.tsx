@@ -62,6 +62,10 @@ describe('registration page', () => {
     expect(screen.getByRole('group', { name: 'Account type' })).toHaveAccessibleDescription(
       'Choose an account type.',
     );
+    // Screen readers that announce only the focused radio also hear the error.
+    expect(screen.getByRole('radio', { name: /^Candidate/ })).toHaveAccessibleDescription(
+      /Choose an account type\.$/,
+    );
     expect(screen.getByLabelText('Email address')).toHaveAccessibleDescription(
       'Enter your email address.',
     );

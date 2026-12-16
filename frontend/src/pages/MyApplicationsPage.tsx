@@ -1,122 +1,84 @@
-import { useEffect } from 'react';
-import { Link, useSearchParams } from 'react-router';
 import { APPLICATIONS_PAGE_SIZE, fetchMyApplications } from '../api/applications';
+import { SectionLoadFailure } from '../components/feedback/LoadFailure';
 import { ButtonLink } from '../components/ui/Button';
-import { Card } from '../components/ui/Card';
-import { SearchIcon } from '../components/ui/icons';
+import { FileTextIcon, SearchIcon } from '../components/ui/icons';
+import { ItemList, ListSection } from '../components/ui/ListSection';
 import { LoadingState } from '../components/ui/LoadingState';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Pagination } from '../components/ui/Pagination';
-import { StatusBadge } from '../components/ui/StatusBadge';
-import { APPLICATION_STATUS_TONES } from '../features/applications/applicationStatus';
-import { ResumeLink } from '../features/applications/ResumeLink';
+import { StatePanel } from '../components/ui/StatePanel';
+import { CandidateApplicationCard } from '../features/applications/CandidateApplicationCard';
 import { useSession, type ActiveSession } from '../features/auth/useSession';
-import { isUnauthenticated } from '../features/jobs/jobErrors';
-import { formatDate } from '../features/jobs/jobOptions';
-import { readPageNumber } from '../features/jobs/jobSearchParams';
-import { LoadFailure } from '../features/jobs/LoadFailure';
+import { useSessionData } from '../features/auth/useSessionData';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
-import { useRemoteData } from '../hooks/useRemoteData';
-import type { CandidateApplication } from '../types/applications';
+import { useFocusAfterChange } from '../hooks/useFocusAfterChange';
+import { usePageParam } from '../hooks/usePageParam';
+import { pageCount, pageOnlyLink } from '../lib/pagination';
 import styles from './MyApplicationsPage.module.css';
 
-function ApplicationItem({ application }: { application: CandidateApplication }) {
-  const jobIsOpen = application.jobStatus === 'Published';
-
-  return (
-    <li className={styles.item}>
-      <div className={styles.itemHeading}>
-        <h3 className={styles.itemTitle}>
-          {jobIsOpen ? (
-            <Link to={`/jobs/${String(application.jobId)}`}>{application.jobTitle}</Link>
-          ) : (
-            application.jobTitle
-          )}
-        </h3>
-        <p className={styles.status}>
-          <span className="visually-hidden">Application status: </span>
-          <StatusBadge
-            tone={APPLICATION_STATUS_TONES[application.status]}
-            label={application.status}
-          />
-        </p>
-      </div>
-      <p className={styles.company}>{application.jobCompanyName}</p>
-      <p className={styles.meta}>
-        Applied on <time dateTime={application.createdAt}>{formatDate(application.createdAt)}</time>
-        {jobIsOpen ? null : ' · This job is now closed'}
-      </p>
-      <details className={styles.details}>
-        <summary className={styles.summary}>Your application</summary>
-        <div className={styles.detailsBody}>
-          <p className={styles.coverLetter}>{application.coverLetter}</p>
-          <ResumeLink url={application.resumeUrl} label="Your résumé" />
-        </div>
-      </details>
-    </li>
-  );
-}
-
 function MyApplications({ session }: { session: ActiveSession }) {
-  const [params] = useSearchParams();
-  const page = readPageNumber(params.get('page'));
-  const { accessToken, expireSession, user } = session;
-  const { state, retry } = useRemoteData(`${String(user.id)}:${String(page)}`, (signal) =>
-    fetchMyApplications(accessToken, page, signal),
+  const page = usePageParam();
+  const { state, retry, sessionEnded } = useSessionData(
+    session,
+    `my-applications:${String(page)}`,
+    (accessToken, signal) => fetchMyApplications(accessToken, page, signal),
   );
+  const focus = useFocusAfterChange(page);
 
-  const loadFailedForAuth = state.status === 'error' && isUnauthenticated(state.error);
-  useEffect(() => {
-    if (loadFailedForAuth) {
-      expireSession();
-    }
-  }, [loadFailedForAuth, expireSession]);
-
-  if (state.status === 'loading' || loadFailedForAuth) {
+  if (state.status === 'loading' || sessionEnded) {
     return <LoadingState label="Loading your applications…" />;
   }
   if (state.status === 'error') {
-    return <LoadFailure error={state.error} onRetry={retry} />;
+    return (
+      <SectionLoadFailure
+        error={state.error}
+        onRetry={() => {
+          focus.request();
+          retry();
+        }}
+        headingRef={focus.focusTarget}
+      />
+    );
   }
   const { items, total } = state.data;
   if (items.length === 0) {
-    return (
-      <Card className={styles.empty}>
-        {total === 0 ? (
-          <>
-            <h2 className={styles.emptyTitle}>You have not applied for any jobs yet</h2>
-            <p>Find a job you like and apply with a short cover letter.</p>
-            <ButtonLink to="/jobs" icon={<SearchIcon />}>
-              Browse jobs
-            </ButtonLink>
-          </>
-        ) : (
-          <>
-            <h2 className={styles.emptyTitle}>There are no applications on this page</h2>
-            <ButtonLink to="/applications">Go to the first page</ButtonLink>
-          </>
-        )}
-      </Card>
+    return total === 0 ? (
+      <StatePanel
+        icon={<FileTextIcon />}
+        headingRef={focus.focusTarget}
+        title="You have not applied for any jobs yet"
+        description={<p>Find a job you like and apply with a short cover letter.</p>}
+        actions={
+          <ButtonLink to="/jobs" icon={<SearchIcon />}>
+            Browse jobs
+          </ButtonLink>
+        }
+      />
+    ) : (
+      <StatePanel
+        icon={<FileTextIcon />}
+        headingRef={focus.focusTarget}
+        title="There are no applications on this page"
+        description={<p>The list may have changed since the link was created.</p>}
+        actions={<ButtonLink to={pageOnlyLink(1)}>Go to the first page</ButtonLink>}
+      />
     );
   }
 
   return (
-    <section aria-labelledby="applications-heading" className={styles.listSection}>
-      <h2 id="applications-heading" className={styles.listTitle}>
-        Your applications <span className={styles.count}>({total})</span>
-      </h2>
-      <ul className={styles.list}>
+    <ListSection title="Your applications" count={total} headingRef={focus.focusTarget}>
+      <ItemList>
         {items.map((application) => (
-          <ApplicationItem key={application.id} application={application} />
+          <CandidateApplicationCard key={application.id} application={application} />
         ))}
-      </ul>
+      </ItemList>
       <Pagination
         label="Your applications pages"
         page={page}
-        totalPages={Math.ceil(total / APPLICATIONS_PAGE_SIZE)}
-        pageLink={(target) => ({ search: target > 1 ? `?page=${String(target)}` : '' })}
+        totalPages={pageCount(total, APPLICATIONS_PAGE_SIZE)}
+        pageLink={pageOnlyLink}
       />
-    </section>
+    </ListSection>
   );
 }
 

@@ -3,29 +3,15 @@ import { Button, ButtonLink } from '../../components/ui/Button';
 import { SearchIcon } from '../../components/ui/icons';
 import { SelectField } from '../../components/ui/SelectField';
 import { TextField } from '../../components/ui/TextField';
-import {
-  EMPLOYMENT_TYPES,
-  WORK_MODES,
-  type EmploymentType,
-  type JobSearch,
-  type WorkMode,
-} from '../../types/jobs';
+import type { JobSearch } from '../../types/jobs';
 import { EMPLOYMENT_TYPE_FILTER_OPTIONS, WORK_MODE_FILTER_OPTIONS } from './jobOptions';
-import { hasActiveFilters } from './jobSearchParams';
+import { hasActiveFilters, parseEmploymentType, parseWorkMode } from './jobSearchParams';
 import styles from './JobSearchForm.module.css';
 
 interface JobSearchFormProps {
   /** The search currently shown; the form starts with these values. */
   search: JobSearch;
   onSearch: (search: JobSearch) => void;
-}
-
-function asWorkMode(value: string): WorkMode | null {
-  return (WORK_MODES as readonly string[]).includes(value) ? (value as WorkMode) : null;
-}
-
-function asEmploymentType(value: string): EmploymentType | null {
-  return (EMPLOYMENT_TYPES as readonly string[]).includes(value) ? (value as EmploymentType) : null;
 }
 
 /**
@@ -43,8 +29,8 @@ export function JobSearchForm({ search, onSearch }: JobSearchFormProps) {
     onSearch({
       query: query.trim(),
       location: location.trim(),
-      workMode: asWorkMode(workMode),
-      employmentType: asEmploymentType(employmentType),
+      workMode: parseWorkMode(workMode),
+      employmentType: parseEmploymentType(employmentType),
       page: 1,
     });
   }

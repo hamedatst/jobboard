@@ -13,7 +13,7 @@
 }
 
 .card:hover {
-  border-color: var(--color-border-strong);
+  border-color: var(--color-primary-subtle-border);
   box-shadow: var(--shadow-md);
 }
 
@@ -24,14 +24,20 @@
 }
 
 .heading {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.headingText {
   display: grid;
   gap: var(--space-1);
+  min-width: 0;
 }
 
 .title {
   font-size: var(--font-size-lg);
   line-height: var(--line-height-tight);
-  overflow-wrap: anywhere;
 }
 
 .link {
@@ -57,21 +63,12 @@
 }
 
 .company {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
   color: var(--color-text-muted);
   font-weight: var(--font-weight-medium);
-  overflow-wrap: anywhere;
-}
-
-.companyIcon {
-  flex-shrink: 0;
 }
 
 .excerpt {
   color: var(--color-text);
-  overflow-wrap: anywhere;
 }
 
 .posted {

@@ -1,14 +1,8 @@
-import { NavLink } from 'react-router';
+import { HeaderNav, HeaderNavLink } from '../../components/layout/HeaderNav';
 import { Button, ButtonLink } from '../../components/ui/Button';
 import { LogOutIcon, UserIcon } from '../../components/ui/icons';
-import { classNames } from '../../lib/classNames';
 import { useAuth } from './useAuth';
 import { useLogOut } from './useLogOut';
-import styles from './AccountNavigation.module.css';
-
-function navLinkClassName({ isActive }: { isActive: boolean }): string {
-  return classNames(styles.link, isActive && styles.active);
-}
 
 /** Header links for logging in and registering, or for the account and logging out. */
 export function AccountNavigation() {
@@ -21,25 +15,22 @@ export function AccountNavigation() {
   }
 
   return (
-    <nav aria-label="Account" className={styles.nav}>
+    <HeaderNav label="Account" placement="end">
       {state.status === 'authenticated' ? (
         <>
-          <NavLink to="/account" className={navLinkClassName}>
-            <UserIcon className={styles.linkIcon} />
+          <HeaderNavLink to="/account" icon={<UserIcon />}>
             My account
-          </NavLink>
+          </HeaderNavLink>
           <Button variant="secondary" icon={<LogOutIcon />} onClick={logOut}>
             Log out
           </Button>
         </>
       ) : (
         <>
-          <NavLink to="/login" className={navLinkClassName}>
-            Log in
-          </NavLink>
+          <HeaderNavLink to="/login">Log in</HeaderNavLink>
           <ButtonLink to="/register">Create account</ButtonLink>
         </>
       )}
-    </nav>
+    </HeaderNav>
   );
 }

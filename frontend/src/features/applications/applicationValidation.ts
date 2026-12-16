@@ -1,6 +1,6 @@
 import type { FieldErrors } from '../../hooks/useForm';
 import type { ApplicationInput } from '../../types/applications';
-import { characterCount } from '../jobs/jobValidation';
+import { characterCount, formatNumber } from '../../lib/format';
 
 export interface ApplicationFormValues {
   coverLetter: string;
@@ -12,8 +12,6 @@ export const EMPTY_APPLICATION_FORM: ApplicationFormValues = { coverLetter: '', 
 /** SRS limits; surrounding spaces do not count (as in the API). */
 export const COVER_LETTER_LENGTH = { min: 20, max: 1000 } as const;
 export const RESUME_URL_MAX_LENGTH = 2048;
-
-const numberFormat = new Intl.NumberFormat('en');
 
 /** True for an absolute `http://` or `https://` address with a host and no spaces. */
 export function isHttpUrl(value: string): boolean {
@@ -38,7 +36,7 @@ export function validateApplication(
   } else if (length < COVER_LETTER_LENGTH.min) {
     errors.coverLetter = `Your cover letter must be at least ${String(COVER_LETTER_LENGTH.min)} characters.`;
   } else if (length > COVER_LETTER_LENGTH.max) {
-    errors.coverLetter = `Your cover letter must be at most ${numberFormat.format(COVER_LETTER_LENGTH.max)} characters.`;
+    errors.coverLetter = `Your cover letter must be at most ${formatNumber(COVER_LETTER_LENGTH.max)} characters.`;
   }
   const resumeUrl = values.resumeUrl.trim();
   if (resumeUrl !== '' && (resumeUrl.length > RESUME_URL_MAX_LENGTH || !isHttpUrl(resumeUrl))) {

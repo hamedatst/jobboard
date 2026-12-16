@@ -1,3 +1,5 @@
+import { isRecord } from '../../lib/guards';
+import type { UserRole } from '../../types/auth';
 import type { SessionEndReason } from './authContext';
 
 /*
@@ -22,6 +24,11 @@ export interface LoginPageState {
   notice?: LoginNotice;
 }
 
+/** The registration page also accepts the account type to preselect, e.g. from the home page. */
+export interface RegisterPageState extends LoginPageState {
+  accountType?: UserRole;
+}
+
 export interface AccountPageState {
   /** Set right after registration to welcome the new user. */
   welcome?: boolean;
@@ -35,10 +42,6 @@ interface PathParts {
 
 export function pathOf({ pathname, search, hash }: PathParts): string {
   return `${pathname}${search}${hash}`;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /** Login page state that returns to `location` afterwards, including its router state. */
@@ -87,6 +90,15 @@ export function readLoginPageState(state: unknown): {
     fromState: from !== null && isRecord(state.fromState) ? state.fromState : null,
     notice: isLoginNotice(state.notice) ? state.notice : null,
   };
+}
+
+/** The account type to preselect on the registration page, or `null` to let the user choose. */
+export function readPreselectedAccountType(state: unknown): UserRole | null {
+  if (!isRecord(state)) {
+    return null;
+  }
+  const { accountType } = state;
+  return accountType === 'Candidate' || accountType === 'Employer' ? accountType : null;
 }
 
 export function readAccountPageState(state: unknown): { welcome: boolean } {

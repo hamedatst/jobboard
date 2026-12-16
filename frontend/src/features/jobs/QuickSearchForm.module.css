@@ -1,0 +1,22 @@
+/* Fields stack on phones; on wider screens both fields and the button share one row. */
+.form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+@media (min-width: 48rem) {
+  .form {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) auto;
+    align-items: end;
+  }
+}
+
+.submit {
+  width: 100%;
+}
+
+@media (min-width: 48rem) {
+  .submit {
+    width: auto;
+  }
+}

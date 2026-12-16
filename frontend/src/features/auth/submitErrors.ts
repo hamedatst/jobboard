@@ -1,62 +1,55 @@
-import { ApiError, NetworkError } from '../../api/client';
-import type { FieldErrors, FormMessage, SubmitFailure } from '../../hooks/useForm';
-import type { LoginValues, RegistrationValues } from './validation';
+import { NetworkError } from '../../api/client';
+import type { SubmitFailure } from '../../hooks/useForm';
+import {
+  INVALID_DETAILS,
+  isConflict,
+  isUnauthenticated,
+  isValidationError,
+  rejectedFieldErrors,
+  SERVER_PROBLEM,
+  UNREACHABLE,
+} from '../../lib/requestErrors';
+import {
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  type LoginValues,
+  type RegistrationValues,
+} from './validation';
 
-/*
- * Turns API and network failures into messages people can act on. Technical details (status
- * codes, server messages) are never shown.
- */
+type FieldMessages<Field extends string> = Partial<Record<string, readonly [Field, string]>>;
 
-const UNREACHABLE: FormMessage = {
-  title: 'We could not reach JobBoard',
-  description: 'Check your internet connection and try again.',
-};
-
-const SERVER_PROBLEM: FormMessage = {
-  title: 'Something went wrong on our side',
-  description: 'Please try again in a moment.',
-};
-
-const INVALID_DETAILS: FormMessage = {
-  title: 'Some details are not valid',
-  description: 'Correct the highlighted fields and try again.',
-};
+const EMAIL_MESSAGE = 'Enter a valid email address, such as name@example.com.';
 
 /** Field messages for fields the API rejected although they passed the client-side checks. */
-const REJECTED_FIELD_MESSAGES: Record<keyof RegistrationValues, string> = {
-  email: 'Enter a valid email address, such as name@example.com.',
-  password: 'Enter a password of 8 to 128 characters.',
-  role: 'Choose an account type.',
+const REGISTRATION_FIELDS: FieldMessages<keyof RegistrationValues> = {
+  email: ['email', EMAIL_MESSAGE],
+  password: [
+    'password',
+    `Enter a password of ${String(PASSWORD_MIN_LENGTH)} to ${String(PASSWORD_MAX_LENGTH)} characters.`,
+  ],
+  role: ['role', 'Choose an account type.'],
 };
 
-function rejectedFields<Field extends string>(
-  error: ApiError,
-  messages: Record<Field, string>,
-): FieldErrors<Field> {
-  const errors: FieldErrors<Field> = {};
-  for (const field of error.invalidFields) {
-    if (field in messages) {
-      errors[field as Field] = messages[field as Field];
-    }
-  }
-  return errors;
-}
+const LOGIN_FIELDS: FieldMessages<keyof LoginValues> = {
+  email: ['email', EMAIL_MESSAGE],
+  password: ['password', 'Enter your password.'],
+};
 
 function describeCommonFailure<Field extends string>(
   error: unknown,
-  fieldMessages: Record<Field, string>,
+  fieldMessages: FieldMessages<Field>,
 ): SubmitFailure<Field> {
   if (error instanceof NetworkError) {
     return { formError: UNREACHABLE };
   }
-  if (error instanceof ApiError && error.status === 422) {
-    return { formError: INVALID_DETAILS, fieldErrors: rejectedFields(error, fieldMessages) };
+  if (isValidationError(error)) {
+    return { formError: INVALID_DETAILS, fieldErrors: rejectedFieldErrors(error, fieldMessages) };
   }
   return { formError: SERVER_PROBLEM };
 }
 
 export function describeLoginFailure(error: unknown): SubmitFailure<keyof LoginValues> {
-  if (error instanceof ApiError && error.status === 401) {
+  if (isUnauthenticated(error)) {
     return {
       formError: {
         title: 'Incorrect email address or password',
@@ -64,21 +57,18 @@ export function describeLoginFailure(error: unknown): SubmitFailure<keyof LoginV
       },
     };
   }
-  return describeCommonFailure(error, {
-    email: REJECTED_FIELD_MESSAGES.email,
-    password: 'Enter your password.',
-  });
+  return describeCommonFailure(error, LOGIN_FIELDS);
 }
 
 export function describeRegistrationFailure(
   error: unknown,
 ): SubmitFailure<keyof RegistrationValues> {
-  if (error instanceof ApiError && error.status === 409) {
+  if (isConflict(error)) {
     return {
       fieldErrors: {
         email: 'An account with this email address already exists. Log in or use another address.',
       },
     };
   }
-  return describeCommonFailure(error, REJECTED_FIELD_MESSAGES);
+  return describeCommonFailure(error, REGISTRATION_FIELDS);
 }

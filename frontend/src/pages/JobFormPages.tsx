@@ -1,20 +1,22 @@
 import { useNavigate, useParams } from 'react-router';
 import { createJob, fetchJob, updateJob } from '../api/jobs';
+import { PageLoadFailure } from '../components/feedback/LoadFailure';
+import { PageLoading } from '../components/feedback/PageLoading';
 import { Alert } from '../components/ui/Alert';
 import { ButtonLink } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
-import { LoadingState } from '../components/ui/LoadingState';
 import { PageHeader } from '../components/ui/PageHeader';
 import { PageMessage } from '../components/ui/PageMessage';
 import { useSession, type ActiveSession } from '../features/auth/useSession';
-import { isNotFound } from '../features/jobs/jobErrors';
+import { useSessionData } from '../features/auth/useSessionData';
+import { describeJobRequestFailure } from '../features/jobs/jobErrors';
 import { JobForm } from '../features/jobs/JobForm';
 import type { EmployerJobsState } from '../features/jobs/jobNavigationState';
 import { parseJobId } from '../features/jobs/jobSearchParams';
 import { EMPTY_JOB_FORM, type JobFormValues } from '../features/jobs/jobValidation';
-import { JobNotFound, LoadFailure } from '../features/jobs/LoadFailure';
+import { JobNotFound } from '../features/jobs/JobNotFound';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
-import { useRemoteData } from '../hooks/useRemoteData';
+import { isNotFound } from '../lib/requestErrors';
 import type { Job } from '../types/jobs';
 import styles from './JobFormPages.module.css';
 
@@ -60,34 +62,21 @@ export function NewJobPage() {
   );
 }
 
-function EditJob({ jobId, session }: { jobId: number; session: ActiveSession }) {
-  const navigate = useNavigate();
-  const { state, retry } = useRemoteData(`job:${String(jobId)}`, (signal) =>
-    fetchJob(jobId, { accessToken: session.accessToken, signal }),
+function NotYourJobToEdit() {
+  useDocumentTitle('Editing not available');
+  return (
+    <PageMessage
+      eyebrow="Not available"
+      title="You can only edit your own jobs"
+      description="This job was posted by another employer."
+      actions={<ButtonLink to="/employer/jobs">Go to my jobs</ButtonLink>}
+    />
   );
+}
 
-  if (state.status === 'loading') {
-    return <LoadingState label="Loading job…" />;
-  }
-  if (state.status === 'error') {
-    return isNotFound(state.error) ? (
-      <JobNotFound />
-    ) : (
-      <LoadFailure error={state.error} onRetry={retry} />
-    );
-  }
-
-  const job = state.data;
-  if (job.employerId !== session.user.id) {
-    return (
-      <PageMessage
-        eyebrow="Not available"
-        title="You can only edit your own jobs"
-        description="This job was posted by another employer."
-        actions={<ButtonLink to="/employer/jobs">Go to my jobs</ButtonLink>}
-      />
-    );
-  }
+function EditJobForm({ job, session }: { job: Job; session: ActiveSession }) {
+  useDocumentTitle('Edit job');
+  const navigate = useNavigate();
 
   return (
     <div className={styles.page}>
@@ -115,9 +104,35 @@ function EditJob({ jobId, session }: { jobId: number; session: ActiveSession }) 
   );
 }
 
+/**
+ * Loads the job to edit. Each outcome (loading, not found, failure, someone else's job, the
+ * form) sets its own document title, so the title always matches what is shown.
+ */
+function EditJob({ jobId, session }: { jobId: number; session: ActiveSession }) {
+  const { state, retry, sessionEnded } = useSessionData(
+    session,
+    `job:${String(jobId)}`,
+    (accessToken, signal) => fetchJob(jobId, { accessToken, signal }),
+  );
+
+  if (state.status === 'loading' || sessionEnded) {
+    return <PageLoading title="Edit job" label="Loading job…" />;
+  }
+  if (state.status === 'error') {
+    return isNotFound(state.error) ? (
+      <JobNotFound />
+    ) : (
+      <PageLoadFailure error={state.error} onRetry={retry} describe={describeJobRequestFailure} />
+    );
+  }
+  if (state.data.employerId !== session.user.id) {
+    return <NotYourJobToEdit />;
+  }
+  return <EditJobForm job={state.data} session={session} />;
+}
+
 /** Edit job form for a job owned by the logged-in employer. */
 export function EditJobPage() {
-  useDocumentTitle('Edit job');
   const session = useSession();
   const { jobId } = useParams();
   const id = parseJobId(jobId);

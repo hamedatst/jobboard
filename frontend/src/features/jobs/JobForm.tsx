@@ -1,21 +1,17 @@
 import { Button, ButtonLink } from '../../components/ui/Button';
+import { FormErrorAlert } from '../../components/ui/FormErrorAlert';
 import { SelectField } from '../../components/ui/SelectField';
 import { Spinner } from '../../components/ui/Spinner';
 import { TextAreaField } from '../../components/ui/TextAreaField';
 import { TextField } from '../../components/ui/TextField';
 import { useForm } from '../../hooks/useForm';
+import { characterCount, formatNumber } from '../../lib/format';
+import { isUnauthenticated } from '../../lib/requestErrors';
 import type { JobInput } from '../../types/jobs';
-import { FormErrorAlert } from '../auth/FormErrorAlert';
 import { useSession } from '../auth/useSession';
-import { describeJobSaveFailure, isUnauthenticated } from './jobErrors';
+import { describeJobSaveFailure } from './jobErrors';
 import { EMPLOYMENT_TYPE_FORM_OPTIONS, WORK_MODE_FORM_OPTIONS } from './jobOptions';
-import {
-  characterCount,
-  JOB_TEXT_RULES,
-  toJobInput,
-  validateJob,
-  type JobFormValues,
-} from './jobValidation';
+import { JOB_TEXT_RULES, toJobInput, validateJob, type JobFormValues } from './jobValidation';
 import styles from './JobForm.module.css';
 
 interface JobFormProps {
@@ -26,11 +22,9 @@ interface JobFormProps {
   save: (input: JobInput) => Promise<void>;
 }
 
-const numberFormat = new Intl.NumberFormat('en');
-
 function lengthHint(field: keyof typeof JOB_TEXT_RULES): string {
   const { min, max } = JOB_TEXT_RULES[field];
-  return `${numberFormat.format(min)} to ${numberFormat.format(max)} characters.`;
+  return `${formatNumber(min)} to ${formatNumber(max)} characters.`;
 }
 
 /** Fields of a job posting, shared by the create and edit pages. */
@@ -53,7 +47,7 @@ export function JobForm({ initialValues, submitLabel, submittingLabel, save }: J
         }
       },
     });
-  const descriptionLength = numberFormat.format(characterCount(values.description));
+  const descriptionLength = formatNumber(characterCount(values.description));
 
   return (
     <form className={styles.form} noValidate onSubmit={handleSubmit}>
@@ -74,6 +68,7 @@ export function JobForm({ initialValues, submitLabel, submittingLabel, save }: J
         <TextField
           label="Company name"
           name="companyName"
+          hint={lengthHint('companyName')}
           autoComplete="organization"
           required
           value={values.companyName}
@@ -85,7 +80,7 @@ export function JobForm({ initialValues, submitLabel, submittingLabel, save }: J
         <TextField
           label="Location"
           name="location"
-          hint="City, region, or “Remote”."
+          hint={`City or “Remote”, ${lengthHint('location')}`}
           required
           value={values.location}
           onChange={(event) => {

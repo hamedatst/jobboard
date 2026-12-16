@@ -3,7 +3,8 @@ import { Link } from 'react-router';
 import { classNames } from '../../lib/classNames';
 import styles from './Button.module.css';
 
-type ButtonVariant = 'primary' | 'secondary';
+/** `primary` for the main action, `secondary` for others, `danger` for negative decisions. */
+type ButtonVariant = 'primary' | 'secondary' | 'danger';
 
 interface ButtonAppearance {
   variant?: ButtonVariant;

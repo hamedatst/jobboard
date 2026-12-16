@@ -1,4 +1,5 @@
 import type { FieldErrors } from '../../hooks/useForm';
+import { characterCount, formatNumber } from '../../lib/format';
 import { EMPLOYMENT_TYPES, WORK_MODES, type JobInput } from '../../types/jobs';
 
 /** Form values: every field is text; the drop-downs start empty. */
@@ -37,24 +38,17 @@ export const JOB_TEXT_RULES = {
 
 type TextField = keyof typeof JOB_TEXT_RULES;
 
-/** Length in characters as the API counts them (Unicode code points). */
-export function characterCount(value: string): number {
-  return Array.from(value.trim()).length;
-}
-
-const numberFormat = new Intl.NumberFormat('en');
-
-export function textLengthMessage(field: TextField, value: string): string | undefined {
+function textLengthMessage(field: TextField, value: string): string | undefined {
   const rule = JOB_TEXT_RULES[field];
   const length = characterCount(value);
   if (length === 0) {
     return rule.missing;
   }
   if (length < rule.min) {
-    return `${rule.name} must be at least ${numberFormat.format(rule.min)} characters.`;
+    return `${rule.name} must be at least ${formatNumber(rule.min)} characters.`;
   }
   if (length > rule.max) {
-    return `${rule.name} must be at most ${numberFormat.format(rule.max)} characters.`;
+    return `${rule.name} must be at most ${formatNumber(rule.max)} characters.`;
   }
   return undefined;
 }

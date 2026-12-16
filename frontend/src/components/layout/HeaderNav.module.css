@@ -32,11 +32,12 @@
 }
 
 .linkIcon {
+  display: inline-flex;
   flex-shrink: 0;
   font-size: 1.125rem;
 }
 
 /* Primary links sit next to the brand; account links stay at the far end. */
-.main {
+.start {
   margin-inline-end: auto;
 }

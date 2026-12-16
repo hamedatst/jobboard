@@ -15,6 +15,13 @@ export const STATUS_ACTION_LABELS: Record<ApplicationStatus, string> = {
   Rejected: 'Reject',
 };
 
+/** Button style per target status: reviewing is the usual next step, rejecting a negative one. */
+export const STATUS_ACTION_VARIANTS = {
+  Submitted: 'secondary',
+  Reviewed: 'primary',
+  Rejected: 'danger',
+} as const satisfies Record<ApplicationStatus, 'primary' | 'secondary' | 'danger'>;
+
 /** Busy labels while the change is being saved. */
 export const STATUS_PENDING_LABELS: Record<ApplicationStatus, string> = {
   Submitted: 'Moving back…',

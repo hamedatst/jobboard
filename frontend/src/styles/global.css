@@ -19,7 +19,12 @@ body {
   line-height: var(--line-height-base);
   color: var(--color-text);
   background-color: var(--color-bg);
-  overflow-wrap: break-word;
+  /*
+   * Long unbreakable text (emails, job titles, URLs) may break anywhere rather than widen its
+   * container. Unlike `break-word`, `anywhere` also lowers the min-content width, so grid and
+   * flex layouts never grow past a 320 px screen because of such text.
+   */
+  overflow-wrap: anywhere;
   -webkit-font-smoothing: antialiased;
 }
 

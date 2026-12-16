@@ -1,3 +1,5 @@
+import { isRecord } from '../../lib/guards';
+
 /*
  * Router state passed between job pages. It is read defensively because `location.state`
  * is untyped and survives reloads through the browser history.
@@ -15,10 +17,6 @@ export interface EmployerJobsNotice {
 
 export interface EmployerJobsState {
   notice?: EmployerJobsNotice;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }
 
 /** The job list search to return to; only a query string is accepted, never another URL. */

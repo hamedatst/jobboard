@@ -23,7 +23,7 @@ import { RouteErrorPage } from '../pages/RouteErrorPage';
 export const routes: RouteObject[] = [
   {
     element: <AppLayout />,
-    errorElement: <RouteErrorPage />,
+    errorElement: <RouteErrorPage standalone />,
     children: [
       {
         errorElement: <RouteErrorPage />,

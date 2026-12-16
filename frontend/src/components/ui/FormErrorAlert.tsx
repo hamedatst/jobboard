@@ -1,4 +1,4 @@
-import { Alert } from '../../components/ui/Alert';
+import { Alert } from './Alert';
 import type { FormMessage } from '../../hooks/useForm';
 
 /** Announces a problem with the whole form submission, e.g. rejected credentials. */

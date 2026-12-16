@@ -1,3 +1,5 @@
+import { isOneOf } from '../../lib/guards';
+import { readPageNumber } from '../../lib/pagination';
 import {
   EMPLOYMENT_TYPES,
   WORK_MODES,
@@ -19,16 +21,14 @@ export const EMPTY_SEARCH: JobSearch = {
   page: 1,
 };
 
-function oneOf<T extends string>(values: readonly T[], value: string | null): T | null {
-  return value !== null && (values as readonly string[]).includes(value) ? (value as T) : null;
+/** The work mode named by `value`, or `null` (no filter) for anything else. */
+export function parseWorkMode(value: string | null): WorkMode | null {
+  return isOneOf(WORK_MODES, value) ? value : null;
 }
 
-/** A positive whole page number, or 1 for anything else. */
-export function readPageNumber(value: string | null): number {
-  if (value === null || !/^\d{1,6}$/.test(value)) {
-    return 1;
-  }
-  return Math.max(1, Number(value));
+/** The employment type named by `value`, or `null` (no filter) for anything else. */
+export function parseEmploymentType(value: string | null): EmploymentType | null {
+  return isOneOf(EMPLOYMENT_TYPES, value) ? value : null;
 }
 
 /** Reads the search from URL parameters, ignoring values the API would reject. */
@@ -36,8 +36,8 @@ export function readJobSearch(params: URLSearchParams): JobSearch {
   return {
     query: params.get('q') ?? '',
     location: params.get('location') ?? '',
-    workMode: oneOf<WorkMode>(WORK_MODES, params.get('work_mode')),
-    employmentType: oneOf<EmploymentType>(EMPLOYMENT_TYPES, params.get('employment_type')),
+    workMode: parseWorkMode(params.get('work_mode')),
+    employmentType: parseEmploymentType(params.get('employment_type')),
     page: readPageNumber(params.get('page')),
   };
 }

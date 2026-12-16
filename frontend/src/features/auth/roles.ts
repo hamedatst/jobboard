@@ -16,5 +16,3 @@ export const ROLE_DESCRIPTIONS: Record<UserRole, RoleDescription> = {
     summary: 'Publish jobs, review candidates, and manage applications.',
   },
 };
-
-export const USER_ROLES: readonly UserRole[] = ['Candidate', 'Employer'];

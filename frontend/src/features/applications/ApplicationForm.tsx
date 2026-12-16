@@ -1,14 +1,15 @@
-import { fetchJob } from '../../api/jobs';
 import { submitApplication } from '../../api/applications';
+import { fetchJob } from '../../api/jobs';
 import { Button } from '../../components/ui/Button';
+import { FormErrorAlert } from '../../components/ui/FormErrorAlert';
 import { Spinner } from '../../components/ui/Spinner';
 import { TextAreaField } from '../../components/ui/TextAreaField';
 import { TextField } from '../../components/ui/TextField';
 import { useForm, type SubmitFailure } from '../../hooks/useForm';
-import { FormErrorAlert } from '../auth/FormErrorAlert';
+import { characterCount, formatNumber } from '../../lib/format';
+import { isConflict, isNotFound, isUnauthenticated } from '../../lib/requestErrors';
 import type { ActiveSession } from '../auth/useSession';
-import { characterCount } from '../jobs/jobValidation';
-import { describeApplicationFailure, isConflict } from './applicationErrors';
+import { describeApplicationFailure } from './applicationErrors';
 import {
   COVER_LETTER_LENGTH,
   EMPTY_APPLICATION_FORM,
@@ -16,7 +17,6 @@ import {
   validateApplication,
   type ApplicationFormValues,
 } from './applicationValidation';
-import { isNotFound, isUnauthenticated } from '../jobs/jobErrors';
 import styles from './ApplicationForm.module.css';
 
 /** What happened to a submission that did not end with an error message in the form. */
@@ -27,8 +27,6 @@ interface ApplicationFormProps {
   session: ActiveSession;
   onOutcome: (outcome: ApplicationOutcome) => void;
 }
-
-const numberFormat = new Intl.NumberFormat('en');
 
 const UNCLEAR_CONFLICT: SubmitFailure<keyof ApplicationFormValues> = {
   formError: {
@@ -83,7 +81,7 @@ export function ApplicationForm({ jobId, session, onOutcome }: ApplicationFormPr
         }
       },
     });
-  const length = numberFormat.format(characterCount(values.coverLetter));
+  const length = formatNumber(characterCount(values.coverLetter));
 
   return (
     <form className={styles.form} noValidate onSubmit={handleSubmit}>
@@ -91,7 +89,7 @@ export function ApplicationForm({ jobId, session, onOutcome }: ApplicationFormPr
       <TextAreaField
         label="Cover letter"
         name="coverLetter"
-        hint={`${String(COVER_LETTER_LENGTH.min)} to ${numberFormat.format(COVER_LETTER_LENGTH.max)} characters. Tell the employer why you are a good fit. Currently ${length}.`}
+        hint={`${String(COVER_LETTER_LENGTH.min)} to ${formatNumber(COVER_LETTER_LENGTH.max)} characters. Tell the employer why you are a good fit. Currently ${length}.`}
         required
         rows={8}
         value={values.coverLetter}

@@ -25,7 +25,7 @@ describe('application routes', () => {
     renderRoute('/');
 
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Welcome to JobBoard' }),
+      screen.getByRole('heading', { level: 1, name: 'Find your next job or your next hire' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('banner')).toContainElement(
       screen.getByRole('link', { name: 'JobBoard' }),
@@ -62,7 +62,10 @@ describe('application routes', () => {
     await user.click(screen.getByRole('link', { name: 'Go to the home page' }));
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Welcome to JobBoard' }),
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Find your next job or your next hire',
+      }),
     ).toBeInTheDocument();
     expect(screen.getByRole('main')).toHaveFocus();
     await waitForStatusCheck();

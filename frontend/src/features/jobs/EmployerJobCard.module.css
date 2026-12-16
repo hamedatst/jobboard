@@ -1,0 +1,52 @@
+/* Details on the left and actions on the right on wide screens; stacked on narrow ones. */
+.card {
+  gap: var(--space-4);
+}
+
+@media (min-width: 48rem) {
+  .card {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+  }
+}
+
+.main {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.title {
+  font-size: var(--font-size-lg);
+  line-height: var(--line-height-tight);
+}
+
+.company {
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-medium);
+}
+
+.posted {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+@media (min-width: 48rem) {
+  .actions {
+    justify-content: flex-end;
+    max-width: 22rem;
+  }
+}

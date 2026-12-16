@@ -1,3 +1,4 @@
+import { isOneOf, isRecord } from '../lib/guards';
 import {
   EMPLOYMENT_TYPES,
   JOB_STATUSES,
@@ -34,16 +35,8 @@ interface JobPagePayload {
   total: number;
 }
 
-function isOneOf<T extends string>(values: readonly T[], value: unknown): value is T {
-  return typeof value === 'string' && (values as readonly string[]).includes(value);
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
-
 function isJobPayload(body: unknown): body is JobPayload {
-  if (!isObject(body)) {
+  if (!isRecord(body)) {
     return false;
   }
   const textFields = [
@@ -66,7 +59,7 @@ function isJobPayload(body: unknown): body is JobPayload {
 
 function isJobPagePayload(body: unknown): body is JobPagePayload {
   return (
-    isObject(body) &&
+    isRecord(body) &&
     Array.isArray(body.items) &&
     body.items.every(isJobPayload) &&
     typeof body.page === 'number' &&

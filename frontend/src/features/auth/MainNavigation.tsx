@@ -1,35 +1,26 @@
-import { NavLink } from 'react-router';
+import { HeaderNav, HeaderNavLink } from '../../components/layout/HeaderNav';
 import { BriefcaseIcon, FileTextIcon, SearchIcon } from '../../components/ui/icons';
-import { classNames } from '../../lib/classNames';
 import { useSession } from './useSession';
-import styles from './AccountNavigation.module.css';
-
-function navLinkClassName({ isActive }: { isActive: boolean }): string {
-  return classNames(styles.link, isActive && styles.active);
-}
 
 /** Primary header links: job search for everyone, plus the dashboard of the account type. */
 export function MainNavigation() {
   const session = useSession();
 
   return (
-    <nav aria-label="Main" className={classNames(styles.nav, styles.main)}>
-      <NavLink to="/jobs" end className={navLinkClassName}>
-        <SearchIcon className={styles.linkIcon} />
+    <HeaderNav label="Main" placement="start">
+      <HeaderNavLink to="/jobs" end icon={<SearchIcon />}>
         Find jobs
-      </NavLink>
+      </HeaderNavLink>
       {session?.user.role === 'Employer' ? (
-        <NavLink to="/employer/jobs" className={navLinkClassName}>
-          <BriefcaseIcon className={styles.linkIcon} />
+        <HeaderNavLink to="/employer/jobs" icon={<BriefcaseIcon />}>
           My jobs
-        </NavLink>
+        </HeaderNavLink>
       ) : null}
       {session?.user.role === 'Candidate' ? (
-        <NavLink to="/applications" className={navLinkClassName}>
-          <FileTextIcon className={styles.linkIcon} />
+        <HeaderNavLink to="/applications" icon={<FileTextIcon />}>
           My applications
-        </NavLink>
+        </HeaderNavLink>
       ) : null}
-    </nav>
+    </HeaderNav>
   );
 }

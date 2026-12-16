@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { characterCount } from '../../lib/format';
+import { readPageNumber } from '../../lib/pagination';
 import { readEmployerJobsNotice, readReturnSearch } from './jobNavigationState';
 import {
   EMPTY_SEARCH,
@@ -6,9 +8,8 @@ import {
   jobSearchToParams,
   parseJobId,
   readJobSearch,
-  readPageNumber,
 } from './jobSearchParams';
-import { characterCount, EMPTY_JOB_FORM, toJobInput, validateJob } from './jobValidation';
+import { EMPTY_JOB_FORM, toJobInput, validateJob } from './jobValidation';
 
 const VALID = {
   title: 'Backend Engineer',

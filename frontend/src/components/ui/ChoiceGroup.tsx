@@ -55,7 +55,9 @@ export function ChoiceGroup<Value extends string>({
                   onChange(choice.value);
                 }}
                 aria-labelledby={`${inputId}-label`}
-                aria-describedby={`${inputId}-description`}
+                aria-describedby={
+                  error ? `${inputId}-description ${errorId}` : `${inputId}-description`
+                }
                 className={styles.radio}
               />
               <span className={styles.text}>

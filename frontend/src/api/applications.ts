@@ -1,3 +1,4 @@
+import { isOneOf, isRecord } from '../lib/guards';
 import {
   APPLICATION_STATUSES,
   type Application,
@@ -7,25 +8,43 @@ import {
   type CandidateApplication,
   type JobApplicant,
 } from '../types/applications';
-import { JOB_STATUSES } from '../types/jobs';
+import { JOB_STATUSES, type JobStatus } from '../types/jobs';
 import { requestJson } from './client';
 
 /** Page size used by the application lists (the API default). */
 export const APPLICATIONS_PAGE_SIZE = 10;
 
-type Payload = Record<string, unknown>;
-
-function isObject(value: unknown): value is Payload {
-  return typeof value === 'object' && value !== null;
+interface ApplicationPayload {
+  id: number;
+  job_id: number;
+  candidate_id: number;
+  cover_letter: string;
+  resume_url: string | null;
+  status: ApplicationStatus;
+  created_at: string;
+  updated_at: string;
 }
 
-function isOneOf<T extends string>(values: readonly T[], value: unknown): value is T {
-  return typeof value === 'string' && (values as readonly string[]).includes(value);
+interface CandidateApplicationPayload extends ApplicationPayload {
+  job_title: string;
+  job_company_name: string;
+  job_status: JobStatus;
 }
 
-function isApplicationPayload(body: unknown): body is Payload {
+interface JobApplicantPayload extends ApplicationPayload {
+  candidate_email: string;
+}
+
+interface PagePayload<Item> {
+  items: Item[];
+  page: number;
+  page_size: number;
+  total: number;
+}
+
+function isApplicationPayload(body: unknown): body is ApplicationPayload {
   return (
-    isObject(body) &&
+    isRecord(body) &&
     typeof body.id === 'number' &&
     typeof body.job_id === 'number' &&
     typeof body.candidate_id === 'number' &&
@@ -37,22 +56,29 @@ function isApplicationPayload(body: unknown): body is Payload {
   );
 }
 
-function isCandidateApplicationPayload(body: unknown): body is Payload {
+function isCandidateApplicationPayload(body: unknown): body is CandidateApplicationPayload {
   return (
     isApplicationPayload(body) &&
+    'job_title' in body &&
     typeof body.job_title === 'string' &&
+    'job_company_name' in body &&
     typeof body.job_company_name === 'string' &&
+    'job_status' in body &&
     isOneOf(JOB_STATUSES, body.job_status)
   );
 }
 
-function isJobApplicantPayload(body: unknown): body is Payload {
-  return isApplicationPayload(body) && typeof body.candidate_email === 'string';
+function isJobApplicantPayload(body: unknown): body is JobApplicantPayload {
+  return (
+    isApplicationPayload(body) &&
+    'candidate_email' in body &&
+    typeof body.candidate_email === 'string'
+  );
 }
 
-function isPagePayload(isItem: (item: unknown) => boolean) {
-  return (body: unknown): body is Payload & { items: Payload[] } =>
-    isObject(body) &&
+function isPagePayload<Item>(isItem: (item: unknown) => item is Item) {
+  return (body: unknown): body is PagePayload<Item> =>
+    isRecord(body) &&
     Array.isArray(body.items) &&
     body.items.every(isItem) &&
     typeof body.page === 'number' &&
@@ -60,29 +86,28 @@ function isPagePayload(isItem: (item: unknown) => boolean) {
     typeof body.total === 'number';
 }
 
-/** Converts a payload that passed `isApplicationPayload`. */
-function toApplication(payload: Payload): Application {
+function toApplication(payload: ApplicationPayload): Application {
   return {
-    id: payload.id as number,
-    jobId: payload.job_id as number,
-    candidateId: payload.candidate_id as number,
-    coverLetter: payload.cover_letter as string,
-    resumeUrl: payload.resume_url as string | null,
-    status: payload.status as ApplicationStatus,
-    createdAt: payload.created_at as string,
-    updatedAt: payload.updated_at as string,
+    id: payload.id,
+    jobId: payload.job_id,
+    candidateId: payload.candidate_id,
+    coverLetter: payload.cover_letter,
+    resumeUrl: payload.resume_url,
+    status: payload.status,
+    createdAt: payload.created_at,
+    updatedAt: payload.updated_at,
   };
 }
 
-function toPage<Item>(
-  payload: Payload & { items: Payload[] },
+function toPage<Payload, Item>(
+  payload: PagePayload<Payload>,
   toItem: (item: Payload) => Item,
 ): ApplicationPage<Item> {
   return {
     items: payload.items.map(toItem),
-    page: payload.page as number,
-    pageSize: payload.page_size as number,
-    total: payload.total as number,
+    page: payload.page,
+    pageSize: payload.page_size,
+    total: payload.total,
   };
 }
 
@@ -120,9 +145,9 @@ export async function fetchMyApplications(
   );
   return toPage(body, (item) => ({
     ...toApplication(item),
-    jobTitle: item.job_title as string,
-    jobCompanyName: item.job_company_name as string,
-    jobStatus: item.job_status as CandidateApplication['jobStatus'],
+    jobTitle: item.job_title,
+    jobCompanyName: item.job_company_name,
+    jobStatus: item.job_status,
   }));
 }
 
@@ -140,7 +165,7 @@ export async function fetchJobApplicants(
   );
   return toPage(body, (item) => ({
     ...toApplication(item),
-    candidateEmail: item.candidate_email as string,
+    candidateEmail: item.candidate_email,
   }));
 }
 

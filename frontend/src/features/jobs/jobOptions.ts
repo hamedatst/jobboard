@@ -22,11 +22,3 @@ export const EMPLOYMENT_TYPE_FORM_OPTIONS: readonly SelectOption[] = [
   { value: '', label: 'Select an employment type' },
   ...EMPLOYMENT_TYPES.map((type) => ({ value: type, label: type })),
 ];
-
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
-
-/** A readable calendar date for an ISO timestamp from the API. */
-export function formatDate(timestamp: string): string {
-  const date = new Date(timestamp);
-  return Number.isNaN(date.getTime()) ? '' : dateFormat.format(date);
-}

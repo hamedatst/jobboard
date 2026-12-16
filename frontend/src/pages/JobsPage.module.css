@@ -31,13 +31,3 @@
   padding: 0;
   list-style: none;
 }
-
-.empty {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-3);
-}
-
-.emptyTitle {
-  font-size: var(--font-size-lg);
-}

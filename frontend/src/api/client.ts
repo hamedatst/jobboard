@@ -5,6 +5,8 @@
  * proxy them to the backend, so no API host needs to be configured in the browser.
  */
 
+import { isRecord } from '../lib/guards';
+
 export type ApiPath = `/api/${string}`;
 
 export interface ApiResponse {
@@ -48,10 +50,6 @@ export function isAbortError(error: unknown): boolean {
   return (
     typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError'
   );
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }
 
 /** Extracts body field names from FastAPI validation errors: `{detail: [{loc: ['body', 'email']}]}`. */

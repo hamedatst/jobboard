@@ -1,25 +1,51 @@
 import { useId } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { fetchJob } from '../api/jobs';
+import { PageLoadFailure } from '../components/feedback/LoadFailure';
+import { PageLoading } from '../components/feedback/PageLoading';
 import { Alert } from '../components/ui/Alert';
+import { BackLink } from '../components/ui/BackLink';
 import { ButtonLink } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
-import { ArrowLeftIcon, BuildingIcon, PencilIcon } from '../components/ui/icons';
-import { LoadingState } from '../components/ui/LoadingState';
-import { StatusBadge } from '../components/ui/StatusBadge';
-import { useAuth } from '../features/auth/useAuth';
+import { PencilIcon, UsersIcon } from '../components/ui/icons';
 import { ApplySection } from '../features/applications/ApplySection';
+import { useAuth } from '../features/auth/useAuth';
 import { useSession } from '../features/auth/useSession';
-import { isNotFound } from '../features/jobs/jobErrors';
+import { CompanyAvatar } from '../features/jobs/CompanyAvatar';
 import { JobFacts } from '../features/jobs/JobFacts';
 import { readReturnSearch } from '../features/jobs/jobNavigationState';
-import { formatDate } from '../features/jobs/jobOptions';
+import { JobNotFound } from '../features/jobs/JobNotFound';
 import { parseJobId } from '../features/jobs/jobSearchParams';
-import { JobNotFound, LoadFailure } from '../features/jobs/LoadFailure';
+import { JobStatusBadge } from '../features/jobs/JobStatusBadge';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useRemoteData } from '../hooks/useRemoteData';
+import { formatDate } from '../lib/format';
+import { isNotFound } from '../lib/requestErrors';
 import type { Job } from '../types/jobs';
 import styles from './JobDetailsPage.module.css';
+
+/** Actions for the employer who posted the job, shown instead of the application form. */
+function OwnerActions({ job }: { job: Job }) {
+  const headingId = useId();
+  const jobPath = `/employer/jobs/${String(job.id)}`;
+
+  return (
+    <Card aria-labelledby={headingId} className={styles.ownerCard}>
+      <h2 id={headingId} className={styles.sectionTitle}>
+        Manage this job
+      </h2>
+      <p className={styles.ownerNote}>You posted this job. Only you see these actions.</p>
+      <div className={styles.ownerActions}>
+        <ButtonLink to={`${jobPath}/edit`} variant="secondary" icon={<PencilIcon />}>
+          Edit job
+        </ButtonLink>
+        <ButtonLink to={`${jobPath}/applications`} variant="secondary" icon={<UsersIcon />}>
+          View applicants
+        </ButtonLink>
+      </div>
+    </Card>
+  );
+}
 
 function JobDetails({ job, returnSearch }: { job: Job; returnSearch: string }) {
   useDocumentTitle(job.title);
@@ -27,44 +53,33 @@ function JobDetails({ job, returnSearch }: { job: Job; returnSearch: string }) {
   const descriptionHeadingId = useId();
   const isOwner = session?.user.id === job.employerId;
   const isClosed = job.status === 'Closed';
+  const wasUpdated = job.updatedAt.slice(0, 10) !== job.createdAt.slice(0, 10);
 
   return (
     <article className={styles.page}>
-      <Link to={{ pathname: '/jobs', search: returnSearch }} className={styles.backLink}>
-        <ArrowLeftIcon />
-        Back to jobs
-      </Link>
+      <BackLink to={{ pathname: '/jobs', search: returnSearch }}>Back to jobs</BackLink>
 
       <header className={styles.header}>
-        <div className={styles.titleRow}>
-          <h1 className={styles.title}>{job.title}</h1>
-          {isClosed ? <StatusBadge tone="neutral" label="Closed" /> : null}
-        </div>
-        <p className={styles.company}>
-          <BuildingIcon />
-          <span className="visually-hidden">Company: </span>
-          {job.companyName}
-        </p>
-        <JobFacts job={job} />
-        <p className={styles.dates}>
-          Posted <time dateTime={job.createdAt}>{formatDate(job.createdAt)}</time>
-          {job.updatedAt.slice(0, 10) !== job.createdAt.slice(0, 10) ? (
-            <>
-              {' · '}Updated <time dateTime={job.updatedAt}>{formatDate(job.updatedAt)}</time>
-            </>
-          ) : null}
-        </p>
-        {isOwner ? (
-          <div className={styles.ownerActions}>
-            <ButtonLink
-              to={`/employer/jobs/${String(job.id)}/edit`}
-              variant="secondary"
-              icon={<PencilIcon />}
-            >
-              Edit job
-            </ButtonLink>
+        <CompanyAvatar name={job.companyName} size="lg" />
+        <div className={styles.headerText}>
+          <div className={styles.titleRow}>
+            <h1 className={styles.title}>{job.title}</h1>
+            {isClosed ? <JobStatusBadge status={job.status} /> : null}
           </div>
-        ) : null}
+          <p className={styles.company}>
+            <span className="visually-hidden">Company: </span>
+            {job.companyName}
+          </p>
+          <JobFacts job={job} />
+          <p className={styles.dates}>
+            Posted <time dateTime={job.createdAt}>{formatDate(job.createdAt)}</time>
+            {wasUpdated ? (
+              <>
+                {' · '}Updated <time dateTime={job.updatedAt}>{formatDate(job.updatedAt)}</time>
+              </>
+            ) : null}
+          </p>
+        </div>
       </header>
 
       {isClosed ? (
@@ -76,14 +91,18 @@ function JobDetails({ job, returnSearch }: { job: Job; returnSearch: string }) {
         </Alert>
       ) : null}
 
-      <Card aria-labelledby={descriptionHeadingId} className={styles.descriptionCard}>
-        <h2 id={descriptionHeadingId} className={styles.sectionTitle}>
-          About the role
-        </h2>
-        <p className={styles.description}>{job.description}</p>
-      </Card>
-
-      {isClosed ? null : <ApplySection jobId={job.id} />}
+      <div className={styles.body}>
+        <Card aria-labelledby={descriptionHeadingId} className={styles.descriptionCard}>
+          <h2 id={descriptionHeadingId} className={styles.sectionTitle}>
+            About the role
+          </h2>
+          <p className={styles.description}>{job.description}</p>
+        </Card>
+        <div className={styles.aside}>
+          {isOwner ? <OwnerActions job={job} /> : null}
+          {isClosed ? null : <ApplySection jobId={job.id} />}
+        </div>
+      </div>
     </article>
   );
 }
@@ -99,10 +118,10 @@ function JobDetailsLoader({ jobId, accessToken }: { jobId: number; accessToken?:
   }
   switch (state.status) {
     case 'loading':
-      return <LoadingState label="Loading job…" />;
+      return <PageLoading title="Job details" label="Loading job…" />;
     case 'error':
       return (
-        <LoadFailure
+        <PageLoadFailure
           error={state.error}
           onRetry={retry}
           actions={
@@ -132,7 +151,7 @@ export function JobDetailsPage() {
   }
   // Wait for a stored login, so that owners of closed jobs are recognised on the first request.
   if (state.status === 'restoring') {
-    return <LoadingState label="Loading job…" />;
+    return <PageLoading title="Job details" label="Loading job…" />;
   }
   return session === null ? (
     <JobDetailsLoader key={id} jobId={id} />

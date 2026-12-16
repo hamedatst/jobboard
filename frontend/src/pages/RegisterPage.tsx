@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
-import { LoadingState } from '../components/ui/LoadingState';
+import { PageLoading } from '../components/feedback/PageLoading';
 import { AuthPageLayout } from '../features/auth/AuthPageLayout';
 import {
   DEFAULT_PATH_AFTER_LOGIN,
   forwardReturnTarget,
   readLoginPageState,
+  readPreselectedAccountType,
   type AccountPageState,
   type LoginPageState,
 } from '../features/auth/navigationState';
@@ -32,7 +33,7 @@ export function RegisterPage() {
     );
   }
   if (state.status === 'restoring') {
-    return <LoadingState label="Checking your login…" />;
+    return <PageLoading title="Create an account" label="Checking your login…" />;
   }
 
   const loginState: LoginPageState = forwardReturnTarget({ from, fromState });
@@ -51,6 +52,7 @@ export function RegisterPage() {
       }
     >
       <RegistrationForm
+        initialRole={readPreselectedAccountType(location.state)}
         onRegistered={() => {
           setIsNewAccount(true);
         }}

@@ -1,6 +1,6 @@
 import { Link, Navigate, useLocation } from 'react-router';
 import { Alert, type AlertTone } from '../components/ui/Alert';
-import { LoadingState } from '../components/ui/LoadingState';
+import { PageLoading } from '../components/feedback/PageLoading';
 import { AuthPageLayout } from '../features/auth/AuthPageLayout';
 import { LoginForm } from '../features/auth/LoginForm';
 import {
@@ -55,7 +55,7 @@ export function LoginPage() {
     );
   }
   if (state.status === 'restoring') {
-    return <LoadingState label="Checking your login…" />;
+    return <PageLoading title="Log in" label="Checking your login…" />;
   }
 
   const message = notice ? NOTICES[notice] : from ? LOGIN_REQUIRED : null;

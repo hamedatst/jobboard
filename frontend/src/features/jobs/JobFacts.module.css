@@ -19,7 +19,6 @@
   background-color: var(--color-surface-muted);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
-  overflow-wrap: anywhere;
 }
 
 .icon {

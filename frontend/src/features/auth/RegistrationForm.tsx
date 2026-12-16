@@ -1,13 +1,13 @@
 import { registerAccount } from '../../api/auth';
 import { Button } from '../../components/ui/Button';
 import { ChoiceGroup, type Choice } from '../../components/ui/ChoiceGroup';
+import { FormErrorAlert } from '../../components/ui/FormErrorAlert';
 import { BriefcaseIcon, UserIcon } from '../../components/ui/icons';
 import { PasswordField } from '../../components/ui/PasswordField';
 import { Spinner } from '../../components/ui/Spinner';
 import { TextField } from '../../components/ui/TextField';
 import { useForm } from '../../hooks/useForm';
 import type { UserRole } from '../../types/auth';
-import { FormErrorAlert } from './FormErrorAlert';
 import { ROLE_DESCRIPTIONS } from './roles';
 import { describeRegistrationFailure } from './submitErrors';
 import { useAuth } from './useAuth';
@@ -35,6 +35,8 @@ const ROLE_CHOICES: readonly Choice<UserRole>[] = [
 ];
 
 interface RegistrationFormProps {
+  /** Account type selected at the start, e.g. when coming from "Create an employer account". */
+  initialRole?: UserRole | null;
   /** Called once the account exists, just before logging in automatically. */
   onRegistered: () => void;
   /** Called if the account was created but the automatic login failed. */
@@ -42,11 +44,15 @@ interface RegistrationFormProps {
 }
 
 /** Creates an account, then logs in with the same credentials. */
-export function RegistrationForm({ onRegistered, onAutomaticLoginFailed }: RegistrationFormProps) {
+export function RegistrationForm({
+  initialRole = null,
+  onRegistered,
+  onAutomaticLoginFailed,
+}: RegistrationFormProps) {
   const { logIn } = useAuth();
   const { values, fieldErrors, formError, isSubmitting, setValue, handleSubmit } =
     useForm<RegistrationValues>({
-      initialValues: { role: '', email: '', password: '' },
+      initialValues: { role: initialRole ?? '', email: '', password: '' },
       validate: validateRegistration,
       submit: async ({ email, password, role }) => {
         if (!isUserRole(role)) {

@@ -107,7 +107,7 @@ describe('create job page', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Some details are not valid');
     expect(screen.getByRole('textbox', { name: 'Company name' })).toHaveAccessibleDescription(
-      'Enter a company name of 2 to 100 characters.',
+      '2 to 100 characters. Enter a company name of 2 to 100 characters.',
     );
   });
 

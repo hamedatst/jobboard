@@ -1,9 +1,9 @@
 import { Button } from '../../components/ui/Button';
+import { FormErrorAlert } from '../../components/ui/FormErrorAlert';
 import { PasswordField } from '../../components/ui/PasswordField';
 import { Spinner } from '../../components/ui/Spinner';
 import { TextField } from '../../components/ui/TextField';
 import { useForm } from '../../hooks/useForm';
-import { FormErrorAlert } from './FormErrorAlert';
 import { describeLoginFailure } from './submitErrors';
 import { useAuth } from './useAuth';
 import { validateLogin, type LoginValues } from './validation';

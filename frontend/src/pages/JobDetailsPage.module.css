@@ -1,21 +1,18 @@
 .page {
   display: grid;
-  gap: var(--space-6);
-  max-width: var(--content-max);
-}
-
-.backLink {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  justify-self: start;
-  min-height: var(--control-min-height);
-  font-weight: var(--font-weight-semibold);
+  gap: var(--space-5);
 }
 
 .header {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.headerText {
   display: grid;
   gap: var(--space-3);
+  min-width: 0;
 }
 
 .titleRow {
@@ -28,17 +25,12 @@
 .title {
   font-size: var(--font-size-2xl);
   line-height: var(--line-height-tight);
-  overflow-wrap: anywhere;
 }
 
 .company {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-medium);
   color: var(--color-text-muted);
-  overflow-wrap: anywhere;
 }
 
 .dates {
@@ -46,10 +38,28 @@
   font-size: var(--font-size-sm);
 }
 
-.ownerActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
+/* One column on phones and tablets; description and actions side by side on desktops. */
+.body {
+  display: grid;
+  gap: var(--space-5);
+  align-items: start;
+}
+
+@media (min-width: 64rem) {
+  .body {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
+  }
+}
+
+.aside {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+/* Without content (an employer viewing another employer's job), the column is not shown. */
+.aside:empty {
+  display: none;
 }
 
 .descriptionCard {
@@ -63,6 +73,22 @@
 
 /* Keep the employer's line breaks and paragraphs. */
 .description {
+  max-width: 70ch;
   white-space: pre-line;
-  overflow-wrap: anywhere;
+}
+
+.ownerCard {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.ownerNote {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.ownerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
 }

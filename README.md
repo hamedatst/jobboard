@@ -4,21 +4,26 @@ A small recruitment platform connecting employers and job seekers, built as a **
 monolith** for the thesis experiment described in [`docs/SRS.md`](docs/SRS.md) and
 [`docs/architecture-monolith.md`](docs/architecture-monolith.md).
 
-> **Project status — Milestone M5 (integrated functional evaluation).** All functional SRS
+> **Project status — Milestone M6 (UI/UX and frontend quality).** All functional SRS
 > requirements and the seven required pages are implemented. M1 delivered the technology
 > stack, PostgreSQL with the full schema, the health endpoint, and the frontend foundation; M2
-> accounts and access; M3 job postings and search; M4 applications and review. M5 verifies the
+> accounts and access; M3 job postings and search; M4 applications and review. M5 verified the
 > whole application against the SRS: the evaluation scenarios as automated tests (in memory,
 > against PostgreSQL, and against the running stack), an access-control matrix, outage
-> recovery, architecture compliance checks, a reworked smoke-test procedure, and this README.
-> Frontend quality refinement follows in M6.
+> recovery, architecture compliance checks, and the smoke-test procedure. M6 evaluates and
+> refines the frontend against UI-01 – UI-13: a new start page, job pages with a two-column
+> desktop layout, consistent dashboards and empty and error states, shared frontend modules
+> instead of cross-feature imports, and a static style check (design tokens, CSS Modules,
+> narrow-screen widths, overlap, colour contrast).
 > Verification records and known limitations:
 > [`docs/milestones/M1-local-startup.md`](docs/milestones/M1-local-startup.md),
 > [`docs/milestones/M2-accounts-and-access.md`](docs/milestones/M2-accounts-and-access.md),
 > [`docs/milestones/M3-job-postings-and-search.md`](docs/milestones/M3-job-postings-and-search.md),
 > [`docs/milestones/M4-applications-and-review.md`](docs/milestones/M4-applications-and-review.md),
 > [`docs/milestones/M5-integrated-functional-evaluation.md`](docs/milestones/M5-integrated-functional-evaluation.md)
-> (with the SRS traceability matrix).
+> (with the SRS traceability matrix),
+> [`docs/milestones/M6-ui-ux-and-frontend-quality.md`](docs/milestones/M6-ui-ux-and-frontend-quality.md)
+> (UI-01 – UI-13 evaluation).
 
 ## Contents
 
@@ -604,6 +609,7 @@ E2E_DB_START_COMMAND="docker compose start db" \
 npm ci
 npm run typecheck      # TypeScript project build (strict)
 npm run lint           # ESLint: typescript-eslint strict, React hooks, jsx-a11y rules
+npm run lint:styles    # static style check (tokens, CSS Modules, 320 px widths, overlap, contrast)
 npm run format:check   # Prettier
 npm test               # Vitest + Testing Library + axe-core (jsdom)
 npm run build          # production build into dist/
@@ -614,7 +620,15 @@ The tests mock `fetch` and render pages through the real router. They cover:
 
 - **Foundation:** the service status panel (loading, success, warning, error), the API client's
   error handling, routing (home, 404, crash fallback), focus management, and an axe-core
-  accessibility check of each page.
+  accessibility check of each page. The start page: the quick search opens the listings
+  with the search in the URL, the next steps shown to visitors, candidates, and employers,
+  and the account type preselected from **Create a candidate/employer account**. Page
+  structure (`app/pageStructure.test.tsx`): when part of a page fails to load, the page keeps
+  a single `h1` and its title, and the failure is announced with **Try again**; pages that
+  are loading already have their `h1` and title; each outcome of the edit page has its own
+  title; a session that ends while an employer page loads leads to the login page. Keyboard
+  focus after actions that replace the control used (`app/keyboardFocus.test.tsx`): status
+  changes, closing a job, a new search, dashboard pagination, and **Try again**.
 - **Accounts:** the auth API functions (requests, Bearer header, response validation),
   validation rules, token storage, the login and registration pages (validation messages and
   focus, progress, 401/409/422/network/server errors without technical details, automatic
@@ -640,6 +654,26 @@ The tests mock `fetch` and render pages through the real router. They cover:
 ESLint also enforces the frontend's side of the architecture: only `src/api/client.ts` may
 call `fetch` (or `XMLHttpRequest`, `WebSocket`, `EventSource`), so all backend access goes
 through the documented API functions in `src/api`.
+
+`npm run lint:styles` runs `scripts/check-styles.ts` (Node's built-in TypeScript support, no
+dependencies). jsdom has no layout engine and Vitest stubs CSS Modules, so these checks cover
+what the tests cannot see:
+
+- every `var(--…)` names a token from `src/styles/tokens.css`, and colours are written only
+  there;
+- every `styles.name` used in a component exists in its stylesheet, and no class is unused;
+- outside media queries, no `width`, `min-width`, or flex basis exceeds 288 px (the content
+  width at 320 px), so nothing forces horizontal scrolling;
+- the body sets `overflow-wrap: anywhere` and nothing overrides it, so long emails, titles,
+  and URLs break instead of widening the page; `white-space: nowrap` only in reviewed places
+  (status badges, visually hidden text);
+- `position: absolute`/`fixed` only in three reviewed places (skip link, visually hidden
+  text, the job card's stretched link), so no control is laid over another;
+- 32 foreground/background token pairs meet WCAG AA contrast (4.5:1 for text, 3:1 for
+  borders and the focus ring). `node scripts/check-styles.ts --verbose` prints the ratios.
+
+Page layout itself (overflow, overlap, wrapping) can only be confirmed in a browser: see smoke
+test steps 47–50.
 
 ## Frontend smoke test
 
@@ -673,9 +707,12 @@ has a results table.
 **A. Start page and navigation (guest)**
 
 1. Open <http://localhost:8080>. → Header with the **JobBoard** brand, **Find jobs**,
-   **Log in**, and **Create account**; heading "Welcome to JobBoard"; a **Service status**
-   card with *API: Operational*, *Database: Operational*, and "All services are operational.
-   Last checked at …".
+   **Log in**, and **Create account**; heading "Find your next job or your next hire" with a
+   job search (*Job title or company*, *Location*, **Search jobs**); cards **For candidates**
+   and **For employers**; a **Service status** card with *API: Operational*, *Database:
+   Operational*, and "All services are operational. Last checked at …". Search for
+   `engineer`. → **Find jobs** opens with `?q=engineer` in the address and the text in the
+   search form.
 2. Open <http://localhost:8080/does-not-exist> and reload it. → "Page not found" (also after
    reloading); **Go to the home page** returns to the start page.
 3. Reload the start page and press <kbd>Tab</kbd>. → "Skip to main content" appears with a
@@ -686,7 +723,8 @@ has a results table.
 4. Select **Create account**, then the **Create account** button without filling in anything.
    → Messages under *Account type*, *Email address*, and *Password*; focus on the first
    account type option. Enter a password of 7 characters. → "This password is too short."
-5. Register `employer1@example.com` as **Employer**. → "Creating account…", then **My
+5. Register `employer1@example.com` as **Employer** (or start from **Create an employer
+   account** on the start page, which selects *Employer* for you). → "Creating account…", then **My
    account** with "Welcome to JobBoard!", the email, *Account type: Employer*, and *Login
    expires* about 60 minutes ahead. The header shows **Find jobs**, **My jobs**, **My
    account**, and **Log out**.
@@ -727,7 +765,9 @@ has a results table.
     *Backend Engineer*. Select the browser's back button. → The previous search again.
 18. Open *Backend Engineer*. → The full description, company, location, work mode, employment
     type, and posting date, and an **Apply for this job** section with **Log in to apply** and
-    **Create an account**. **Back to jobs** returns to the search.
+    **Create an account** (beside the description on wide screens, below it on narrow ones).
+    **Back to jobs** returns to the search. As employer1, the same page shows **Manage this
+    job** with **Edit job** and **View applicants** instead.
 
 **E. Applying (candidate1)**
 
@@ -838,12 +878,24 @@ has a results table.
 47. In the browser's device toolbar, check widths of 320, 375, 768, and 1280 px for: the start
     page, **Find jobs**, a job page with the application form, **Log in**, **Create account**,
     **My applications**, **My jobs**, the job form, and an applicants page. → No horizontal page
-    scrolling and no overlapping or clipped content. On narrow screens, the header links wrap
-    below the brand, the search filters stack, and buttons wrap. On **Log in** and **Create
-    account**, the **Show password** button sits next to the password field, also at 320 px.
+    scrolling and no overlapping or clipped content at any width, also with a long email
+    address (e.g. on **My account** and in an applicant's confirmation) or a long job title.
+    Expected layouts:
+    - **320 and 375 px:** one column. The header links wrap below the brand; the start page's
+      search fields stack above a full-width **Search jobs** button; the search filters stack;
+      on a job page the application form follows the description; dashboard actions sit
+      below each item and wrap. On **Log in** and **Create account**, the **Show password**
+      button sits next to the password field.
+    - **768 px:** the start page's search is one row and its two cards sit side by side; the
+      search filters form two columns; on **My jobs**, each job's actions sit to its right.
+    - **1280 px:** the search filters form one row; on a job page the **Apply for this job**
+      (or **Manage this job**) card sits to the right of the description.
 48. Go through the same pages with the keyboard only. → Every link, field, button, account type
     option (arrow keys), **Show password**, and **Your application** can be reached and used,
-    always with a visible focus ring.
+    always with a visible focus ring. After **Next page** on a dashboard, a new search, **Try
+    again**, closing a job, or changing an application's status, focus stays on the page (on
+    the list heading, the results heading, the same button, or the application's heading)
+    instead of returning to the top of the document.
 49. Spot-check with a screen reader (VoiceOver or NVDA). → Field errors are read together
     with their fields; "Application submitted" and status change confirmations are announced.
 50. Optional: run axe DevTools or the Lighthouse accessibility audit on the same pages. → No
@@ -930,51 +982,127 @@ has a results table.
   inside a savepoint; if a concurrent request wins, the `lower(email)` unique index rejects the
   insert and the repository reports the same `409`.
 
+- **Shared frontend modules instead of cross-feature imports (M6).** Formatting, request-error
+  messages, pagination, and load-failure components moved from `features/jobs` to `src/lib`
+  and `src/components`. Three copies of the 422 field mapping and of the "unreachable" and
+  "server problem" messages became one (`lib/requestErrors.ts`). Three copies of the "end
+  the session on 401" effect became `useSessionData`, which the edit page and the applicants
+  page now use too, so an expired login there leads to the login page instead of a generic
+  error. The two copies of the row-action logic on **My jobs** and the applicants page
+  became `useSessionAction` and `ActionFeedback`.
+- **Page-level versus in-page failures (M6).** A page that could not load at all shows a
+  full-page message with the page's `h1` (`PageLoadFailure`). When only the content below the
+  page header fails (search results, dashboards, applicants), the header and its `h1` stay,
+  and the failure appears in place as an announced panel with **Try again**
+  (`SectionLoadFailure`). This keeps a single `h1` per page and a stable document title.
+  While a whole page loads, `PageLoading` already provides its (visually hidden) `h1` and
+  title.
+- **Keyboard focus is never dropped (M6).** Buttons of a change being saved are marked
+  `aria-disabled` instead of `disabled`, which would push focus back to the start of the
+  document. When the control that was used disappears (pagination, **Try again**, a new
+  search, a status change), focus moves to the heading of the content that replaces it
+  (`useFocusAfterChange`).
+- **Static style check instead of a CSS linter dependency (M6).** The rules that matter here
+  (tokens only, CSS Module classes in sync, no fixed widths over 288 px, no overlaid
+  controls, contrast of the token pairs) fit in one dependency-free TypeScript script, run
+  with Node's built-in type stripping and type-checked like the rest of the code.
+
 ## Frontend design conventions
 
-- **Styling (UI-01, UI-02, UI-10):** plain CSS Modules co-located with components, driven by
-  design tokens in `src/styles/tokens.css` (colour palette, type scale, spacing, radii,
-  elevation). No CSS framework or component library is used. Text colours meet WCAG AA
-  contrast (≥ 4.5:1) and control borders meet 3:1.
+- **Design approach (UI-01, UI-02, UI-10):** a light, neutral interface with one brand blue,
+  white cards on a grey-blue page background, and the system font stack (no web-font
+  download, native rendering on every platform). Plain CSS Modules co-located with their
+  components, driven by design tokens in `src/styles/tokens.css`: colour palette with status
+  tones, type scale (including a fluid display size for the start page), spacing scale,
+  radii, elevation, control height, and focus ring. No CSS framework or component library:
+  the seven pages need a small set of components, and CSS Modules keep styles scoped and
+  type-free without a build plugin or runtime cost. `npm run lint:styles` keeps the
+  convention honest (tokens only, no unused or missing classes, contrast).
+- **Visual language:** each page starts with the same header (`PageHeader`: title,
+  description, main action such as **Post a job**); detail pages add a **Back to …** link
+  (`BackLink`). Lists on dashboards use `ListSection` (title with total count), `ItemList`, and
+  `ItemCard`. Empty and failed states use `StatePanel` (icon, title, explanation, next step);
+  outcomes of changes on a list use `ActionFeedback`; form-level problems use `Alert`; statuses use `StatusBadge` (text + icon + tone:
+  *Published*, *Closed*, *Submitted*, *Reviewed*, *Rejected*, *Operational*). Buttons have
+  three variants: `primary` (the main action), `secondary`, and `danger` (outlined, for
+  **Reject**). Job cards and job pages show a decorative company initial
+  (`CompanyAvatar`, hidden from screen readers).
+- **Layout:** mobile-first single column, widened at 40, 48, and 64 rem: search filters in
+  two columns and then one row, dashboard actions beside each item, and on job pages the
+  description beside the **Apply for this job** or **Manage this job** card. The header
+  wraps its links below the brand on narrow screens instead of hiding them in a menu, so
+  every destination stays one click away at every width.
 - **Organisation (UI-08, UI-09):**
-  `src/components/ui` (reusable presentational components: Button, Card, StatusBadge, Alert,
-  PageHeader, PageMessage, FormField/TextField/PasswordField/SelectField/TextAreaField,
-  ChoiceGroup, Pagination, Spinner, StatusBadge with an `info` tone, LoadingState, icons) · `src/components/layout` (app shell) · `src/features` (feature
-  components and their hooks, e.g. `features/auth`: provider, route and role guards, forms,
-  validation, error messages, token storage; `features/jobs`: search form, job card and facts,
-  job form, validation, URL search parameters, error messages; `features/applications`:
-  application form and apply section, status labels and tones, résumé link, validation, error
-  messages) · `src/pages` (route-level pages) · `src/api` (HTTP client
-  and endpoint functions) · `src/types` (API contract types) · `src/hooks` (shared hooks,
-  e.g. `useForm`) · `src/app` (providers and routing) · `src/test` (test utilities).
-- **State and data fetching:** local state with focused custom hooks (e.g.
-  `useServiceHealth`, `useForm`, and `useRemoteData`, which loads data for a key, cancels
-  outdated requests, and offers a retry). Authentication state is shared through React context
-  (`AuthProvider`, `useAuth`) as an explicit state machine: `restoring` → `authenticated` /
-  `anonymous` / `unverified`. No global state library is needed. API responses are validated
-  with type guards instead of unchecked casts.
+  - `src/components/ui`: reusable presentational components (Button, ButtonLink, Card,
+    PageHeader, PageMessage, BackLink, ListSection/ItemList/ItemCard, StatePanel, Alert,
+    FormErrorAlert, ActionFeedback, StatusBadge, LoadingState, Spinner, Pagination, the form
+    fields, and icons).
+  - `src/components/layout`: the app shell (header, `HeaderNav` link groups, footer, skip
+    link, container).
+  - `src/components/feedback`: `PageLoading`, `PageLoadFailure`, and `SectionLoadFailure`.
+  - `src/features`: feature components, hooks, and rules. `auth`: provider, route and role
+    guards, forms, validation, messages, token storage, `useSessionData`, and
+    `useSessionAction`. `jobs`: search
+    forms, job cards, job form, validation, URL search parameters, and messages.
+    `applications`: application form, apply section, candidate and applicant cards, status
+    labels and badges. `home` and `service-status`.
+  - `src/pages`: route-level pages that compose features.
+  - `src/lib`: framework-free helpers shared across features: formatting, request-error
+    messages and status checks, pagination, `classNames`, and type guards (`isRecord`,
+    `isOneOf`).
+  - Also: `src/api` (HTTP client and endpoint functions), `src/types` (API contract types),
+    `src/hooks` (`useForm`, `useRemoteData`, `usePageParam`, `useDocumentTitle`,
+    `useFocusOnNavigation`, `useFocusAfterChange`), `src/app` (providers and routes), and `src/test` (test
+    utilities).
+  - Features do not import each other's internals except the auth session.
+- **State and data fetching:** local state with focused custom hooks. `useRemoteData` loads
+  data for a key, cancels outdated requests, and offers a retry. `useSessionData` adds the
+  access token and ends the session on HTTP 401; `useSessionAction` does the same for a
+  change to one list item (one at a time, confirmation or failure). `useForm` handles
+  validation and submission, `useServiceHealth` the status checks. Authentication state is shared through
+  React context (`AuthProvider`, `useAuth`) as an explicit state machine: `restoring` →
+  `authenticated` / `anonymous` / `unverified`. The job search lives in the URL. No global
+  state library is needed. API responses are validated with type guards, without type
+  assertions.
 - **Forms:** `useForm` validates on submit, then re-validates as the user types, moves focus to
   the first invalid field, and keeps the submit button enabled (repeated submissions are
   ignored while one is in progress) so focus is never lost. Fields link their hint and error
-  through `aria-describedby` and mark errors with `aria-invalid`; form-level problems use an
+  through `aria-describedby` and mark errors with `aria-invalid` (for the account type, the
+  error is linked to the group and to each option); form-level problems use an
   `role="alert"` message. Client-side rules mirror the API's, which stays authoritative.
-- **Accessibility (UI-07):** semantic landmarks, a skip link, a single `h1` per page,
-  descriptive document titles, focus moved to the main content after navigation, a visible
-  focus ring on all controls, 44 px minimum control height, status conveyed by text and icon
-  (never colour alone), a polite live region for status updates, and `prefers-reduced-motion`
-  support.
-- **States (UI-06):** loading ("Checking…", "Checking your login…", "Loading jobs…",
-  "Publishing…", "Closing…", "Submitting…", "Marking as reviewed…"), success ("Welcome to
-  JobBoard!", "Job published", "Changes saved", "… is closed", "Application submitted", "… is
-  marked as reviewed"), empty ("No jobs match your search", "You have not posted any jobs
-  yet", "You have not applied for any jobs yet", "No applications yet"), conflict ("You have
-  already applied for this job", "This job no longer accepts applications"), validation, warning ("Your login has expired"), information ("This job is closed"),
-  error (incorrect credentials, unreachable API, server problem, no permission — never with
-  technical details, with **Try again** where useful), not-found, wrong account type, and an
-  unexpected-error page.
-- **Dependencies:** runtime — `react`, `react-dom`, `react-router`. Development — Vite,
+- **Accessibility (UI-07):**
+  - Structure: semantic landmarks, a skip link, a single `h1` per page (also in loading,
+    empty, and error states), and document titles that match the content shown.
+  - Keyboard and focus: focus moves to the main content after navigation, and to the heading
+    of new content when the control that was used disappears; busy buttons stay focusable.
+    Every control has a visible focus ring (whole cards for job results and account types),
+    and controls are at least 44 px high.
+  - Status is conveyed by text and icon, never by colour alone. Confirmations go to a polite
+    live region, and failures that replace content use `role="alert"`. A confirmation carried
+    over from the previous page (e.g. "Job published") is present when the page opens, so
+    some screen readers read it only when it is reached, and it reappears after a reload
+    (see the M6 record's known limitations).
+  - Contrast: text pairs are at least 4.5:1, borders and the focus ring at least 3:1
+    (checked).
+  - `prefers-reduced-motion` support.
+- **States (UI-06):**
+  - Loading: "Checking…", "Checking your login…", "Loading jobs…", "Publishing…",
+    "Closing…", "Submitting…", "Marking as reviewed…".
+  - Success: "Welcome to JobBoard!", "Job published", "Changes saved", "… is closed",
+    "Application submitted", "… is marked as reviewed".
+  - Empty: "No jobs match your search", "You have not posted any jobs yet", "You have not
+    applied for any jobs yet", "No applications yet".
+  - Conflict: "You have already applied for this job", "This job no longer accepts
+    applications".
+  - Validation messages, a warning ("Your login has expired"), and information ("This job is
+    closed").
+  - Errors: incorrect credentials, unreachable API, server problem, no permission. They never
+    show technical details and offer **Try again** where useful.
+  - Not found, wrong account type, and an unexpected-error page.
+- **Dependencies:** runtime: `react`, `react-dom`, `react-router`. Development: Vite,
   TypeScript, Vitest, jsdom, Testing Library, axe-core, ESLint (typescript-eslint,
-  react-hooks, react-refresh, `eslint-plugin-jsx-a11y-x`), Prettier.
+  react-hooks, react-refresh, `eslint-plugin-jsx-a11y-x`), and Prettier. M6 added no
+  dependencies: the style check uses only Node's standard library.
   `eslint-plugin-jsx-a11y-x` (eslint-community) is used because the original
   `eslint-plugin-jsx-a11y` does not support ESLint 10; TypeScript is kept at 6.0 because
   typescript-eslint does not yet support TypeScript 7.

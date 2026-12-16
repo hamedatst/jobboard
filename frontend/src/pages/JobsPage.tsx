@@ -1,11 +1,14 @@
 import { useEffect, useId, useRef } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { jobSearchQuery, searchJobs, JOBS_PAGE_SIZE } from '../api/jobs';
+import { SectionLoadFailure } from '../components/feedback/LoadFailure';
 import { ButtonLink } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
+import { SearchIcon } from '../components/ui/icons';
 import { LoadingState } from '../components/ui/LoadingState';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Pagination } from '../components/ui/Pagination';
+import { StatePanel } from '../components/ui/StatePanel';
 import { JobCard } from '../features/jobs/JobCard';
 import { JobSearchForm } from '../features/jobs/JobSearchForm';
 import {
@@ -13,13 +16,12 @@ import {
   jobSearchToParams,
   readJobSearch,
 } from '../features/jobs/jobSearchParams';
-import { LoadFailure } from '../features/jobs/LoadFailure';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useRemoteData } from '../hooks/useRemoteData';
+import { formatNumber } from '../lib/format';
+import { pageCount } from '../lib/pagination';
 import type { JobPage, JobSearch } from '../types/jobs';
 import styles from './JobsPage.module.css';
-
-const countFormat = new Intl.NumberFormat('en');
 
 function resultSummary({ total, page, pageSize, items }: JobPage): string {
   if (total === 0) {
@@ -27,38 +29,51 @@ function resultSummary({ total, page, pageSize, items }: JobPage): string {
   }
   const noun = total === 1 ? 'job' : 'jobs';
   if (items.length === 0) {
-    return `${countFormat.format(total)} ${noun} found`;
+    return `${formatNumber(total)} ${noun} found`;
   }
   const first = (page - 1) * pageSize + 1;
   const last = first + items.length - 1;
-  return `Showing ${countFormat.format(first)}–${countFormat.format(last)} of ${countFormat.format(total)} ${noun}`;
+  return `Showing ${formatNumber(first)}–${formatNumber(last)} of ${formatNumber(total)} ${noun}`;
 }
 
+/** The empty states of the results; their headings sit below "Search results" (h2). */
 function NoResults({ search, total }: { search: JobSearch; total: number }) {
   if (total > 0) {
     return (
-      <Card className={styles.empty}>
-        <h3 className={styles.emptyTitle}>There are no more results on this page</h3>
-        <p>The list may have changed since the link was created.</p>
-        <ButtonLink to={{ search: jobSearchToParams({ ...search, page: 1 }).toString() }}>
-          Go to the first page
-        </ButtonLink>
-      </Card>
+      <StatePanel
+        icon={<SearchIcon />}
+        headingLevel={3}
+        title="There are no more results on this page"
+        description={<p>The list may have changed since the link was created.</p>}
+        actions={
+          <ButtonLink to={{ search: jobSearchToParams({ ...search, page: 1 }).toString() }}>
+            Go to the first page
+          </ButtonLink>
+        }
+      />
     );
   }
   return hasActiveFilters(search) ? (
-    <Card className={styles.empty}>
-      <h3 className={styles.emptyTitle}>No jobs match your search</h3>
-      <p>Try different words, a broader location, or fewer filters.</p>
-      <ButtonLink to="/jobs" variant="secondary">
-        Clear filters
-      </ButtonLink>
-    </Card>
+    <StatePanel
+      icon={<SearchIcon />}
+      headingLevel={3}
+      title="No jobs match your search"
+      description={<p>Try different words, a broader location, or fewer filters.</p>}
+      actions={
+        <ButtonLink to="/jobs" variant="secondary">
+          Clear filters
+        </ButtonLink>
+      }
+    />
   ) : (
-    <Card className={styles.empty}>
-      <h3 className={styles.emptyTitle}>No jobs have been published yet</h3>
-      <p>New opportunities appear here as soon as employers publish them. Check back soon.</p>
-    </Card>
+    <StatePanel
+      icon={<SearchIcon />}
+      headingLevel={3}
+      title="No jobs have been published yet"
+      description={
+        <p>New opportunities appear here as soon as employers publish them. Check back soon.</p>
+      }
+    />
   );
 }
 
@@ -74,21 +89,22 @@ export function JobsPage() {
   const headingId = useId();
   const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
 
-  // After moving to another page of results, start reading at the results heading.
-  const previousPage = useRef(search.page);
+  // After a new search or another page of results, start reading at the results heading. The
+  // search form is recreated for the new search, so the button that was used no longer exists.
+  const previousKey = useRef(key);
   useEffect(() => {
-    if (previousPage.current !== search.page) {
-      previousPage.current = search.page;
+    if (previousKey.current !== key) {
+      previousKey.current = key;
       resultsHeadingRef.current?.focus();
     }
-  }, [search.page]);
+  }, [key]);
 
   function runSearch(next: JobSearch): void {
     const query = jobSearchToParams(next).toString();
     void navigate({ search: query ? `?${query}` : '' });
   }
 
-  const totalPages = state.status === 'success' ? Math.ceil(state.data.total / JOBS_PAGE_SIZE) : 0;
+  const totalPages = state.status === 'success' ? pageCount(state.data.total, JOBS_PAGE_SIZE) : 0;
 
   return (
     <div className={styles.page}>
@@ -111,7 +127,16 @@ export function JobsPage() {
         </div>
 
         {state.status === 'loading' ? <LoadingState label="Loading jobs…" /> : null}
-        {state.status === 'error' ? <LoadFailure error={state.error} onRetry={retry} /> : null}
+        {state.status === 'error' ? (
+          <SectionLoadFailure
+            error={state.error}
+            onRetry={() => {
+              resultsHeadingRef.current?.focus();
+              retry();
+            }}
+            headingLevel={3}
+          />
+        ) : null}
         {state.status === 'success' ? (
           state.data.items.length === 0 ? (
             <NoResults search={search} total={state.data.total} />

@@ -1,6 +1,6 @@
 import { Navigate, Outlet, useLocation } from 'react-router';
+import { PageLoading } from '../../components/feedback/PageLoading';
 import { Button, ButtonLink } from '../../components/ui/Button';
-import { LoadingState } from '../../components/ui/LoadingState';
 import { PageMessage } from '../../components/ui/PageMessage';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { pathOf, type LoginPageState } from './navigationState';
@@ -38,7 +38,7 @@ export function RequireAuth() {
 
   switch (state.status) {
     case 'restoring':
-      return <LoadingState label="Checking your login…" />;
+      return <PageLoading title="Checking your login" label="Checking your login…" />;
     case 'unverified':
       return <SessionCheckFailed onRetry={retrySessionCheck} />;
     case 'anonymous': {
