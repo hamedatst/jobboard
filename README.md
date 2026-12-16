@@ -1,6 +1,6 @@
 # JobBoard
 
-Guests and registered users can browse postings at `/jobs`. Employers can create, edit, and close their postings at `/employer/jobs`. Registration, login, account details, logout, and the original service-status page at `/` are available through the main navigation.
+Guests and registered users can browse postings at `/jobs`. Employers can create, edit, and close their postings at `/employer/jobs`. Candidates can apply on a published job’s detail page and track submissions at `/me/applications`. Employers can open **View applicants** on any of their postings to review submissions and update statuses. Registration, login, account details, logout, and service status remain available.
 
 
 ## Configure and start
@@ -39,15 +39,15 @@ If startup times out, inspect `docker compose ps` and the affected component's l
 | --- | --- | --- |
 | `frontend` | Serves the Vite production build with Nginx | Loopback port 3000. Forwards same-origin `/api/` requests to `gateway`. |
 | `gateway` | Routes the SRS API by path and method. Aggregates readiness. | Loopback port 8000 and the internal service network |
-| `identity` | Account registration, authentication, token issuance and current-user lookup | `identity-db`, database `identity`, role `identity_owner` |
+| `identity` | Accounts, tokens, current-user lookup, and candidate registration events | `identity-db`, database `identity`, role `identity_owner` |
 | `jobs` | Job management, public search, and job lifecycle publisher | `jobs-db`, database `jobs`, role `jobs_owner` |
-| `applications` | Job snapshot consumer and local read model | `applications-db`, database `applications`, role `applications_owner` |
+| `applications` | Application submission, tracking and review, with local job and candidate read models | `applications-db`, database `applications`, role `applications_owner` |
 | `identity-db`, `jobs-db`, `applications-db` | Separate PostgreSQL 17 instances | Each database shares a private network only with its owner |
-| `broker` | RabbitMQ with persistent storage and a stable node name | AMQP on port 5672 on the internal events network shared with Jobs and Applications |
+| `broker` | RabbitMQ with persistent storage and a stable node name | AMQP on port 5672 on the internal events network shared with Identity, Jobs and Applications |
 
-On first startup into empty volumes, the official PostgreSQL entrypoints initialize each cluster and create the configured database and bootstrap role. Before accepting requests, Identity initializes `users`, Jobs initializes `jobs` and `job_outbox`, and Applications initializes `job_read_model`. Each runs its schema transaction against its own database. An advisory lock serializes concurrent initialization. This also runs against existing M1 volumes and retries while PostgreSQL is unavailable. No manual SQL or seed data is required. Each owner receives its own libpq connection settings. Gateway and frontend receive no database credentials. Recreating the containers under the same Compose project reuses the named volumes `identity-db-data`, `jobs-db-data`, `applications-db-data`, and `broker-data`. Removing volumes with `down -v` erases that data. On initialized volumes, rotating a password requires updating the stored PostgreSQL role or RabbitMQ user as well as the corresponding environment setting.
+On first startup into empty volumes, the official PostgreSQL entrypoints initialize each cluster and create the configured database and bootstrap role. Before accepting requests, Identity initializes its users and candidate announcement records, Jobs initializes its postings and outbox, and Applications initializes submissions and its local event projections. Each runs its schema transaction against its own database. An advisory lock serializes concurrent initialization. This also runs against existing M1 volumes and retries while PostgreSQL is unavailable. No manual SQL or seed data is required. Each owner receives its own libpq connection settings. Gateway and frontend receive no database credentials. Recreating the containers under the same Compose project reuses the named volumes `identity-db-data`, `jobs-db-data`, `applications-db-data`, and `broker-data`. Removing volumes with `down -v` erases that data. On initialized volumes, rotating a password requires updating the stored PostgreSQL role or RabbitMQ user as well as the corresponding environment setting.
 
-The backend Dockerfile builds a distinct image for each entrypoint from a shared Python 3.12 lockfile. Business images install psycopg, and the gateway installs HTTPX. The shared probe contains no domain models or cross-service data access. The gateway forwards the SRS routes to their owners, including job-specific application requests to Applications. Identity serves the account endpoints. Jobs and Applications enforce their role checks before dispatching protected operations. Applications provides the role boundary and job read model. Submission and review handlers belong to the applications milestone.
+The backend Dockerfile builds a distinct image for each entrypoint from a shared Python 3.12 lockfile. Business images install psycopg, and the gateway installs HTTPX. The shared probe contains no domain models or cross-service data access. The gateway forwards the SRS routes to their owners, including job-specific application requests to Applications. Identity serves the account endpoints. Jobs and Applications enforce their role checks before dispatching protected operations. Applications uses its own database for submission and review. It receives job state and candidate email through RabbitMQ and validates access tokens locally.
 
 ## Accounts and access
 
@@ -61,7 +61,7 @@ Identity validates email syntax and normalizes addresses to lowercase. A unique 
 
 Identity issues HS256 JWTs with a **30-minute lifetime**. The claims carry the UUID subject, role, issuer, audience, issued-at time, and expiration. All three business services verify the signature, algorithm, issuer, audience, required claims, and expiry locally. The shared signing secret must be at least 32 bytes. Keep it within those three trusted services. Recreating them with a new secret invalidates previously issued tokens. The gateway forwards the bearer header and holds no key.
 
-Jobs restricts management requests to Employers. Applications restricts submission and personal tracking to Candidates, and applicant review and status changes to Employers. A missing or invalid token returns 401. A valid token with the wrong role returns 403. Identity resolves `/me` using the signed subject. Jobs checks updates against the locked posting’s employer ID. Application ownership checks belong to the submission and review workflows.
+Jobs restricts management requests to Employers. Applications restricts submission and personal tracking to Candidates, and applicant review and status changes to Employers. A missing or invalid token returns 401. A valid token with the wrong role returns 403. Identity resolves `/me` using the signed subject. Jobs checks updates against the locked posting’s employer ID. Applications uses the signed candidate ID to scope tracking. For review, it joins the application to its local job record and checks the signed employer ID before reading applicants or changing status.
 
 The frontend stores the bearer token in tab-scoped session storage and keeps the returned user in React state. On reload it fetches `/api/auth/me` before displaying account details. A temporary service failure offers a retry. **Log out** clears the token and user locally, and `/account` redirects to `/login` for a signed-out user. The UI also clears expired sessions. Logout makes no API call. A previously copied token remains valid until expiry under the same signing key. A new login is required after expiry.
 
@@ -97,6 +97,25 @@ Jobs writes the snapshot to its PostgreSQL outbox in the same transaction as the
 
 Applications upserts each snapshot into its own PostgreSQL database and acknowledges delivery after commit. Its primary key is the job UUID, and an update requires a higher revision. This yields at-least-once delivery with idempotent effects, including out-of-order deliveries. Workers reconnect after broker or database outages. While delivery is delayed, Jobs can accept writes and its own public search reflects committed changes immediately. Recovery assumes the configured database and broker volumes are retained.
 
+### Candidate events and job-feed progress
+
+Identity records a candidate announcement in the registration transaction. On upgrade, it also records announcements for previously registered candidates. Its worker publishes persistent `candidate.registered` messages to the durable `applications.candidates.v1` queue. The JSON payload contains `name`, `candidate_id` and `email`. The candidate UUID identifies the message. Identity marks it published after broker confirmation. Applications inserts the email once per candidate UUID and acknowledges after commit. This preserves existing accounts, tokens and database volumes.
+
+A job may close between opening its detail page and submitting the form. To check a current job snapshot without a synchronous service call, Jobs sends short-lived `jobs.checkpoint` messages on the lifecycle queue. Each carries the ISO timestamp of a Jobs database query that observed an empty outbox. A session advisory lock selects one publisher. One exclusive consumer commits messages in queue order. Applications records the latest checkpoint in its own database. Checkpoints expire on the queue after five seconds and are regenerated while the publisher is caught up.
+
+## Applications and review
+
+| Request | Behavior |
+| --- | --- |
+| `POST /api/jobs/{id}/applications` | Candidate only. Supply a 20–1,000 character cover letter and an optional absolute HTTP(S) résumé URL. Omit the URL or send null to leave it blank. Returns 201 with a Submitted application. |
+| `GET /api/me/applications` | Candidate only. Lists the authenticated candidate’s applications with job titles, submission timestamps and current statuses. |
+| `GET /api/jobs/{id}/applications` | Owning Employer only. Returns the job title and a page of applications including each candidate’s email, cover letter and optional résumé URL. |
+| `PATCH /api/applications/{id}/status` | Owning Employer only. Send `status` with Submitted, Reviewed or Rejected. Returns 200 with the saved application. Repeating the current status preserves its update timestamp. |
+
+The two lists use the same page numbering, default size and newest-first ordering as job lists. Requests with invalid fields, URLs, statuses or pagination receive 422. Unknown resources receive 404. Missing credentials receive 401 and the wrong role or owner receives 403. The candidate ID comes from the signed token. The employer sees the email recorded by Identity.
+
+Submission waits up to two seconds for the candidate record and a job checkpoint covering the start of the transaction, then locks the local job row while checking eligibility and inserting. The two PostgreSQL services use the local Compose host clock. A delayed or unavailable feed produces a retryable 503. A closed job and a duplicate submission each return 409 with distinct messages. PostgreSQL enforces one application per job and candidate, the cover-letter bounds, allowed statuses, and foreign keys to both local read models. Closure updates the job projection in place. Both dashboards retain existing applications and the owner can continue reviewing them.
+
 ## Sandbox checks
 
 Backend checks need Python 3.12 and uv (the image uses 0.13.6). The topology tests also use the Compose CLI to render the configuration. The service tests use in-process ASGI requests, a mocked database connection, and a mocked HTTP transport. They exercise success, dependency failure, recovery, private probe isolation, and routing to the correct owner.
@@ -127,15 +146,15 @@ docker compose --env-file .env.example config --services
 docker compose --env-file .env.example build --print
 ```
 
-| M3 verification, including M1 and M2 regressions | Sandbox result |
+| M4 verification, including M1–M3 regressions | Sandbox result |
 | --- | --- |
-| Backend and Compose topology tests | 91 passed |
+| Backend and Compose topology tests | 135 passed |
 | Ruff lint, format check, Python bytecode compilation | Passed |
-| Frontend component and client tests, including account and job workflows | 26 passed |
-| PostgreSQL syntax (pglast, static parsing) | Seven schema statements and 17 distinct repository and worker queries parsed, including composed search and update SQL |
+| Frontend component and client tests, including account, job, submission and review workflows | 32 passed |
+| PostgreSQL syntax (pglast, static parsing) | 15 schema statements and 36 distinct service queries parsed, including composed list and update SQL |
 | Strict TypeScript check and Vite production build | Passed. Rollup ignored React Router’s client-module directives when bundling the browser app. |
 | Compose model and build plan | Valid configuration, nine services, five application build targets |
-| Container builds and startup, live database persistence and recovery, live ownership and pagination, event delivery and replay, browser smoke and accessibility checks | Deferred to external evaluation |
+| Container builds and startup, live database persistence and recovery, live concurrent submissions, ownership, retention, pagination, event delivery and replay, browser smoke and accessibility checks | Deferred to external evaluation |
 
 Base-image availability remains unverified. The M1 sandbox check encountered a registry access restriction on `auth.docker.io`.
 
@@ -164,7 +183,7 @@ Use a disposable local evaluation project. These steps assume the default host p
 2. Submit a malformed email or a seven-character registration password and check validation. Try registering the first address with different capitalization and verify the duplicate message. Try an incorrect password and verify the login error. Tab through each form and select a role with the keyboard. Repeat the layout checks at 320, 375, 768, and 1280 pixels.
 3. Select **Log out**, navigate Back, and open `/account` directly. The login form should appear and the previous account details should be absent. Verify that session storage no longer contains `jobboard.accessToken`. With a disposable account, a bearer token copied before logout should still work with `/api/auth/me` until expiry.
 4. Recreate Identity and its database with volumes retained. Log in using the original email and password. Run the existing health and database recovery checks above.
-5. The external runner can exercise simultaneous case-variant registration, login, current-user lookup, and cross-role denial through the live gateway. From `backend/` after installing the test dependencies, run the following against the disposable stack. The account tests create randomly named accounts. The job test creates its own accounts and postings. All three live test cases were collected in the sandbox for the external runner.
+5. The external runner can exercise simultaneous case-variant registration, login, current-user lookup, and cross-role denial through the live gateway. From `backend/` after installing the test dependencies, run the following against the disposable stack. The account tests create randomly named accounts. The job test creates its own accounts and postings. The M4 test submits concurrent applications through the gateway, closes the posting, and checks both dashboards and continued review. All four live test cases were collected in the sandbox for the external runner.
 
    ```sh
    JOBBOARD_EVAL_URL=http://localhost:8000 .venv/bin/python -m pytest -q integration
@@ -172,7 +191,7 @@ Use a disposable local evaluation project. These steps assume the default host p
 
 ### Job and event smoke procedure
 
-Use a disposable stack with the documented volumes. M3 needs a rebuild of Jobs, Applications, and the frontend. The existing `.env` from M2 has all required settings.
+Use a disposable stack with the documented volumes. For the M4 upgrade, rebuild Identity, Jobs, Applications and the frontend together using the setup commands above. Keep the existing volumes. The M2/M3 `.env` already contains all required settings.
 
 1. As an Employer, open **My job postings**, choose **Create job**, and publish a valid posting. Try a short description first to check validation. Open the posting, edit its title, and confirm the change appears in public search. As a second Employer, confirm that your dashboard excludes it and a direct edit URL denies access.
 2. As a guest and as a Candidate, use **Find a job**. Combine a mixed-case title/company search, partial location and both enum filters. Check an empty result, clear filters, open a detail page, and return using **Back to jobs**. The live gateway suite above creates 11 matching jobs and checks both pages, sorting, role denial and closure.
@@ -187,6 +206,15 @@ Use a disposable stack with the documented volumes. M3 needs a rebuild of Jobs, 
 
 5. At 320, 375, 768 and 1280 pixels, check search, details, management and both editor modes. Tab through filters, results, pagination, editing, and the closure confirmation. Verify labels, focus, announcements, long text wrapping, and absence of page-level horizontal overflow.
 
+### Application smoke procedure
+
+1. Publish a job. Open its detail page as a guest and choose **Log in to apply**. Log in as a Candidate and verify that the same job opens with the application form. Try a short cover letter and an invalid URL, then submit a valid letter and résumé link. Confirm that **My applications** shows the title, date and Submitted status.
+2. Revisit the job and submit again. Expect a duplicate message and one stored record. Log in as another Candidate and confirm that their dashboard is empty. The live gateway test includes simultaneous requests using the same account.
+3. As the owning Employer, open **View applicants**. Confirm the email, letter and résumé link. Set Reviewed and verify the candidate dashboard reflects the update on the next visit. As another Employer, try the same applicant URL and verify access is denied.
+4. Close the job. A fresh Candidate submission through the API should receive 409. Confirm existing submissions are still available to the candidate and employer, including after `docker compose restart applications`. Review the retained application and confirm its new status appears in both dashboards.
+5. On the disposable stack, stop the broker before closing another job. Attempt submission after closure and expect a retryable failure during the outage. Start the broker, allow the workers to reconnect, then repeat. Expect a closed-job conflict and no stored application.
+6. Repeat the form and review workflows at 320, 375, 768 and 1280 pixels. Check keyboard navigation, labels, focus, error and success announcements, readable status text, long email and cover-letter wrapping, and the optional résumé link. After logout, directly revisit each protected dashboard and verify it requires login.
+
 ## Frontend quality and milestone limits
 
 The M1 page uses locally bundled DM Sans, a fluid single-column layout, native headings and button semantics, a visible keyboard focus style, and a polite live status message. Each state includes a text description. The React component displays the result, the application manages the request lifecycle, and a typed client owns communication with the gateway. Component and client tests cover checking, success, service failure, and connection failure. Visual layout and assistive-technology behavior are covered by the external smoke procedure.
@@ -195,6 +223,6 @@ The account pages use the same typography, palette, and panel layout as service 
 
 The job pages share labeled controls, visible keyboard focus, job metadata, loading and retry states, and pagination controls. Search filters and editor fields stack on small viewports. The editor sends only changed values. Closing requires an inline confirmation, and the dashboard displays the resulting status in text. The M3 frontend uses the existing React, TypeScript, Router and CSS stack.
 
-Application submission, tracking, review, and candidate and applicant dashboards remain for their workflow milestone. M3 initializes the Applications-side job read model needed by those workflows.
+The candidate form preserves input on failure and announces successful submission on the tracking dashboard. Applicant cards show status in text, preserve line breaks in cover letters, and offer a labeled status selector for each candidate. The selected status is displayed after a successful server response. Protected pages reuse the session guard, and application lists reuse the loading, retry and pagination controls. Component tests cover form validation, submission conflicts, guest login and return, role-restricted navigation, and reviewing a closed posting. Real-browser visual, keyboard and assistive-technology checks are deferred to external evaluation.
 
 Requirements and architecture are specified in [docs/SRS.md](docs/SRS.md) and [docs/architecture-microservices.md](docs/architecture-microservices.md).

@@ -180,11 +180,11 @@ async def test_local_service_permissions(asgi_client, app, method, path, require
         assert (
             await client.request(method, path, headers=bearer(issue_token(other)))
         ).status_code == 403
-        # Authorized jobs requests now reach the M3 handlers and validate input.
+        # Authorized requests reach their domain handlers and validate input.
         response = await client.request(
             method, path, headers=bearer(issue_token(required)), params={"page": 0}
         )
-        assert response.status_code == (422 if app is jobs else 404)
+        assert response.status_code == 422
 
 
 async def test_foreign_signing_key_is_rejected(asgi_client, monkeypatch):

@@ -1,8 +1,8 @@
 import { type FormEvent } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { employmentTypes, workModes, type Job } from './api'
-import { LoadError } from './components'
-import type { EmployerAccess } from './EmployerJobs'
+import { LoadError } from '../shared/ListControls'
+import type { RoleAccess } from '../accounts/RoleArea'
 import { useJobMutation, useJobs } from './useJobs'
 
 const textFields = [
@@ -12,7 +12,7 @@ const textFields = [
   { name: 'description', label: 'Job description', min: 30, max: 5000 },
 ] as const
 
-function JobForm({ access, job }: { access: EmployerAccess; job?: Job }) {
+function JobForm({ access, job }: { access: RoleAccess; job?: Job }) {
   const navigate = useNavigate()
   const mutation = useJobMutation(access.token, access.logout)
 
@@ -110,7 +110,7 @@ function JobForm({ access, job }: { access: EmployerAccess; job?: Job }) {
   )
 }
 
-function EditExisting({ id, access }: { id: string; access: EmployerAccess }) {
+function EditExisting({ id, access }: { id: string; access: RoleAccess }) {
   const { result, reload } = useJobs<Job>(
     `/jobs/${encodeURIComponent(id)}`,
     access.token,
@@ -118,13 +118,13 @@ function EditExisting({ id, access }: { id: string; access: EmployerAccess }) {
   )
   if (result.state === 'loading') return <p role="status">Loading posting…</p>
   if (result.state === 'error') return <LoadError message={result.message} retry={reload} />
-  if (result.data.employer_id !== access.owner)
+  if (result.data.employer_id !== access.userId)
     return <p role="alert">This posting belongs to another employer.</p>
   return <JobForm access={access} job={result.data} />
 }
 
 export function JobEditor() {
-  const access = useOutletContext<EmployerAccess>()
+  const access = useOutletContext<RoleAccess>()
   const { id } = useParams()
   return (
     <section className="job-editor">

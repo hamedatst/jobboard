@@ -153,3 +153,21 @@ select:focus-visible, textarea:focus-visible { outline: 3px solid #1662a7; outli
   .search-form, .posting-form { grid-template-columns: minmax(0, 1fr); }
   .search-form > :first-child { grid-column: auto; }
 }
+
+.application-form { margin-top: 2rem; border-top: 1px solid var(--border); padding-top: 1.5rem; }
+.application-form form { margin-top: 1.25rem; display: grid; gap: 1.15rem; }
+.application-form button { justify-self: start; }
+.apply-action { margin-top: 1.5rem; }
+.apply-action a { display: inline-block; }
+.review-status { font-weight: 650; background: #e8eee9; color: var(--brand); border-radius: .35rem; padding: .3rem .65rem; }
+.list-heading .reviewed { background: #e2edf7; color: #234e73; }
+.list-heading .rejected { background: #f7e9e5; color: #7d382a; }
+.submitted-date { font-size: .95rem; }
+.applicant-card h4 { margin: 1.15rem 0 .4rem; }
+.review-form { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; border-top: 1px solid var(--border); margin-top: 1rem; padding-top: 1rem; }
+.review-form .field { flex: 0 1 14rem; min-width: 0; }
+.review-form .form-error { width: 100%; }
+@media (max-width: 32rem) {
+  .review-form { align-items: stretch; flex-direction: column; }
+  .review-form .field { flex: auto; }
+}

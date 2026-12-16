@@ -9,9 +9,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from shared.access import Principal, current_principal, signing_secret
+from shared.event_worker import CANDIDATE_QUEUE, event_workers
 from shared.health import create_service
 
 from . import accounts, repository
+from .events import publish_candidates
 from .models import AccessToken, Login, Registration, User
 
 
@@ -25,7 +27,8 @@ async def lifespan(app: FastAPI):
         except psycopg.OperationalError:
             logging.getLogger(__name__).warning("Waiting for the identity database")
             await asyncio.sleep(2)
-    yield
+    async with event_workers((CANDIDATE_QUEUE, publish_candidates)):
+        yield
 
 
 app = create_service("JobBoard identity", lifespan=lifespan)

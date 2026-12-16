@@ -3,6 +3,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from shared.job_events import EmploymentType, Job, JobStatus, WorkMode
+from shared.pagination import Page, Pagination
 
 Title = Annotated[
     str,
@@ -53,11 +54,6 @@ class PatchJob(BaseModel):
         return self
 
 
-class Pagination(BaseModel):
-    page: int = Field(default=1, gt=0)
-    page_size: int = Field(default=10, gt=0)
-
-
 class Search(Pagination):
     q: str = Field(default="", pattern=r"^[^\x00]*$")
     location: str = Field(default="", pattern=r"^[^\x00]*$")
@@ -65,9 +61,8 @@ class Search(Pagination):
     employment_type: EmploymentType | None = None
 
 
-class JobPage(Pagination):
-    total: int
-    items: list[Job]
+class JobPage(Page[Job]):
+    pass
 
 
 class StoredJob(Job):

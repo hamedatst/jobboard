@@ -1,49 +1,13 @@
 import { useState } from 'react'
-import {
-  Link,
-  Navigate,
-  Outlet,
-  useLocation,
-  useOutletContext,
-  useSearchParams,
-} from 'react-router-dom'
-import type { Session } from '../accounts/useSession'
+import { Link, useLocation, useOutletContext, useSearchParams } from 'react-router-dom'
+import type { RoleAccess } from '../accounts/RoleArea'
 import type { JobPage } from './api'
-import { JobMeta, LoadError, Pagination } from './components'
+import { LoadError, Pagination } from '../shared/ListControls'
+import { JobMeta } from './components'
 import { useJobMutation, useJobs } from './useJobs'
 
-export type EmployerAccess = { token: string; owner: string; logout: () => void }
-
-export function EmployerArea({ session }: { session: Session }) {
-  if (!session.token) return <Navigate to="/login" replace />
-  if (session.lookup.status === 'checking') return <p role="status">Loading account…</p>
-  if (session.lookup.status === 'unavailable')
-    return <LoadError message="Your account could not be loaded." retry={session.retry} />
-  if (session.lookup.status !== 'ready' || session.lookup.user.role !== 'Employer') {
-    return (
-      <section>
-        <h1>Employer access required</h1>
-        <p>
-          <Link to="/jobs">Browse jobs</Link>
-        </p>
-      </section>
-    )
-  }
-  return (
-    <Outlet
-      context={
-        {
-          token: session.token,
-          owner: session.lookup.user.id,
-          logout: session.logout,
-        } satisfies EmployerAccess
-      }
-    />
-  )
-}
-
 export function EmployerJobs() {
-  const { token, logout } = useOutletContext<EmployerAccess>()
+  const { token, logout } = useOutletContext<RoleAccess>()
   const [params] = useSearchParams()
   const { state } = useLocation()
   const [notice, setNotice] = useState<string>(state?.notice ?? '')
@@ -91,6 +55,9 @@ export function EmployerJobs() {
                 </h2>
                 <JobMeta job={job} />
                 <div className="job-actions">
+                  <Link to={`${job.id}/applications`}>
+                    View applicants<span className="sr-only"> for {job.title}</span>
+                  </Link>
                   <Link to={`${job.id}/edit`}>
                     Edit job<span className="sr-only"> {job.title}</span>
                   </Link>

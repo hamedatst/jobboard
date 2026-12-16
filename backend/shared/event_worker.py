@@ -10,10 +10,12 @@ import pika
 import psycopg
 
 QUEUE = "applications.job-lifecycle.v1"
+CANDIDATE_QUEUE = "applications.candidates.v1"
+JOB_CHECKPOINT = "jobs.checkpoint"
 logger = logging.getLogger(__name__)
 
 
-def run_worker(work: Callable, stop: Event) -> None:
+def run_worker(queue: str, work: Callable, stop: Event) -> None:
     while not stop.is_set():
         try:
             settings = pika.ConnectionParameters(
@@ -29,15 +31,35 @@ def run_worker(work: Callable, stop: Event) -> None:
             with pika.BlockingConnection(settings) as broker:
                 channel = broker.channel()
                 channel.queue_declare(
-                    queue=QUEUE, durable=True, arguments={"x-queue-type": "classic"}
+                    queue=queue, durable=True, arguments={"x-queue-type": "classic"}
                 )
                 work(channel, stop)
         except (pika.exceptions.AMQPError, psycopg.Error, OSError, ValueError) as exc:
-            logger.warning("Job event worker will reconnect (%s)", type(exc).__name__)
+            logger.warning(
+                "Worker for %s will reconnect (%s)", queue, type(exc).__name__
+            )
             stop.wait(2)
 
 
-def worker_lifespan(schema: Path, work: Callable):
+@asynccontextmanager
+async def event_workers(*workers: tuple[str, Callable]):
+    stop = Event()
+    threads = [
+        Thread(target=run_worker, args=(queue, work, stop), daemon=True)
+        for queue, work in workers
+    ]
+    for thread in threads:
+        thread.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        await asyncio.gather(*(asyncio.to_thread(thread.join, 8) for thread in threads))
+
+
+def worker_lifespan(
+    schema: Path, work: Callable, *additional_workers: tuple[str, Callable]
+):
     def initialize():
         with psycopg.connect(connect_timeout=2) as db:
             db.execute("SELECT pg_advisory_xact_lock(74032002)")
@@ -53,13 +75,7 @@ def worker_lifespan(schema: Path, work: Callable):
                 logger.warning("Waiting for service database")
                 await asyncio.sleep(2)
 
-        stop = Event()
-        worker = Thread(target=run_worker, args=(work, stop), daemon=True)
-        worker.start()
-        try:
+        async with event_workers((QUEUE, work), *additional_workers):
             yield
-        finally:
-            stop.set()
-            await asyncio.to_thread(worker.join, 8)
 
     return lifespan

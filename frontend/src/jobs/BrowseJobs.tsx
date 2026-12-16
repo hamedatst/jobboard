@@ -1,7 +1,8 @@
 import type { FormEvent } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { employmentTypes, workModes, type JobPage } from './api'
-import { JobMeta, LoadError, Pagination, PostedDate } from './components'
+import { LoadError, Pagination } from '../shared/ListControls'
+import { JobMeta, PostedDate } from './components'
 import { useJobs } from './useJobs'
 
 function SearchForm({

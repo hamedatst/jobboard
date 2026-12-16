@@ -56,13 +56,14 @@ services:
       context: ./backend
       args: {COMPONENT: identity, EXTRA: identity}
     environment:
+      <<: *event-connection
       ACCESS_TOKEN_SECRET: ${ACCESS_TOKEN_SECRET:?Set ACCESS_TOKEN_SECRET in .env}
       PGHOST: identity-db
       PGDATABASE: identity
       PGUSER: identity_owner
       PGPASSWORD: ${IDENTITY_DB_PASSWORD:?Set IDENTITY_DB_PASSWORD in .env}
-    networks: [api, identity-data]
-    depends_on: [identity-db]
+    networks: [api, identity-data, events]
+    depends_on: [identity-db, broker]
 
   jobs:
     <<: *business

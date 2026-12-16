@@ -19,11 +19,17 @@ def initialize_schema() -> None:
 
 def create_user(email: str, password_hash: str, role: Role) -> User | None:
     with psycopg.connect(connect_timeout=2, row_factory=class_row(User)) as connection:
-        return connection.execute(
+        user = connection.execute(
             """INSERT INTO users (email, password_hash, role) VALUES (%s, %s, %s)
                ON CONFLICT (lower(email)) DO NOTHING RETURNING id, email, role""",
             (email, password_hash, role.value),
         ).fetchone()
+        if user and role == Role.CANDIDATE:
+            connection.execute(
+                "INSERT INTO candidate_announcements (candidate_id) VALUES (%s)",
+                (user.id,),
+            )
+        return user
 
 
 def credentials_for(email: str) -> Credentials | None:

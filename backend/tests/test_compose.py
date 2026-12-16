@@ -94,3 +94,12 @@ def test_access_token_secret_only_reaches_business_services(topology):
     keys = {services[name]["environment"]["ACCESS_TOKEN_SECRET"] for name in configured}
     assert len(keys) == 1
     assert len(keys.pop().encode()) >= 32
+
+
+def test_event_workers_can_reach_broker(topology):
+    services = topology["services"]
+    broker = services["broker"]
+    for owner in OWNERS:
+        service = services[owner]
+        assert service["environment"]["AMQP_HOST"] == "broker"
+        assert set(broker["networks"]).intersection(service["networks"])

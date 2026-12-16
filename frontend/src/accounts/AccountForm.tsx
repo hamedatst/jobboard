@@ -8,6 +8,7 @@ export function AccountForm({ mode, startSession }: Props) {
   const creating = mode === 'register'
   const navigate = useNavigate()
   const location = useLocation()
+  const jobId = typeof location.state?.jobId === 'string' ? location.state.jobId : undefined
   const registeredEmail = !creating && typeof location.state?.registeredEmail === 'string'
     ? location.state.registeredEmail : ''
   const [error, setError] = useState('')
@@ -29,13 +30,12 @@ export function AccountForm({ mode, startSession }: Props) {
       if (creating) {
         const user = await register({ ...details, role }, controller.signal)
         if (!controller.signal.aborted) {
-          navigate('/login', { replace: true, state: { registeredEmail: user.email } })
+          navigate('/login', { replace: true, state: { registeredEmail: user.email, jobId } })
         }
       } else {
         const token = await login(details, controller.signal)
         if (!controller.signal.aborted) {
           startSession(token)
-          navigate('/account', { replace: true })
         }
       }
     } catch (cause) {
@@ -84,7 +84,7 @@ export function AccountForm({ mode, startSession }: Props) {
       </form>
       <p className="alternate">
         {creating ? 'Already registered? ' : 'New to JobBoard? '}
-        <Link to={creating ? '/login' : '/register'}>{creating ? 'Log in' : 'Create an account'}</Link>
+        <Link to={creating ? '/login' : '/register'} state={{ jobId }}>{creating ? 'Log in' : 'Create an account'}</Link>
       </p>
     </section>
   )

@@ -242,6 +242,7 @@ gateway = [
 identity = [
     { name = "argon2-cffi" },
     { name = "email-validator" },
+    { name = "pika" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pyjwt" },
 ]
@@ -262,8 +263,8 @@ requires-dist = [
     { name = "email-validator", marker = "extra == 'identity'", specifier = ">=2.2,<3" },
     { name = "fastapi", specifier = ">=0.116,<1" },
     { name = "httpx", marker = "extra == 'gateway'", specifier = ">=0.28,<0.29" },
+    { name = "jobboard-backend", extras = ["events"], marker = "extra == 'identity'" },
     { name = "jobboard-backend", extras = ["service"], marker = "extra == 'events'" },
-    { name = "jobboard-backend", extras = ["service"], marker = "extra == 'identity'" },
     { name = "pika", marker = "extra == 'events'", specifier = ">=1.3.2,<2" },
     { name = "psycopg", extras = ["binary"], marker = "extra == 'service'", specifier = ">=3.2,<4" },
     { name = "pyjwt", marker = "extra == 'service'", specifier = ">=2.10,<3" },

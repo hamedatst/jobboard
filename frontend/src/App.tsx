@@ -6,13 +6,16 @@ import { useSession } from './accounts/useSession'
 import { StatusPage } from './StatusPage'
 
 import { BrowseJobs } from './jobs/BrowseJobs'
-import { EmployerArea, EmployerJobs } from './jobs/EmployerJobs'
+import { RoleArea } from './accounts/RoleArea'
+import { CandidateDashboard, ApplicantsPage } from './applications/Dashboards'
+import { EmployerJobs } from './jobs/EmployerJobs'
 import { JobDetails } from './jobs/JobDetails'
 import { JobEditor } from './jobs/JobEditor'
 
 export function App() {
   const session = useSession()
-  const { pathname } = useLocation()
+  const { pathname, state } = useLocation()
+  const afterLogin = typeof state?.jobId === 'string' ? `/jobs/${encodeURIComponent(state.jobId)}` : '/account'
   const main = useRef<HTMLElement>(null)
   useEffect(() => {
     main.current?.focus()
@@ -31,6 +34,8 @@ export function App() {
             <NavLink to="/jobs">Find a job</NavLink>
             {session.lookup.status === 'ready' && session.lookup.user.role === 'Employer' &&
               <NavLink to="/employer/jobs">My job postings</NavLink>}
+            {session.lookup.status === 'ready' && session.lookup.user.role === 'Candidate' &&
+              <NavLink to="/me/applications">My applications</NavLink>}
             <NavLink to="/">Service status</NavLink>
             {session.signedIn ? <NavLink to="/account">My account</NavLink> : <>
               <NavLink to="/login">Log in</NavLink>
@@ -43,15 +48,19 @@ export function App() {
         <Routes>
           <Route path="/" element={<StatusPage />} />
           <Route path="/jobs" element={<BrowseJobs />} />
-          <Route path="/jobs/:id" element={<JobDetails token={session.token} logout={session.logout} />} />
-          <Route path="/employer/jobs" element={<EmployerArea session={session} />}>
+          <Route path="/jobs/:id" element={<JobDetails session={session} />} />
+          <Route path="/employer/jobs" element={<RoleArea session={session} role="Employer" />}>
             <Route index element={<EmployerJobs />} />
             <Route path="new" element={<JobEditor />} />
+            <Route path=":id/applications" element={<ApplicantsPage />} />
             <Route path=":id/edit" element={<JobEditor />} />
           </Route>
-          <Route path="/register" element={session.signedIn ? <Navigate to="/account" replace /> :
+          <Route path="/me/applications" element={<RoleArea session={session} role="Candidate" />}>
+            <Route index element={<CandidateDashboard />} />
+          </Route>
+          <Route path="/register" element={session.signedIn ? <Navigate to={afterLogin} replace /> :
             <AccountForm key="register" mode="register" startSession={session.start} />} />
-          <Route path="/login" element={session.signedIn ? <Navigate to="/account" replace /> :
+          <Route path="/login" element={session.signedIn ? <Navigate to={afterLogin} replace /> :
             <AccountForm key="login" mode="login" startSession={session.start} />} />
           <Route path="/account" element={<AccountPage session={session} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
