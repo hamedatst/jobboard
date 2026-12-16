@@ -138,3 +138,26 @@ def test_proxy_forwards_auth_endpoints_and_401_headers_to_identity() -> None:
         ("GET", "http://identity.test/api/auth/me", None),
         ("GET", "http://identity.test/api/auth/me", "Bearer jwt-token"),
     ]
+
+
+def test_proxy_normalizes_trailing_slash_without_internal_redirect() -> None:
+    captured_urls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured_urls.append(str(request.url))
+        return httpx.Response(200, json={"items": [], "page": 1, "page_size": 10, "total": 0})
+
+    app = create_app(
+        settings=GatewaySettings(
+            identity_service_url="http://identity.test",
+            jobs_service_url="http://jobs.test",
+            applications_service_url="http://applications.test",
+        ),
+        transport=httpx.MockTransport(handler),
+    )
+
+    with TestClient(app) as client:
+        response = client.get("/api/jobs/?q=engineer")
+
+    assert response.status_code == 200
+    assert captured_urls == ["http://jobs.test/api/jobs?q=engineer"]

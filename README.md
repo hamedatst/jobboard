@@ -157,22 +157,43 @@ All domain events are published to the durable RabbitMQ topic exchange `jobboard
 
 ## Testing and Verification Commands
 
-### Backend & Static Configuration Tests
+### Backend, Architectural Compliance, and Integrated E2E Tests
 
-Each service is self-contained and tested independently using Python 3.12 and `pytest`:
+1. Create a Python 3.12 virtual environment and install the service runtime and test dependencies:
 
-```bash
-# Gateway unit tests (routing, proxying, and /api/health aggregation)
-pytest services/gateway/tests
+   ```bash
+   python3.12 -m venv .venv
+   .venv/bin/pip install \
+     -r services/gateway/requirements.txt \
+     -r services/identity/requirements.txt \
+     -r services/jobs/requirements.txt \
+     -r services/applications/requirements.txt \
+     pytest pytest-asyncio ruff pyyaml
+   ```
 
-# Business service unit tests (health checks, DB outage recovery, schemas, event contracts/projector)
-pytest services/identity/tests
-pytest services/jobs/tests
-pytest services/applications/tests
+2. Run static analysis (`ruff`), per-service automated tests, Compose/architectural compliance checks, and the integrated cross-service E2E test suite:
 
-# Static Docker Compose & architectural boundary validation
-pytest tests/test_compose_config.py
-```
+   ```bash
+   # Static analysis across all Python services and repository tests
+   .venv/bin/ruff check services tests
+
+   # Independent per-service automated tests
+   (cd services/gateway && PYTHONPATH=. ../../.venv/bin/pytest -v)
+   (cd services/identity && PYTHONPATH=. ../../.venv/bin/pytest -v)
+   (cd services/jobs && PYTHONPATH=. ../../.venv/bin/pytest -v)
+   (cd services/applications && PYTHONPATH=. ../../.venv/bin/pytest -v)
+
+   # Compose config validation, architectural compliance audit, and integrated E2E scenarios
+   .venv/bin/pytest -v tests/
+   ```
+
+3. Optionally validate all Alembic database migrations statically against PostgreSQL DDL (without requiring a running PostgreSQL instance):
+
+   ```bash
+   (cd services/identity && DATABASE_URL=postgresql+psycopg://u:p@localhost:5432/db BROKER_URL=amqp://u:p@localhost:5672/%2F JWT_SECRET=local-validation-secret-min-32-chars ../../.venv/bin/alembic upgrade head --sql > /dev/null)
+   (cd services/jobs && DATABASE_URL=postgresql+psycopg://u:p@localhost:5432/db BROKER_URL=amqp://u:p@localhost:5672/%2F JWT_SECRET=local-validation-secret-min-32-chars ../../.venv/bin/alembic upgrade head --sql > /dev/null)
+   (cd services/applications && DATABASE_URL=postgresql+psycopg://u:p@localhost:5432/db BROKER_URL=amqp://u:p@localhost:5672/%2F JWT_SECRET=local-validation-secret-min-32-chars ../../.venv/bin/alembic upgrade head --sql > /dev/null)
+   ```
 
 ### Frontend Verification
 
@@ -188,25 +209,23 @@ npm run build
 
 After starting the full stack with `docker compose up --build -d`:
 
-1. Verify `curl -i http://localhost:8000/api/health` returns HTTP `200 OK`.
-2. Open `http://localhost:3000` in a browser and confirm the **JobBoard** header (`Browse Jobs`, `Sign in`, `Register`), search/filter form, results section, and footer **Platform Health** status bar (`Operational` across `Identity`, `Jobs`, and `Applications`) render without console errors.
-3. Navigate to **Register** (`/register`), verify validation feedback for invalid email and short passwords (`< 8` characters), then register an `Employer` account and a `Candidate` account and confirm case-insensitive duplicate email submission returns a clear error.
-4. Sign in as the `Employer` at `/login`, open **Post a Job** (`/employer/jobs/new`), verify validation for short fields, publish a valid job, and confirm it appears in **My Jobs** (`/employer/jobs`) with status `Published`.
-5. Sign out and verify `/employer/jobs` and `/account` redirect to `/login`.
-6. Sign in as the `Candidate`, browse `/` with search (`q`) and filters (`location`, `work_mode`, `employment_type`), open the published job details page (`/jobs/:id`), submit a valid application (with cover letter and optional résumé URL), verify duplicate submission returns a clear error, and verify the application appears on **My Applications** (`/applications`) with status `Submitted`.
-7. Sign out, sign back in as the `Employer`, open **Applicants** (`/employer/jobs/:id/applications`), verify the applicant's email, cover letter, and résumé link, update the status to `Reviewed`, and then close the job on **My Jobs** (`/employer/jobs`).
-8. Confirm the closed job is excluded from public search (`/`) and returns `404` for unauthenticated `/jobs/:id` requests, while the submitted application remains retained for both the employer (`/employer/jobs/:id/applications`) and the candidate (`/applications`, showing status `Reviewed`).
-9. Verify responsive layout at widths `320px`, `375px`, `768px`, and `1280px` with no unintended horizontal overflow and visible keyboard focus indicators (`Tab` navigation including the "Skip to main content" link).
+1. **Startup & Health (M1):** Run `curl -i http://localhost:8000/api/health` and confirm HTTP `200 OK` with all three services and databases reporting `"ok"`. Open `http://localhost:3000` and confirm the **JobBoard** header (`Browse Jobs`, `Sign in`, `Register`), search/filter form, job results area, and footer **Platform Health** status bar (`Operational` across `Identity`, `Jobs`, and `Applications`) render without console errors.
+2. **Accounts, Validation & Logout (M2):** Open `/register`, verify inline validation for invalid email and short passwords (`< 8` chars), register an `Employer` (`owner@example.test`) and a `Candidate` (`candidate@example.test`), and confirm case-insensitive duplicate email registration displays a clear error. Sign in at `/login` with invalid credentials to verify an error alert, then sign in with valid credentials and verify `/account` displays email, role badge, account ID, and registration timestamp (`<time datetime>`). Click **Sign out** and confirm `/account` redirects back to `/login`.
+3. **Job Management, Search & Closure (M3):** Sign in as `owner@example.test`, open **Post a Job** (`/employer/jobs/new`), verify validation for short fields, publish a valid job, and confirm it appears in **My Jobs** (`/employer/jobs`) with status `Published`. Open **Browse Jobs** (`/`), verify search (`q`) and filters (`location`, `work_mode`, `employment_type`), pagination (10 per page), and job details (`/jobs/:id`). Verify a `Candidate` visiting `/employer/jobs` sees `Access Restricted`.
+4. **Applications, Review & Closure Retention (M4):** Sign in as `candidate@example.test`, open the published job at `/jobs/:id`, submit a valid application (cover letter + optional HTTP/HTTPS résumé URL), verify duplicate submission returns a clear error, and verify **My Applications** (`/applications`) shows the job title, semantic submission date (`<time datetime>`), and status `Submitted`. Sign in as `owner@example.test`, open **Applicants** (`/employer/jobs/:id/applications`), inspect applicant email, cover letter, and résumé link, update status to `Reviewed`, then close the job on **My Jobs** (`/employer/jobs`). Confirm the closed job disappears from `/` and returns `404` for unauthenticated `/jobs/:id`, rejects new applications, and retains the existing application for both employer and candidate (showing status `Reviewed`).
+5. **Database Outage & Recovery:** Run `docker compose stop jobs-db`, verify `GET /api/health` returns `503` and the footer **Platform Health** bar shows `Degraded` on refresh; then run `docker compose start jobs-db`, verify recovery to `200 Operational`, and confirm all previously stored users, jobs, and applications remain intact.
+6. **Responsive & Accessibility Baseline:** Verify representative pages at viewport widths `320px`, `375px`, `768px`, and `1280px` with no unintended horizontal overflow and visible keyboard focus indicators (`Tab` navigation including the "Skip to main content" link).
 
 ## Technical Decisions
 
-- **API Gateway (`FastAPI` + `httpx`):** Chosen over a plain reverse proxy so `GET /api/health` can concurrently aggregate readiness across `identity`, `jobs`, and `applications` (returning `200` vs `503` cleanly) while keeping the gateway strictly free of business logic and easily unit-testable.
-- **Authentication & Security (`Argon2id` + `PyJWT` HS256):** `identity` hashes passwords using `argon2-cffi` (Argon2id) and signs short-lived HS256 JWTs (`60` minutes default). `jobs` and `applications` validate tokens locally via `PyJWT` using environment-supplied `JWT_SECRET` with zero synchronous calls to `identity`.
+- **API Gateway (`FastAPI` + `httpx`):** Chosen over a plain reverse proxy so `GET /api/health` can concurrently aggregate readiness across `identity`, `jobs`, and `applications` (returning `200` vs `503` cleanly) while keeping the gateway strictly free of business logic, normalizing trailing slashes without exposing internal redirects, and remaining easily unit-testable.
+- **Authentication & Security (`Argon2id` + `PyJWT` HS256):** `identity` hashes passwords using `argon2-cffi` (Argon2id) and signs short-lived HS256 JWTs (`60` minutes default). Email validation uses `email-validator` with `test_environment=True` so RFC 2606 `.test` evaluation addresses are supported alongside standard email validation. `jobs` and `applications` validate tokens locally via `PyJWT` using environment-supplied `JWT_SECRET` with zero synchronous calls to `identity`.
 - **Reliable Asynchronous Choreography (`OutboxRelay` + `JobEventConsumerWorker`):** Job creations, edits, and closures atomically write `outbox_events` in `jobs-db` and publish via `OutboxRelay` to RabbitMQ (`jobboard.events`, durable exchange, persistent messages, publisher confirms). `applications` runs `JobEventConsumerWorker` consuming the durable queue `applications.job-events` (`job.*`), updating its local `job_projections` read model idempotently via `processed_events` (`event_id` PK) with out-of-order timestamp protection and zero synchronous inter-service calls.
 - **Database Layer (`SQLAlchemy 2.0` + `psycopg[binary]` + `Alembic`):** Standard Python PostgreSQL stack supporting strict per-service migrations, `pool_pre_ping=True`, short connect timeouts (`3s`), unique `(job_id, candidate_id)` enforcement in `applications-db`, deterministic newest-first pagination (`created_at DESC, id DESC`), and immediate connection-pool disposal on transient DB failure for clean recovery.
-- **Frontend Styling & Libraries:** Minimal dependency footprint (`react`, `react-dom`, `react-router-dom`) styled with structured CSS custom property design tokens (`src/styles/tokens.css`) and semantic CSS (`src/styles/global.css`) for WCAG AA contrast, responsive grids down to `320px`, and zero UI-framework bloat.
+- **Frontend Styling & Libraries:** Minimal dependency footprint (`react`, `react-dom`, `react-router-dom`) styled with structured CSS custom property design tokens (`src/styles/tokens.css`) and semantic CSS (`src/styles/global.css`) for WCAG AA contrast, responsive grids down to `320px`, semantic `<time datetime>` markup, and zero UI-framework bloat.
 
 ## Current Milestone Scope and Known Limitations
 
-- **Implemented through M4 (Complete SRS functional scope):** Full microservices topology with all nine required Compose services, persistent PostgreSQL and RabbitMQ volumes, per-service Alembic schemas, FastAPI API gateway with path routing and aggregated `GET /api/health`, Identity authentication (`/api/auth/register`, `/api/auth/login`, `/api/auth/me`) with Argon2id hashing and HS256 JWTs, local JWT validation and RBAC in `jobs` and `applications`, Jobs management & public search (`POST /api/jobs`, `PATCH /api/jobs/{id}`, `GET /api/employer/jobs`, `GET /api/jobs`, `GET /api/jobs/{id}`) with transactional outbox relay, Applications submission, duplicate prevention, candidate tracking, employer applicant review, and status updates (`POST /api/jobs/{id}/applications`, `GET /api/me/applications`, `GET /api/jobs/{id}/applications`, `PATCH /api/applications/{id}/status`) driven by asynchronous RabbitMQ choreography, and all seven SRS frontend pages plus live platform health visibility.
-- **Delegated runtime verification:** Live Docker Compose startup, PostgreSQL persistence across container restarts, live RabbitMQ choreography across containers, and real-browser responsive/accessibility checks at `320`, `375`, `768`, and `1280` pixels are verified by the external evaluation runner.
+- **Implemented and verified through M5 (Integrated functional evaluation):** Complete microservices implementation covering all SRS functional requirements (accounts/authentication/logout, job creation/editing/closure/search/filtering/pagination, candidate application submission/duplicate prevention/tracking, employer applicant review/status updates/retention after closure, and live health/outage recovery), plus automated unit tests across all four Python services, static Compose & architectural compliance tests, an integrated in-process cross-service E2E + restart-persistence + DB-outage-recovery test, and 20 automated frontend tests.
+- **Upcoming milestone (M6):** Comprehensive frontend quality evaluation and visual/UX/accessibility refinement across UI-01 through UI-13.
+- **Delegated runtime verification:** Full-stack Docker Compose startup, live PostgreSQL persistence across container restarts, live RabbitMQ choreography across containers, and real-browser responsive/accessibility evaluation at `320`, `375`, `768`, and `1280` pixels are delegated to the independent external evaluation runner.

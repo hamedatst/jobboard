@@ -30,7 +30,8 @@ _HOP_BY_HOP_HEADERS = frozenset(
 )
 async def proxy_api_request(path: str, request: Request) -> Response:
     settings: GatewaySettings = request.app.state.settings
-    full_path = f"/api/{path}"
+    normalized_subpath = path.rstrip("/")
+    full_path = f"/api/{normalized_subpath}" if normalized_subpath else "/api"
     target = resolve_upstream(full_path, settings)
 
     if target is None:
