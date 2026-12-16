@@ -87,3 +87,54 @@ def test_proxy_returns_503_when_upstream_unreachable() -> None:
 
     assert response.status_code == 503
     assert response.json() == {"detail": "Upstream service temporarily unavailable"}
+
+
+def test_proxy_forwards_auth_endpoints_and_401_headers_to_identity() -> None:
+    seen_requests: list[tuple[str, str, str | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_requests.append(
+            (request.method, str(request.url), request.headers.get("authorization"))
+        )
+        if request.url.path == "/api/auth/register":
+            return httpx.Response(
+                201,
+                json={"id": "u-1", "email": "alice@example.com", "role": "Candidate"},
+            )
+        if request.url.path == "/api/auth/me" and not request.headers.get("authorization"):
+            return httpx.Response(
+                401,
+                headers={"WWW-Authenticate": "Bearer"},
+                json={"detail": "Authentication required."},
+            )
+        return httpx.Response(
+            200,
+            json={"id": "u-1", "email": "alice@example.com", "role": "Candidate"},
+        )
+
+    app = create_app(
+        settings=GatewaySettings(
+            identity_service_url="http://identity.test",
+            jobs_service_url="http://jobs.test",
+            applications_service_url="http://applications.test",
+        ),
+        transport=httpx.MockTransport(handler),
+    )
+
+    with TestClient(app) as client:
+        reg = client.post(
+            "/api/auth/register",
+            json={"email": "alice@example.com", "password": "password123", "role": "Candidate"},
+        )
+        unauth = client.get("/api/auth/me")
+        authed = client.get("/api/auth/me", headers={"Authorization": "Bearer jwt-token"})
+
+    assert reg.status_code == 201
+    assert unauth.status_code == 401
+    assert unauth.headers.get("www-authenticate") == "Bearer"
+    assert authed.status_code == 200
+    assert seen_requests == [
+        ("POST", "http://identity.test/api/auth/register", None),
+        ("GET", "http://identity.test/api/auth/me", None),
+        ("GET", "http://identity.test/api/auth/me", "Bearer jwt-token"),
+    ]

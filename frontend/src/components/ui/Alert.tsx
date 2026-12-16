@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-export type AlertVariant = 'error' | 'warning' | 'info';
+export type AlertVariant = 'error' | 'warning' | 'info' | 'success';
 
 interface AlertProps {
   variant: AlertVariant;
@@ -12,6 +12,7 @@ const ICONS: Record<AlertVariant, string> = {
   error: '✕',
   warning: '!',
   info: 'i',
+  success: '✓',
 };
 
 export function Alert({ variant, title, children }: AlertProps) {

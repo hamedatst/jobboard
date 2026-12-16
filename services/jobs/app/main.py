@@ -6,6 +6,7 @@ from sqlalchemy import Engine
 
 from app.api.health import router as health_router
 from app.core.config import JobsSettings
+from app.core.security import LocalTokenVerifier
 from app.db.session import create_db_engine, create_session_factory
 from app.events.publisher import BrokerConfig, JobEventPublisher
 from app.repositories.health_repository import HealthRepository
@@ -31,6 +32,10 @@ def create_app(
         app.state.session_factory = create_session_factory(db_engine)
         app.state.broker_config = broker_config
         app.state.event_publisher = JobEventPublisher(broker_config)
+        app.state.token_verifier = LocalTokenVerifier(
+            secret=resolved_settings.jwt_secret,
+            algorithm=resolved_settings.jwt_algorithm,
+        )
         app.state.health_service = HealthService(
             service_name=resolved_settings.service_name,
             health_repository=HealthRepository(db_engine),
