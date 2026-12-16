@@ -1,0 +1,19 @@
+[project]
+name = "jobboard-backend"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["fastapi>=0.116,<1", "uvicorn>=0.35,<1"]
+
+[project.optional-dependencies]
+service = ["psycopg[binary]>=3.2,<4"]
+gateway = ["httpx>=0.28,<0.29"]
+
+[dependency-groups]
+dev = ["pytest>=8,<10", "ruff>=0.12,<1"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff.lint]
+extend-select = ["I"]
