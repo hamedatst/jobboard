@@ -197,7 +197,10 @@ export function EmployerApplicantsPage() {
                       <div className="job-card__heading">
                         <h2 className="job-card__title">{application.candidate_email}</h2>
                         <p className="job-card__company">
-                          Applied {formatShortDate(application.created_at)}
+                          Applied{' '}
+                          <time dateTime={application.created_at}>
+                            {formatShortDate(application.created_at)}
+                          </time>
                         </p>
                       </div>
 

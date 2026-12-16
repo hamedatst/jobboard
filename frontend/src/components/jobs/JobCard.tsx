@@ -58,7 +58,9 @@ export function JobCard({ job, showStatus = false, actions }: JobCardProps) {
       <p className="job-card__excerpt">{truncateDescription(job.description)}</p>
 
       <div className="job-card__footer">
-        <span className="job-card__date">Posted {formatShortDate(job.created_at)}</span>
+        <span className="job-card__date">
+          Posted <time dateTime={job.created_at}>{formatShortDate(job.created_at)}</time>
+        </span>
         <div className="job-card__actions">
           {actions ?? (
             <Link to={`/jobs/${job.id}`} className="btn btn--secondary">

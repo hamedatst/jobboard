@@ -164,7 +164,9 @@ export function JobDetailsPage() {
             </div>
             <div className="detail-item">
               <dt>Published</dt>
-              <dd>{formatShortDate(job.created_at)}</dd>
+              <dd>
+                <time dateTime={job.created_at}>{formatShortDate(job.created_at)}</time>
+              </dd>
             </div>
           </dl>
 

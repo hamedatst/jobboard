@@ -153,7 +153,10 @@ export function CandidateApplicationsPage() {
                         </h2>
                         <p className="job-card__company">
                           {application.company_name ? `${application.company_name} · ` : ''}
-                          Submitted {formatShortDate(application.created_at)}
+                          Submitted{' '}
+                          <time dateTime={application.created_at}>
+                            {formatShortDate(application.created_at)}
+                          </time>
                         </p>
                       </div>
 

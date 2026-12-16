@@ -185,6 +185,11 @@ describe('Application submission, tracking, and employer review workflows', () =
     expect(await screen.findByText('Full-Stack TypeScript Engineer')).toBeInTheDocument();
     expect(screen.getByText('Reviewed')).toBeInTheDocument();
     expect(screen.getByText('Job Closed')).toBeInTheDocument();
+
+    const timeEl = document.querySelector('article time');
+    expect(timeEl).not.toBeNull();
+    expect(timeEl).toHaveAttribute('datetime', '2026-12-16T20:00:00+00:00');
+    expect(timeEl?.textContent?.trim().length).toBeGreaterThan(0);
   });
 
   it('blocks Employers from /applications and Candidates from /employer/jobs/:id/applications', async () => {

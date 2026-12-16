@@ -116,7 +116,9 @@ export function AccountPage() {
           </div>
           <div className="detail-item">
             <dt>Registered</dt>
-            <dd>{formatTimestamp(user.created_at)}</dd>
+            <dd>
+              <time dateTime={user.created_at}>{formatTimestamp(user.created_at)}</time>
+            </dd>
           </div>
         </dl>
 
