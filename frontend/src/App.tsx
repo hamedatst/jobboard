@@ -2,6 +2,8 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { PageLayout } from './components/layout/PageLayout';
 import { AccountPage } from './pages/AccountPage';
+import { CandidateApplicationsPage } from './pages/CandidateApplicationsPage';
+import { EmployerApplicantsPage } from './pages/EmployerApplicantsPage';
 import { EmployerJobsPage } from './pages/EmployerJobsPage';
 import { JobDetailsPage } from './pages/JobDetailsPage';
 import { JobFormPage } from './pages/JobFormPage';
@@ -26,6 +28,14 @@ export function App() {
           }
         />
         <Route
+          path="/applications"
+          element={
+            <ProtectedRoute allowedRoles={['Candidate']}>
+              <CandidateApplicationsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/employer/jobs"
           element={
             <ProtectedRoute allowedRoles={['Employer']}>
@@ -46,6 +56,14 @@ export function App() {
           element={
             <ProtectedRoute allowedRoles={['Employer']}>
               <JobFormPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/employer/jobs/:id/applications"
+          element={
+            <ProtectedRoute allowedRoles={['Employer']}>
+              <EmployerApplicantsPage />
             </ProtectedRoute>
           }
         />

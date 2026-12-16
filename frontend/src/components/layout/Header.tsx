@@ -38,6 +38,17 @@ export function Header() {
 
           {isAuthenticated && user ? (
             <div className="nav-account">
+              {user.role === 'Candidate' ? (
+                <NavLink
+                  to="/applications"
+                  className={({ isActive }) =>
+                    isActive ? 'nav-link nav-link--active' : 'nav-link'
+                  }
+                >
+                  My Applications
+                </NavLink>
+              ) : null}
+
               {user.role === 'Employer' ? (
                 <>
                   <NavLink

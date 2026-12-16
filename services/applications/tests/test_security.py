@@ -41,6 +41,8 @@ def _create_app_with_role_routes():
         database_url="sqlite+pysqlite:///:memory:",
         broker_url="amqp://guest:guest@broker:5672/%2F",
         jwt_secret=TEST_SECRET,
+        enable_event_consumer=False,
+        projection_wait_attempts=0,
     )
     engine = create_engine("sqlite+pysqlite:///:memory:")
     app = create_app(settings=settings, engine=engine)

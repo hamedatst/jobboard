@@ -131,9 +131,14 @@ export function AccountPage() {
               </Link>
             </>
           ) : (
-            <Link to="/" className="btn btn--primary">
-              Browse published jobs
-            </Link>
+            <>
+              <Link to="/applications" className="btn btn--primary">
+                View my applications
+              </Link>
+              <Link to="/" className="btn btn--secondary">
+                Browse published jobs
+              </Link>
+            </>
           )}
         </div>
       </Card>

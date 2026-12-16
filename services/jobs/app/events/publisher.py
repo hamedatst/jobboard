@@ -13,7 +13,11 @@ class BrokerConfig:
     exchange_type: str = "topic"
 
     def connection_parameters(self) -> pika.URLParameters:
-        return pika.URLParameters(self.broker_url)
+        params = pika.URLParameters(self.broker_url)
+        params.socket_timeout = 2.0
+        params.blocked_connection_timeout = 2.0
+        params.connection_attempts = 1
+        return params
 
 
 class JobEventPublisher:

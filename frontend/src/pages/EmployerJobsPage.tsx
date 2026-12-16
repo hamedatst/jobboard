@@ -166,6 +166,12 @@ export function EmployerJobsPage() {
                   showStatus
                   actions={
                     <>
+                      <Link
+                        to={`/employer/jobs/${job.id}/applications`}
+                        className="btn btn--primary"
+                      >
+                        Applicants
+                      </Link>
                       <Link to={`/jobs/${job.id}`} className="btn btn--secondary">
                         View
                       </Link>

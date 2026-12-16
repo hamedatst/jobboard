@@ -4,12 +4,15 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from sqlalchemy import Engine
 
+from app.api.applications import router as applications_router
 from app.api.health import router as health_router
 from app.core.config import ApplicationsSettings
 from app.core.security import LocalTokenVerifier
 from app.db.session import create_db_engine, create_session_factory
-from app.events.consumer import BrokerConsumerConfig, JobEventProjector
+from app.events.consumer import BrokerConsumerConfig, JobEventConsumerWorker, JobEventProjector
+from app.repositories.application_repository import ApplicationRepository
 from app.repositories.health_repository import HealthRepository
+from app.services.applications_service import ApplicationsService
 from app.services.health_service import HealthService
 
 
@@ -24,15 +27,31 @@ def create_app(
         db_engine = engine or create_db_engine(resolved_settings)
         owns_engine = engine is None
         session_factory = create_session_factory(db_engine)
-        app.state.settings = resolved_settings
-        app.state.engine = db_engine
-        app.state.session_factory = session_factory
-        app.state.broker_config = BrokerConsumerConfig(
+        broker_config = BrokerConsumerConfig(
             broker_url=resolved_settings.broker_url,
             exchange_name=resolved_settings.broker_exchange,
             queue_name=resolved_settings.broker_queue,
         )
-        app.state.event_projector = JobEventProjector(session_factory)
+        projector = JobEventProjector(session_factory)
+        consumer_worker = JobEventConsumerWorker(
+            config=broker_config,
+            projector=projector,
+            reconnect_delay_seconds=resolved_settings.consumer_reconnect_delay_seconds,
+        )
+        application_repository = ApplicationRepository(session_factory)
+
+        app.state.settings = resolved_settings
+        app.state.engine = db_engine
+        app.state.session_factory = session_factory
+        app.state.broker_config = broker_config
+        app.state.event_projector = projector
+        app.state.consumer_worker = consumer_worker
+        app.state.application_repository = application_repository
+        app.state.applications_service = ApplicationsService(
+            application_repository=application_repository,
+            projection_wait_attempts=resolved_settings.projection_wait_attempts,
+            projection_wait_interval_seconds=resolved_settings.projection_wait_interval_seconds,
+        )
         app.state.token_verifier = LocalTokenVerifier(
             secret=resolved_settings.jwt_secret,
             algorithm=resolved_settings.jwt_algorithm,
@@ -41,9 +60,12 @@ def create_app(
             service_name=resolved_settings.service_name,
             health_repository=HealthRepository(db_engine),
         )
+        if resolved_settings.enable_event_consumer:
+            consumer_worker.start()
         try:
             yield
         finally:
+            consumer_worker.stop()
             if owns_engine:
                 db_engine.dispose()
 
@@ -53,4 +75,5 @@ def create_app(
         lifespan=lifespan,
     )
     app.include_router(health_router)
+    app.include_router(applications_router)
     return app

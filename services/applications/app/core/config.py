@@ -14,3 +14,7 @@ class ApplicationsSettings(BaseSettings):
     jwt_secret: str = Field(..., min_length=16, description="Secret for local JWT verification")
     jwt_algorithm: str = "HS256"
     db_connect_timeout_seconds: int = 3
+    enable_event_consumer: bool = True
+    consumer_reconnect_delay_seconds: float = 2.0
+    projection_wait_attempts: int = 8
+    projection_wait_interval_seconds: float = 0.05

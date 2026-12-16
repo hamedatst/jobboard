@@ -50,7 +50,7 @@ def create_app(
         app.state.jobs_service = JobsService(
             job_repository=job_repository,
             on_outbox_enqueued=(
-                outbox_relay.notify if resolved_settings.enable_outbox_relay else None
+                outbox_relay.flush_now if resolved_settings.enable_outbox_relay else None
             ),
         )
         app.state.token_verifier = LocalTokenVerifier(

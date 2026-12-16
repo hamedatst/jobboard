@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { fetchJobDetails } from '../api/jobs';
+import { ApplyForm } from '../components/applications/ApplyForm';
 import { formatShortDate } from '../components/jobs/JobCard';
 import { Alert } from '../components/ui/Alert';
 import { Badge } from '../components/ui/Badge';
@@ -126,6 +127,12 @@ export function JobDetailsPage() {
 
             {isOwner ? (
               <div className="job-detail-header__actions">
+                <Link
+                  to={`/employer/jobs/${job.id}/applications`}
+                  className="btn btn--primary"
+                >
+                  View applicants
+                </Link>
                 <Link to={`/employer/jobs/${job.id}/edit`} className="btn btn--secondary">
                   Edit job
                 </Link>
@@ -168,6 +175,34 @@ export function JobDetailsPage() {
             <p className="job-description-body">{job.description}</p>
           </section>
         </Card>
+      ) : null}
+
+      {!isLoading && job && job.status === 'Published' ? (
+        user?.role === 'Candidate' && token ? (
+          <ApplyForm jobId={job.id} jobTitle={job.title} token={token} />
+        ) : !user ? (
+          <Card>
+            <div className="empty-state">
+              <h2 className="section-title">Interested in this position?</h2>
+              <p className="empty-state__desc">
+                Sign in with a Candidate account to submit your application and track its review
+                status.
+              </p>
+              <div className="filter-actions">
+                <Link
+                  to="/login"
+                  state={{ from: `/jobs/${job.id}` }}
+                  className="btn btn--primary"
+                >
+                  Sign in to apply
+                </Link>
+                <Link to="/register" className="btn btn--secondary">
+                  Create Candidate account
+                </Link>
+              </div>
+            </div>
+          </Card>
+        ) : null
       ) : null}
     </div>
   );

@@ -19,6 +19,8 @@ def _test_settings() -> ApplicationsSettings:
         database_url="sqlite+pysqlite:///:memory:",
         broker_url="amqp://guest:guest@broker:5672/%2F",
         jwt_secret="test-only-jwt-secret-value-at-least-32-chars",
+        enable_event_consumer=False,
+        projection_wait_attempts=0,
     )
 
 
