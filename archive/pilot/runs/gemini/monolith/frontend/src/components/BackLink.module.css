@@ -1,0 +1,17 @@
+.backLink {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding: 0.25rem 0.625rem 0.25rem 0;
+  border-radius: var(--radius-sm);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-decoration: none;
+  max-width: 100%;
+}
+
+.backLink:hover {
+  color: var(--color-accent-hover);
+  text-decoration: underline;
+}

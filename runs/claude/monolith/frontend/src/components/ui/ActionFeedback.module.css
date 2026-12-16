@@ -1,0 +1,4 @@
+/* The empty live region takes no space in the page grid. */
+.status:empty {
+  display: none;
+}

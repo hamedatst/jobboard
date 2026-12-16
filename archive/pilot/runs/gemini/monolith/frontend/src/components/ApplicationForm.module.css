@@ -1,0 +1,17 @@
+.section {
+  border-top: 1px solid var(--color-border-subtle);
+  padding-top: 1.25rem;
+  display: grid;
+  gap: 1rem;
+}
+
+.heading {
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.form {
+  display: grid;
+  gap: 1rem;
+}

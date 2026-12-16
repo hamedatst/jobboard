@@ -1,0 +1,51 @@
+.panel {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-5);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-surface);
+  text-align: center;
+}
+
+.danger {
+  border-style: solid;
+  border-color: var(--color-danger-border);
+}
+
+.icon {
+  display: inline-grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: var(--radius-pill);
+  font-size: 1.5rem;
+}
+
+.neutral .icon {
+  background-color: var(--color-primary-subtle);
+  color: var(--color-primary);
+}
+
+.danger .icon {
+  background-color: var(--color-danger-bg);
+  color: var(--color-danger-text);
+}
+
+.title {
+  font-size: var(--font-size-lg);
+}
+
+.description {
+  max-width: 34rem;
+  color: var(--color-text-muted);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+  margin-top: var(--space-1);
+}

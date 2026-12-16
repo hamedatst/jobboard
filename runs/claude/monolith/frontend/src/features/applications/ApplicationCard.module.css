@@ -1,0 +1,66 @@
+/* Shared by the candidate's and the employer's view of an application. */
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.title {
+  min-width: 0;
+  font-size: var(--font-size-lg);
+  line-height: var(--line-height-tight);
+}
+
+.company {
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-medium);
+}
+
+.meta {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.details {
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-2);
+}
+
+.summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-min-height);
+  border-radius: var(--radius-sm);
+  color: var(--color-link);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+
+.detailsBody {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-2);
+}
+
+.coverLetterBlock {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.subTitle {
+  font-size: var(--font-size-md);
+}
+
+.coverLetter {
+  white-space: pre-line;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}

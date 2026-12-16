@@ -1,0 +1,29 @@
+.container {
+  max-width: 36rem;
+  margin: var(--space-8) auto;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.code {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--color-brand-text);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.title {
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.message {
+  color: var(--color-text-secondary);
+}

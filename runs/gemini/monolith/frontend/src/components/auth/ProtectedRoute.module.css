@@ -1,0 +1,22 @@
+.centered {
+  max-width: 34rem;
+  margin: var(--space-8) auto;
+}
+
+.restrictedBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.restrictedTitle {
+  font-size: var(--text-xl);
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}

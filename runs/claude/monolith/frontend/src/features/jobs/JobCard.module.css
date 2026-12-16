@@ -1,0 +1,77 @@
+.card {
+  position: relative;
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.card:hover {
+  border-color: var(--color-primary-subtle-border);
+  box-shadow: var(--shadow-md);
+}
+
+/* Show the focus ring around the whole card when its title link is focused. */
+.card:has(.link:focus-visible) {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.heading {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.headingText {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.title {
+  font-size: var(--font-size-lg);
+  line-height: var(--line-height-tight);
+}
+
+.link {
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.link:hover {
+  color: var(--color-link);
+  text-decoration: underline;
+}
+
+.link:focus-visible {
+  outline: none;
+}
+
+/* Stretch the link over the card so the whole card is a click target. */
+.link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.company {
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-medium);
+}
+
+.excerpt {
+  color: var(--color-text);
+}
+
+.posted {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}

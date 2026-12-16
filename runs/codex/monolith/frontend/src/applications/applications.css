@@ -1,0 +1,60 @@
+.application-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.application-heading > div {
+  min-width: 0;
+}
+.application-heading time {
+  margin-top: 0.5rem;
+}
+.application-form h2 {
+  padding-bottom: 1.125rem;
+  border-bottom: 1px solid var(--line);
+}
+.application-form button {
+  width: 100%;
+}
+.application-result {
+  display: grid;
+  gap: 1.25rem;
+}
+.review-card h3 {
+  margin-top: 1.5rem;
+}
+.review-card .description {
+  margin: 0.5rem 0 1rem;
+}
+.resume-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.5rem;
+}
+.review-card .management {
+  margin-top: 1.5rem;
+  align-items: end;
+  justify-content: flex-start;
+}
+.review-card .field {
+  flex: 0 1 14rem;
+}
+.review-card button {
+  min-height: 3rem;
+}
+.review-card button:disabled {
+  cursor: default;
+}
+.review-card > [role] {
+  margin-top: 1rem;
+}
+@media (max-width: 40rem) {
+  .review-card .field,
+  .review-card button {
+    flex-basis: auto;
+    width: 100%;
+  }
+}

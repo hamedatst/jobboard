@@ -1,0 +1,14 @@
+.loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  margin-block: var(--space-7);
+  color: var(--color-text-muted);
+}
+
+.spinner {
+  flex-shrink: 0;
+  font-size: 1.5rem;
+  color: var(--color-primary);
+}
