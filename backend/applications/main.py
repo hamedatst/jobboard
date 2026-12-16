@@ -1,9 +1,17 @@
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, HTTPException
 
 from shared.access import Role, require_role
+from shared.event_worker import worker_lifespan
 from shared.health import create_service
 
-app = create_service("JobBoard applications")
+from .events import consume_events
+
+app = create_service(
+    "JobBoard applications",
+    lifespan=worker_lifespan(Path(__file__).with_name("schema.sql"), consume_events),
+)
 candidate = APIRouter(dependencies=[Depends(require_role(Role.CANDIDATE))])
 employer = APIRouter(dependencies=[Depends(require_role(Role.EMPLOYER))])
 

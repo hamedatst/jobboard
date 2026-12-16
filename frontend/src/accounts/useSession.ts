@@ -75,7 +75,7 @@ export function useSession() {
     setAttempt(value => value + 1)
   }
 
-  return { signedIn: token !== null, lookup, start, retry, logout }
+  return { token, signedIn: token !== null, lookup, start, retry, logout }
 }
 
 export type Session = ReturnType<typeof useSession>
