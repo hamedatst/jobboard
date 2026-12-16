@@ -3,7 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
-from app.api.dependencies import require_employer
+from app.api.dependencies import OptionalCurrentUserDep, require_employer
 from app.api.schemas import (
     EmploymentType,
     JobCreateRequest,
@@ -84,10 +84,11 @@ def create_job(
 def get_job_details(
     job_id: str,
     jobs_service: JobsServiceDep,
+    viewer: OptionalCurrentUserDep,
 ) -> JobResponse:
     parsed_id = _parse_job_id(job_id)
     try:
-        job = jobs_service.get_job(parsed_id)
+        job = jobs_service.get_job(parsed_id, viewer=viewer)
     except JobNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

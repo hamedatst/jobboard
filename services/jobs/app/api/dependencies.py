@@ -34,6 +34,22 @@ def get_current_user(
 CurrentUserDep = Annotated[AuthenticatedUser, Depends(get_current_user)]
 
 
+def get_optional_current_user(
+    request: Request,
+    credentials: BearerCredentialsDep,
+) -> AuthenticatedUser | None:
+    if credentials is None or credentials.scheme.lower() != "bearer" or not credentials.credentials:
+        return None
+    verifier: LocalTokenVerifier = request.app.state.token_verifier
+    try:
+        return verifier.verify(credentials.credentials)
+    except TokenValidationError:
+        return None
+
+
+OptionalCurrentUserDep = Annotated[AuthenticatedUser | None, Depends(get_optional_current_user)]
+
+
 def require_role(*allowed_roles: UserRole) -> Callable[[AuthenticatedUser], AuthenticatedUser]:
     def dependency(user: CurrentUserDep) -> AuthenticatedUser:
         if user.role not in allowed_roles:

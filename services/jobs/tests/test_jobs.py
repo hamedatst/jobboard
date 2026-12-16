@@ -108,11 +108,32 @@ def test_employer_creates_edits_and_closes_job_with_outbox_events() -> None:
         assert close_resp.status_code == 200
         assert close_resp.json()["status"] == "Closed"
 
-        # Closed job excluded from public search but included in employer's own list
+        # Closed job is excluded from public search and returns 404 for public/non-owner detail
         public_list = client.get("/api/jobs")
         assert public_list.status_code == 200
         assert public_list.json()["total"] == 0
         assert public_list.json()["items"] == []
+
+        assert client.get(f"/api/jobs/{job_id}").status_code == 404
+        assert (
+            client.get(
+                f"/api/jobs/{job_id}",
+                headers={"Authorization": f"Bearer {_make_token(role='Candidate')}"},
+            ).status_code
+            == 404
+        )
+        assert (
+            client.get(
+                f"/api/jobs/{job_id}",
+                headers={"Authorization": f"Bearer {_make_token(role='Employer')}"},
+            ).status_code
+            == 404
+        )
+
+        # Owning employer can still load closed job details and sees it in their listing
+        owner_detail = client.get(f"/api/jobs/{job_id}", headers=headers)
+        assert owner_detail.status_code == 200
+        assert owner_detail.json()["status"] == "Closed"
 
         employer_list = client.get("/api/employer/jobs", headers=headers)
         assert employer_list.status_code == 200

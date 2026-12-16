@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { ACCESS_TOKEN_STORAGE_KEY, AuthProvider } from '../context/AuthContext';
+import { createFetchRouter, jsonResponse } from './mockFetch';
 
 function renderApp(initialEntries: string[] = ['/']) {
   return render(
@@ -54,20 +55,17 @@ describe('Job postings, search, and employer management workflows', () => {
   });
 
   it('filters public jobs by keyword, location, work mode, employment type, and paginates', async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({ items: [PUBLISHED_JOB], page: 1, page_size: 10, total: 12 }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        ),
-      )
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({ items: [PUBLISHED_JOB], page: 1, page_size: 10, total: 1 }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        ),
-      );
+    const jobSearchUrls: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      createFetchRouter((url) => {
+        if (url.startsWith('/api/jobs')) {
+          jobSearchUrls.push(url);
+          const total = jobSearchUrls.length === 1 ? 12 : 1;
+          return jsonResponse({ items: [PUBLISHED_JOB], page: 1, page_size: 10, total });
+        }
+        return null;
+      }),
+    );
 
     renderApp(['/']);
     const user = userEvent.setup();
@@ -82,21 +80,26 @@ describe('Job postings, search, and employer management workflows', () => {
     await user.click(screen.getByRole('button', { name: /search jobs/i }));
 
     await waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(jobSearchUrls).toHaveLength(2);
     });
 
-    const secondCallUrl = String(fetchSpy.mock.calls[1][0]);
-    expect(secondCallUrl).toContain('q=Nordic');
-    expect(secondCallUrl).toContain('location=Berlin');
-    expect(secondCallUrl).toContain('work_mode=Remote');
-    expect(secondCallUrl).toContain('employment_type=Full-time');
+    const filteredUrl = jobSearchUrls[1];
+    expect(filteredUrl).toContain('q=Nordic');
+    expect(filteredUrl).toContain('location=Berlin');
+    expect(filteredUrl).toContain('work_mode=Remote');
+    expect(filteredUrl).toContain('employment_type=Full-time');
   });
 
-  it('displays full job details and handles 404 for unknown jobs', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(JSON.stringify(PUBLISHED_JOB), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
+  it('displays full job details and handles 404 for unknown or closed public jobs', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      createFetchRouter((url) => {
+        if (url === '/api/jobs/job-101') {
+          return jsonResponse(PUBLISHED_JOB);
+        }
+        if (url === '/api/jobs/closed-job') {
+          return jsonResponse({ detail: 'Job posting not found.' }, 404);
+        }
+        return null;
       }),
     );
 
@@ -110,10 +113,12 @@ describe('Job postings, search, and employer management workflows', () => {
 
   it('blocks Candidates from employer job management routes', async () => {
     window.localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, 'cand-token');
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(JSON.stringify(CANDIDATE_USER), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      createFetchRouter((url) => {
+        if (url === '/api/auth/me') {
+          return jsonResponse(CANDIDATE_USER);
+        }
+        return null;
       }),
     );
 
@@ -127,25 +132,20 @@ describe('Job postings, search, and employer management workflows', () => {
     window.localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, 'emp-token');
     const closedJob = { ...PUBLISHED_JOB, status: 'Closed' };
 
-    vi.spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify(EMPLOYER_USER), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({ items: [PUBLISHED_JOB], page: 1, page_size: 10, total: 1 }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        ),
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify(closedJob), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      );
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      createFetchRouter((url, init) => {
+        if (url === '/api/auth/me') {
+          return jsonResponse(EMPLOYER_USER);
+        }
+        if (url.startsWith('/api/employer/jobs')) {
+          return jsonResponse({ items: [PUBLISHED_JOB], page: 1, page_size: 10, total: 1 });
+        }
+        if (url === '/api/jobs/job-101' && init?.method === 'PATCH') {
+          return jsonResponse(closedJob);
+        }
+        return null;
+      }),
+    );
 
     renderApp(['/employer/jobs']);
     const user = userEvent.setup();
@@ -159,33 +159,29 @@ describe('Job postings, search, and employer management workflows', () => {
 
   it('validates and publishes a new job posting from the Employer form', async () => {
     window.localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, 'emp-token');
-    const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify(EMPLOYER_USER), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify(PUBLISHED_JOB), {
-          status: 201,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({ items: [PUBLISHED_JOB], page: 1, page_size: 10, total: 1 }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        ),
-      );
+    let createCalled = false;
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      createFetchRouter((url, init) => {
+        if (url === '/api/auth/me') {
+          return jsonResponse(EMPLOYER_USER);
+        }
+        if (url === '/api/jobs' && init?.method === 'POST') {
+          createCalled = true;
+          return jsonResponse(PUBLISHED_JOB, 201);
+        }
+        if (url.startsWith('/api/employer/jobs')) {
+          return jsonResponse({ items: [PUBLISHED_JOB], page: 1, page_size: 10, total: 1 });
+        }
+        return null;
+      }),
+    );
 
     renderApp(['/employer/jobs/new']);
     const user = userEvent.setup();
 
     await screen.findByRole('heading', { name: /create job posting/i });
 
-    // Submit invalid short fields first
     await user.type(screen.getByLabelText(/job title/i), 'No');
     await user.type(screen.getByLabelText(/description/i), 'Too short');
     await user.click(screen.getByRole('button', { name: /publish job/i }));
@@ -195,7 +191,6 @@ describe('Job postings, search, and employer management workflows', () => {
       screen.getByText(/description must be between 30 and 5,000 characters/i),
     ).toBeInTheDocument();
 
-    // Fill valid job details
     await user.clear(screen.getByLabelText(/job title/i));
     await user.type(screen.getByLabelText(/job title/i), 'Distributed Systems Engineer');
     await user.type(screen.getByLabelText(/company name/i), 'Nordic Cloud');
@@ -211,9 +206,6 @@ describe('Job postings, search, and employer management workflows', () => {
       expect(screen.getByRole('heading', { name: /manage job postings/i })).toBeInTheDocument();
     });
     expect(screen.getByText(/Published "Distributed Systems Engineer"\./)).toBeInTheDocument();
-    expect(fetchSpy).toHaveBeenCalledWith(
-      '/api/jobs',
-      expect.objectContaining({ method: 'POST' }),
-    );
+    expect(createCalled).toBe(true);
   });
 });

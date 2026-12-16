@@ -39,9 +39,14 @@ export async function searchPublicJobs(
   return data;
 }
 
-export async function fetchJobDetails(jobId: string, signal?: AbortSignal): Promise<Job> {
+export async function fetchJobDetails(
+  jobId: string,
+  token?: string | null,
+  signal?: AbortSignal,
+): Promise<Job> {
   const { data } = await requestJson<Job>(`/api/jobs/${encodeURIComponent(jobId)}`, {
     method: 'GET',
+    token,
     signal,
   });
   return data;

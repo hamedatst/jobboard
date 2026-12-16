@@ -13,7 +13,7 @@ import type { Job } from '../types/jobs';
 
 export function JobDetailsPage() {
   const { id } = useParams<{ id: string }>();
-  const { user } = useAuth();
+  const { user, token } = useAuth();
   const [job, setJob] = useState<Job | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [notFound, setNotFound] = useState<boolean>(false);
@@ -30,7 +30,7 @@ export function JobDetailsPage() {
       setNotFound(false);
       setErrorMessage(null);
       try {
-        const data = await fetchJobDetails(id, signal);
+        const data = await fetchJobDetails(id, token, signal);
         setJob(data);
       } catch (error) {
         if (error instanceof DOMException && error.name === 'AbortError') {
@@ -52,7 +52,7 @@ export function JobDetailsPage() {
         }
       }
     },
-    [id],
+    [id, token],
   );
 
   useEffect(() => {

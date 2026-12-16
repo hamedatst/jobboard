@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
+from app.core.security import AuthenticatedUser
 from app.db.models import Job
 from app.events.contracts import EVENT_JOB_CLOSED, EVENT_JOB_UPDATED
 from app.repositories.job_repository import JobRepository
@@ -92,10 +93,18 @@ class JobsService:
             self._on_outbox_enqueued()
         return updated
 
-    def get_job(self, job_id: UUID) -> Job:
+    def get_job(self, job_id: UUID, viewer: AuthenticatedUser | None = None) -> Job:
         job = self._job_repository.get_by_id(job_id)
         if job is None:
             raise JobNotFoundError("Job posting not found.")
+        if job.status != "Published":
+            is_owner = (
+                viewer is not None
+                and viewer.role == "Employer"
+                and viewer.user_id == job.employer_id
+            )
+            if not is_owner:
+                raise JobNotFoundError("Job posting not found.")
         return job
 
     def search_public_jobs(

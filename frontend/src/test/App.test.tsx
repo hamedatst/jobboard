@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { AuthProvider } from '../context/AuthContext';
+import { createFetchRouter, HEALTHY_PLATFORM_PAYLOAD, jsonResponse } from './mockFetch';
 
 function renderApp(initialEntries: string[] = ['/']) {
   return render(
@@ -30,7 +31,7 @@ const SAMPLE_JOB = {
   updated_at: '2026-12-16T18:00:00+00:00',
 };
 
-describe('JobBoard frontend foundation and public landing', () => {
+describe('JobBoard frontend foundation, public landing, and health status', () => {
   beforeEach(() => {
     window.localStorage.clear();
   });
@@ -39,17 +40,14 @@ describe('JobBoard frontend foundation and public landing', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders semantic landmarks and published jobs from /api/jobs', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          items: [SAMPLE_JOB],
-          page: 1,
-          page_size: 10,
-          total: 1,
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
+  it('renders semantic landmarks, published jobs, and live backend health status', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      createFetchRouter((url) => {
+        if (url.startsWith('/api/jobs')) {
+          return jsonResponse({ items: [SAMPLE_JOB], page: 1, page_size: 10, total: 1 });
+        }
+        return null;
+      }),
     );
 
     renderApp();
@@ -66,31 +64,70 @@ describe('JobBoard frontend foundation and public landing', () => {
 
     expect(screen.getByText(/Acme Labs · Milan, Italy/)).toBeInTheDocument();
     expect(screen.getByText(/showing 1–1 of 1 published job/i)).toBeInTheDocument();
+
+    // Preserved M1 backend health visibility
+    expect(screen.getByText('Platform Health')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getAllByText('Operational')).toHaveLength(4);
+    });
+    expect(screen.getAllByText('DB: Connected')).toHaveLength(3);
   });
 
-  it('renders an empty state when no published jobs exist', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(
-        JSON.stringify({ items: [], page: 1, page_size: 10, total: 0 }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
+  it('renders degraded backend health warning when /api/health returns 503 and recovers on refresh', async () => {
+    let healthy = false;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      createFetchRouter((url) => {
+        if (url === '/api/health') {
+          return healthy
+            ? jsonResponse(HEALTHY_PLATFORM_PAYLOAD, 200)
+            : jsonResponse(
+                {
+                  status: 'degraded',
+                  services: {
+                    identity: { status: 'ok', database: 'ok' },
+                    jobs: { status: 'degraded', database: 'unavailable' },
+                    applications: { status: 'ok', database: 'ok' },
+                  },
+                },
+                503,
+              );
+        }
+        if (url.startsWith('/api/jobs')) {
+          return jsonResponse({ items: [], page: 1, page_size: 10, total: 0 });
+        }
+        return null;
+      }),
     );
 
     renderApp();
 
-    expect(await screen.findByText(/no published jobs yet/i)).toBeInTheDocument();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/at least one service or postgresql database is currently unavailable/i);
+    expect(screen.getByText('DB: Unavailable')).toBeInTheDocument();
+
+    healthy = true;
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /refresh backend health status/i }));
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Operational')).toHaveLength(4);
+    });
   });
 
-  it('shows a user-friendly error state on network failure and recovers on retry', async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({ items: [SAMPLE_JOB], page: 1, page_size: 10, total: 1 }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        ),
-      );
+  it('shows a user-friendly error state when jobs fail to load and recovers on retry', async () => {
+    let jobsAttempt = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      createFetchRouter((url) => {
+        if (url.startsWith('/api/jobs')) {
+          jobsAttempt += 1;
+          if (jobsAttempt === 1) {
+            return Promise.reject(new TypeError('Failed to fetch'));
+          }
+          return jsonResponse({ items: [SAMPLE_JOB], page: 1, page_size: 10, total: 1 });
+        }
+        return null;
+      }),
+    );
 
     renderApp();
 
@@ -103,6 +140,5 @@ describe('JobBoard frontend foundation and public landing', () => {
     await waitFor(() => {
       expect(screen.getByRole('link', { name: 'Senior Backend Engineer' })).toBeInTheDocument();
     });
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 });

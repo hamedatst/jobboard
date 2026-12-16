@@ -54,7 +54,7 @@ export function JobFormPage() {
       setIsLoadingJob(true);
       setLoadError(null);
       try {
-        const job = await fetchJobDetails(id as string, controller.signal);
+        const job = await fetchJobDetails(id as string, token, controller.signal);
         if (user && job.employer_id !== user.id) {
           setLoadError('You do not have permission to edit another employer’s job posting.');
           return;
@@ -84,7 +84,7 @@ export function JobFormPage() {
 
     void loadExisting();
     return () => controller.abort();
-  }, [id, isEditMode, user]);
+  }, [id, isEditMode, token, user]);
 
   function validate(): boolean {
     const errors: JobFieldErrors = {};

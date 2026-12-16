@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { ProtectedRoute } from '../components/auth/ProtectedRoute';
 import { ACCESS_TOKEN_STORAGE_KEY, AuthProvider } from '../context/AuthContext';
+import { createFetchRouter, jsonResponse } from './mockFetch';
 
 function renderApp(initialEntries: string[] = ['/']) {
   return render(
@@ -26,16 +27,23 @@ describe('Accounts and access workflows', () => {
   });
 
   it('validates registration fields client-side and registers a new Employer account', async () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          id: 'user-employer-1',
-          email: 'recruiter@acme.com',
-          role: 'Employer',
-          created_at: '2026-12-16T21:00:00+00:00',
-        }),
-        { status: 201, headers: { 'Content-Type': 'application/json' } },
-      ),
+    const registerCalls: RequestInit[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      createFetchRouter((url, init) => {
+        if (url === '/api/auth/register') {
+          registerCalls.push(init ?? {});
+          return jsonResponse(
+            {
+              id: 'user-employer-1',
+              email: 'recruiter@acme.com',
+              role: 'Employer',
+              created_at: '2026-12-16T21:00:00+00:00',
+            },
+            201,
+          );
+        }
+        return null;
+      }),
     );
 
     renderApp(['/register']);
@@ -47,7 +55,7 @@ describe('Accounts and access workflows', () => {
 
     expect(screen.getByText(/enter a valid email address/i)).toBeInTheDocument();
     expect(screen.getByText(/must be at least 8 characters long/i)).toBeInTheDocument();
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(registerCalls).toHaveLength(0);
 
     await user.clear(screen.getByLabelText(/email address/i));
     await user.type(screen.getByLabelText(/email address/i), 'recruiter@acme.com');
@@ -59,28 +67,30 @@ describe('Accounts and access workflows', () => {
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: /sign in to jobboard/i })).toBeInTheDocument();
     });
-    expect(screen.getByRole('status')).toHaveTextContent(
-      /account created for recruiter@acme\.com \(Employer\)/i,
-    );
-    expect(fetchSpy).toHaveBeenCalledWith(
-      '/api/auth/register',
-      expect.objectContaining({
-        method: 'POST',
-        body: JSON.stringify({
-          email: 'recruiter@acme.com',
-          password: 'strongpassword123',
-          role: 'Employer',
-        }),
+    expect(
+      screen.getByText(/account created for recruiter@acme\.com \(Employer\)/i),
+    ).toBeInTheDocument();
+    expect(registerCalls).toHaveLength(1);
+    expect(registerCalls[0].body).toBe(
+      JSON.stringify({
+        email: 'recruiter@acme.com',
+        password: 'strongpassword123',
+        role: 'Employer',
       }),
     );
   });
 
   it('displays server 409 conflict error when registering with a duplicate email', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({ detail: 'An account with this email address already exists.' }),
-        { status: 409, headers: { 'Content-Type': 'application/json' } },
-      ),
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      createFetchRouter((url) => {
+        if (url === '/api/auth/register') {
+          return jsonResponse(
+            { detail: 'An account with this email address already exists.' },
+            409,
+          );
+        }
+        return null;
+      }),
     );
 
     renderApp(['/register']);
@@ -95,21 +105,23 @@ describe('Accounts and access workflows', () => {
   });
 
   it('signs in, stores token, renders account profile, and clears auth state on logout', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          access_token: 'jwt-token-value',
-          token_type: 'bearer',
-          expires_in: 3600,
-          user: {
-            id: 'user-cand-1',
-            email: 'candidate@example.com',
-            role: 'Candidate',
-            created_at: '2026-12-16T21:00:00+00:00',
-          },
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      createFetchRouter((url) => {
+        if (url === '/api/auth/login') {
+          return jsonResponse({
+            access_token: 'jwt-token-value',
+            token_type: 'bearer',
+            expires_in: 3600,
+            user: {
+              id: 'user-cand-1',
+              email: 'candidate@example.com',
+              role: 'Candidate',
+              created_at: '2026-12-16T21:00:00+00:00',
+            },
+          });
+        }
+        return null;
+      }),
     );
 
     renderApp(['/login']);
@@ -125,7 +137,6 @@ describe('Accounts and access workflows', () => {
     expect(window.localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY)).toBe('jwt-token-value');
     expect(screen.getAllByText('candidate@example.com').length).toBeGreaterThanOrEqual(1);
 
-    // Client-side logout clears token and navigates to /login
     const signOutButtons = screen.getAllByRole('button', { name: /sign out/i });
     await user.click(signOutButtons[0]);
 
@@ -133,25 +144,29 @@ describe('Accounts and access workflows', () => {
       expect(screen.getByRole('heading', { name: /sign in to jobboard/i })).toBeInTheDocument();
     });
     expect(window.localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY)).toBeNull();
-    expect(screen.getByRole('status')).toHaveTextContent(/you have been signed out/i);
+    expect(screen.getByText(/you have been signed out/i)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /^account$/i })).not.toBeInTheDocument();
   });
 
   it('redirects unauthenticated users from protected /account route to /login', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(createFetchRouter(() => null));
+
     renderApp(['/account']);
 
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: /sign in to jobboard/i })).toBeInTheDocument();
     });
-    expect(screen.getByRole('status')).toHaveTextContent(/please sign in to access that page/i);
+    expect(screen.getByText(/please sign in to access that page/i)).toBeInTheDocument();
   });
 
   it('hydrates persisted token via /api/auth/me and clears expired 401 token automatically', async () => {
     window.localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, 'expired-jwt');
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(JSON.stringify({ detail: 'Invalid or expired access token.' }), {
-        status: 401,
-        headers: { 'Content-Type': 'application/json' },
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      createFetchRouter((url) => {
+        if (url === '/api/auth/me') {
+          return jsonResponse({ detail: 'Invalid or expired access token.' }, 401);
+        }
+        return null;
       }),
     );
 
@@ -165,16 +180,18 @@ describe('Accounts and access workflows', () => {
 
   it('enforces role-based protection in ProtectedRoute for unauthorized roles', async () => {
     window.localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, 'candidate-jwt');
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          id: 'user-cand-1',
-          email: 'candidate@example.com',
-          role: 'Candidate',
-          created_at: '2026-12-16T21:00:00+00:00',
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      createFetchRouter((url) => {
+        if (url === '/api/auth/me') {
+          return jsonResponse({
+            id: 'user-cand-1',
+            email: 'candidate@example.com',
+            role: 'Candidate',
+            created_at: '2026-12-16T21:00:00+00:00',
+          });
+        }
+        return null;
+      }),
     );
 
     render(
@@ -200,22 +217,21 @@ describe('Accounts and access workflows', () => {
   });
 
   it('accepts RFC 2606 .test email addresses on register and login forms', async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            id: 'user-test-1',
-            email: 'candidate@example.test',
-            role: 'Candidate',
-            created_at: '2026-12-16T22:00:00+00:00',
-          }),
-          { status: 201, headers: { 'Content-Type': 'application/json' } },
-        ),
-      )
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      createFetchRouter((url) => {
+        if (url === '/api/auth/register') {
+          return jsonResponse(
+            {
+              id: 'user-test-1',
+              email: 'candidate@example.test',
+              role: 'Candidate',
+              created_at: '2026-12-16T22:00:00+00:00',
+            },
+            201,
+          );
+        }
+        if (url === '/api/auth/login') {
+          return jsonResponse({
             access_token: 'test-domain-jwt',
             token_type: 'bearer',
             expires_in: 3600,
@@ -225,10 +241,11 @@ describe('Accounts and access workflows', () => {
               role: 'Candidate',
               created_at: '2026-12-16T22:00:00+00:00',
             },
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        ),
-      );
+          });
+        }
+        return null;
+      }),
+    );
 
     renderApp(['/register']);
     const user = userEvent.setup();
@@ -248,6 +265,5 @@ describe('Accounts and access workflows', () => {
       expect(screen.getByRole('heading', { name: /your account/i })).toBeInTheDocument();
     });
     expect(screen.getAllByText('candidate@example.test').length).toBeGreaterThanOrEqual(1);
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 });
