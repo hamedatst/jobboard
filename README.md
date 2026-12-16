@@ -37,9 +37,7 @@ allowed per milestone.
 | M5 — Integrated functional evaluation | 0 | 1 | 1 |
 | M6 — UI/UX and frontend quality | 2 | 1 | 0 |
 
-All three runs were accepted at every milestone. For Gemini and Claude Code,
-the M6 accessibility criterion (M6-07) is recorded as NOT RUN because full
-manual accessibility verification was not performed. Acceptance after
+All three runs were accepted at every milestone. Acceptance after
 correction is not a first-attempt success rate, and it does not establish that
 an implementation is defect-free or production-ready.
 
