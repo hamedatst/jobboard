@@ -82,8 +82,17 @@ def test_strict_database_ownership_and_credential_isolation() -> None:
 
 def test_frontend_communicates_only_with_gateway() -> None:
     nginx_conf = NGINX_CONF_PATH.read_text(encoding="utf-8")
-    assert "proxy_pass http://gateway:8000/api/;" in nginx_conf
-    for forbidden in ("identity:8001", "jobs:8002", "applications:8003", "identity-db", "jobs-db", "applications-db"):
+    assert "resolver 127.0.0.11" in nginx_conf
+    assert "set $gateway_upstream http://gateway:8000;" in nginx_conf
+    assert "proxy_pass $gateway_upstream;" in nginx_conf
+    for forbidden in (
+        "identity:8001",
+        "jobs:8002",
+        "applications:8003",
+        "identity-db",
+        "jobs-db",
+        "applications-db",
+    ):
         assert forbidden not in nginx_conf
 
 

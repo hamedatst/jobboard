@@ -8,6 +8,7 @@ import { useAuth } from '../context/AuthContext';
 
 interface LoginLocationState {
   from?: string;
+  returnTo?: string;
   notice?: string;
   statusMessage?: string;
   registeredEmail?: string;
@@ -29,7 +30,13 @@ export function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   if (!isInitializing && isAuthenticated) {
-    return <Navigate to={state?.from || '/account'} replace />;
+    return (
+      <Navigate
+        to={state?.from || '/account'}
+        replace
+        state={state?.returnTo ? { returnTo: state.returnTo } : undefined}
+      />
+    );
   }
 
   function validate(): boolean {
@@ -57,7 +64,10 @@ export function LoginPage() {
     setIsSubmitting(true);
     try {
       await login({ email: email.trim(), password });
-      navigate(state?.from || '/account', { replace: true });
+      navigate(state?.from || '/account', {
+        replace: true,
+        state: state?.returnTo ? { returnTo: state.returnTo } : undefined,
+      });
     } catch (error) {
       setSubmitError(
         error instanceof ApiError
@@ -144,7 +154,17 @@ export function LoginPage() {
         </div>
 
         <div className="auth-footer">
-          New to JobBoard? <Link to="/register">Create an account</Link>
+          New to JobBoard?{' '}
+          <Link
+            to="/register"
+            state={
+              state?.from || state?.returnTo
+                ? { from: state?.from, returnTo: state?.returnTo }
+                : undefined
+            }
+          >
+            Create an account
+          </Link>
         </div>
       </Card>
     </div>

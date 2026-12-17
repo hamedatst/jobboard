@@ -6,6 +6,7 @@ import { Badge } from '../ui/Badge';
 interface JobCardProps {
   job: Job;
   showStatus?: boolean;
+  returnTo?: string;
   actions?: ReactNode;
 }
 
@@ -28,13 +29,14 @@ function truncateDescription(text: string, maxLength = 200): string {
   return `${text.slice(0, maxLength).trimEnd()}…`;
 }
 
-export function JobCard({ job, showStatus = false, actions }: JobCardProps) {
+export function JobCard({ job, showStatus = false, returnTo, actions }: JobCardProps) {
+  const linkState = returnTo ? { returnTo } : undefined;
   return (
     <article className="card job-card">
       <div className="job-card__header">
         <div className="job-card__heading">
           <h2 className="job-card__title">
-            <Link to={`/jobs/${job.id}`} className="job-card__title-link">
+            <Link to={`/jobs/${job.id}`} state={linkState} className="job-card__title-link">
               {job.title}
             </Link>
           </h2>
@@ -63,7 +65,7 @@ export function JobCard({ job, showStatus = false, actions }: JobCardProps) {
         </span>
         <div className="job-card__actions">
           {actions ?? (
-            <Link to={`/jobs/${job.id}`} className="btn btn--secondary">
+            <Link to={`/jobs/${job.id}`} state={linkState} className="btn btn--secondary">
               View details
             </Link>
           )}

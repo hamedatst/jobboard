@@ -34,8 +34,8 @@ a:hover {
 }
 
 .skip-link {
-  position: absolute;
-  left: -9999px;
+  position: fixed;
+  left: var(--space-4);
   top: var(--space-2);
   background: var(--color-primary);
   color: var(--color-text-inverse);
@@ -44,10 +44,25 @@ a:hover {
   font-weight: 600;
   text-decoration: none;
   z-index: 1000;
+  opacity: 0;
+  pointer-events: none;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
 }
 
-.skip-link:focus {
-  left: var(--space-4);
+.skip-link:focus,
+.skip-link:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+  clip-path: none;
+  width: auto;
+  height: auto;
+  max-width: calc(100vw - 2rem);
+  overflow: visible;
+  white-space: normal;
 }
 
 .sr-only {
@@ -479,7 +494,7 @@ a:hover {
 .nav-user-email {
   font-size: 0.875rem;
   color: var(--color-text-secondary);
-  max-width: 14rem;
+  max-width: min(14rem, 100%);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -519,6 +534,7 @@ a:hover {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  min-width: 0;
 }
 
 .form-label {

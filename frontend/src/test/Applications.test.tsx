@@ -63,6 +63,7 @@ const SUBMITTED_APP = {
 describe('Application submission, tracking, and employer review workflows', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    window.sessionStorage.clear();
   });
 
   afterEach(() => {
@@ -255,5 +256,110 @@ describe('Application submission, tracking, and employer review workflows', () =
         screen.getByText(/updated candidate@example\.test’s application status to Reviewed/i),
       ).toBeInTheDocument();
     });
+  });
+
+  it('preserves job destination and filtered page-2 results across sign-in -> register -> login -> job -> back', async () => {
+    const paginationJob = {
+      ...PUBLISHED_JOB,
+      id: 'job-pag-02',
+      title: 'Pagination Test 02',
+      company_name: 'Ferrara Tech',
+      location: 'Ferrara, Italy',
+      work_mode: 'Hybrid',
+      employment_type: 'Full-time',
+    };
+
+    const searchUrls: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      createFetchRouter((url, init) => {
+        if (url.startsWith('/api/jobs?')) {
+          searchUrls.push(url);
+          const parsed = new URL(url, 'http://localhost');
+          const page = Number(parsed.searchParams.get('page') ?? '1');
+          return jsonResponse({
+            items: page === 2 ? [paginationJob] : [PUBLISHED_JOB],
+            page,
+            page_size: 10,
+            total: 12,
+          });
+        }
+        if (url === '/api/jobs') {
+          searchUrls.push(url);
+          return jsonResponse({ items: [PUBLISHED_JOB], page: 1, page_size: 10, total: 12 });
+        }
+        if (url === '/api/jobs/job-pag-02') {
+          return jsonResponse(paginationJob);
+        }
+        if (url === '/api/auth/register' && init?.method === 'POST') {
+          return jsonResponse(CANDIDATE_USER, 201);
+        }
+        if (url === '/api/auth/login' && init?.method === 'POST') {
+          return jsonResponse({
+            access_token: 'cand-jwt',
+            token_type: 'bearer',
+            expires_in: 3600,
+            user: CANDIDATE_USER,
+          });
+        }
+        return null;
+      }),
+    );
+
+    renderApp(['/']);
+    const user = userEvent.setup();
+
+    await screen.findByRole('link', { name: 'Full-Stack TypeScript Engineer' });
+
+    // Apply all 4 filters and navigate to page 2
+    await user.type(screen.getByLabelText(/job title or company/i), 'Ferrara');
+    await user.type(screen.getByLabelText(/^location$/i), 'Italy');
+    await user.selectOptions(screen.getByLabelText(/work mode/i), 'Hybrid');
+    await user.selectOptions(screen.getByLabelText(/employment type/i), 'Full-time');
+    await user.click(screen.getByRole('button', { name: /search jobs/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/page 1 of 2/i)).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /go to next page/i }));
+    const jobLink = await screen.findByRole('link', { name: 'Pagination Test 02' });
+    await user.click(jobLink);
+
+    // Open Sign in to apply -> Create an account -> Register -> Sign in
+    await screen.findByRole('heading', { name: 'Pagination Test 02' });
+    await user.click(screen.getByRole('link', { name: /sign in to apply/i }));
+    await screen.findByRole('heading', { name: /sign in to jobboard/i });
+    await user.click(screen.getByRole('link', { name: /create an account/i }));
+
+    await screen.findByRole('heading', { name: /create your account/i });
+    await user.type(screen.getByLabelText(/email address/i), 'candidate@example.test');
+    await user.type(screen.getByLabelText(/^password/i), 'password123');
+    await user.click(screen.getByRole('button', { name: /create account/i }));
+
+    await screen.findByRole('heading', { name: /sign in to jobboard/i });
+    await user.type(screen.getByLabelText(/^password/i), 'password123');
+    await user.click(screen.getByRole('button', { name: /^sign in$/i }));
+
+    // Returns directly to Pagination Test 02 with the Apply form visible
+    expect(
+      await screen.findByRole('heading', { name: 'Pagination Test 02' }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: /apply for this job/i }),
+    ).toBeInTheDocument();
+
+    // Returning to listings restores page 2 and all 4 filters
+    await user.click(screen.getByRole('link', { name: /back to job listings/i }));
+    expect(await screen.findByText(/page 2 of 2/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/job title or company/i)).toHaveValue('Ferrara');
+    expect(screen.getByLabelText(/^location$/i)).toHaveValue('Italy');
+    expect(screen.getByLabelText(/work mode/i)).toHaveValue('Hybrid');
+    expect(screen.getByLabelText(/employment type/i)).toHaveValue('Full-time');
+    const lastSearchUrl = searchUrls[searchUrls.length - 1];
+    expect(lastSearchUrl).toContain('page=2');
+    expect(lastSearchUrl).toContain('q=Ferrara');
+    expect(lastSearchUrl).toContain('location=Italy');
+    expect(lastSearchUrl).toContain('work_mode=Hybrid');
+    expect(lastSearchUrl).toContain('employment_type=Full-time');
   });
 });

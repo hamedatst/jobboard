@@ -31,3 +31,11 @@ if (typeof window !== 'undefined' && typeof window.localStorage?.clear !== 'func
     writable: true,
   });
 }
+
+if (typeof window !== 'undefined' && typeof window.sessionStorage?.clear !== 'function') {
+  Object.defineProperty(window, 'sessionStorage', {
+    value: createMemoryStorage(),
+    configurable: true,
+    writable: true,
+  });
+}

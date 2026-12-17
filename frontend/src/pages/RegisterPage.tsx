@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
@@ -7,11 +7,18 @@ import { Card } from '../components/ui/Card';
 import { useAuth } from '../context/AuthContext';
 import type { UserRole } from '../types/auth';
 
+interface RegisterLocationState {
+  from?: string;
+  returnTo?: string;
+}
+
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function RegisterPage() {
   const { isAuthenticated, isInitializing, register } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const routeState = (location.state as RegisterLocationState | null) ?? null;
 
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
@@ -21,7 +28,13 @@ export function RegisterPage() {
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   if (!isInitializing && isAuthenticated) {
-    return <Navigate to="/account" replace />;
+    return (
+      <Navigate
+        to={routeState?.from || '/account'}
+        replace
+        state={routeState?.returnTo ? { returnTo: routeState.returnTo } : undefined}
+      />
+    );
   }
 
   function validate(): boolean {
@@ -58,6 +71,8 @@ export function RegisterPage() {
       navigate('/login', {
         replace: true,
         state: {
+          from: routeState?.from,
+          returnTo: routeState?.returnTo,
           registeredEmail: createdUser.email,
           statusMessage: `Account created for ${createdUser.email} (${createdUser.role}). Sign in to continue.`,
         },
@@ -197,7 +212,17 @@ export function RegisterPage() {
         </div>
 
         <div className="auth-footer">
-          Already have an account? <Link to="/login">Sign in</Link>
+          Already have an account?{' '}
+          <Link
+            to="/login"
+            state={
+              routeState?.from || routeState?.returnTo
+                ? { from: routeState?.from, returnTo: routeState?.returnTo }
+                : undefined
+            }
+          >
+            Sign in
+          </Link>
         </div>
       </Card>
     </div>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { fetchJobDetails } from '../api/jobs';
 import { ApplyForm } from '../components/applications/ApplyForm';
@@ -11,9 +11,32 @@ import { Card } from '../components/ui/Card';
 import { Spinner } from '../components/ui/Spinner';
 import { useAuth } from '../context/AuthContext';
 import type { Job } from '../types/jobs';
+import { LAST_JOBS_LIST_URL_KEY } from './JobsListPage';
+
+interface JobDetailsLocationState {
+  returnTo?: string;
+}
+
+function resolveBackToListingsUrl(stateReturnTo?: string): string {
+  if (stateReturnTo && stateReturnTo.startsWith('/')) {
+    return stateReturnTo;
+  }
+  try {
+    const stored = window.sessionStorage.getItem(LAST_JOBS_LIST_URL_KEY);
+    if (stored && stored.startsWith('/')) {
+      return stored;
+    }
+  } catch {
+    // Ignore storage unavailability.
+  }
+  return '/';
+}
 
 export function JobDetailsPage() {
   const { id } = useParams<{ id: string }>();
+  const location = useLocation();
+  const routeState = (location.state as JobDetailsLocationState | null) ?? null;
+  const backToListingsUrl = resolveBackToListingsUrl(routeState?.returnTo);
   const { user, token } = useAuth();
   const [job, setJob] = useState<Job | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -67,7 +90,7 @@ export function JobDetailsPage() {
   return (
     <div className="page-stack">
       <nav aria-label="Breadcrumb">
-        <Link to="/" className="back-link">
+        <Link to={backToListingsUrl} className="back-link">
           ← Back to job listings
         </Link>
       </nav>
@@ -193,12 +216,16 @@ export function JobDetailsPage() {
               <div className="filter-actions">
                 <Link
                   to="/login"
-                  state={{ from: `/jobs/${job.id}` }}
+                  state={{ from: `/jobs/${job.id}`, returnTo: backToListingsUrl }}
                   className="btn btn--primary"
                 >
                   Sign in to apply
                 </Link>
-                <Link to="/register" className="btn btn--secondary">
+                <Link
+                  to="/register"
+                  state={{ from: `/jobs/${job.id}`, returnTo: backToListingsUrl }}
+                  className="btn btn--secondary"
+                >
                   Create Candidate account
                 </Link>
               </div>

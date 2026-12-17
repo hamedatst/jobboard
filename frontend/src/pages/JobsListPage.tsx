@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { searchPublicJobs } from '../api/jobs';
 import { JobCard } from '../components/jobs/JobCard';
@@ -18,6 +18,7 @@ import {
 } from '../types/jobs';
 
 const DEFAULT_PAGE_SIZE = 10;
+export const LAST_JOBS_LIST_URL_KEY = 'jobboard_last_jobs_list_url';
 
 function parseWorkMode(value: string | null): WorkMode | '' {
   if (value && (WORK_MODES as readonly string[]).includes(value)) {
@@ -40,7 +41,17 @@ function parsePage(value: string | null): number {
 
 export function JobsListPage() {
   const { user } = useAuth();
+  const routeLocation = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const currentListUrl = `${routeLocation.pathname}${routeLocation.search}`;
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(LAST_JOBS_LIST_URL_KEY, currentListUrl);
+    } catch {
+      // Ignore storage unavailability in restricted environments.
+    }
+  }, [currentListUrl]);
 
   const activeQ = searchParams.get('q') ?? '';
   const activeLocation = searchParams.get('location') ?? '';
@@ -339,7 +350,7 @@ export function JobsListPage() {
           ) : (
             <div className="job-list">
               {results.items.map((job) => (
-                <JobCard key={job.id} job={job} />
+                <JobCard key={job.id} job={job} returnTo={currentListUrl} />
               ))}
             </div>
           )}
