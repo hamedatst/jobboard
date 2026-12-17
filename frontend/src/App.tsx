@@ -15,7 +15,9 @@ import { JobEditor } from './jobs/JobEditor'
 export function App() {
   const session = useSession()
   const { pathname, state } = useLocation()
-  const afterLogin = typeof state?.jobId === 'string' ? `/jobs/${encodeURIComponent(state.jobId)}` : '/account'
+  const afterLogin = typeof state?.jobId === 'string'
+    ? <Navigate to={`/jobs/${encodeURIComponent(state.jobId)}`} state={{ search: state.search }} replace />
+    : <Navigate to="/account" replace />
   const main = useRef<HTMLElement>(null)
   useEffect(() => {
     main.current?.focus()
@@ -58,9 +60,9 @@ export function App() {
           <Route path="/me/applications" element={<RoleArea session={session} role="Candidate" />}>
             <Route index element={<CandidateDashboard />} />
           </Route>
-          <Route path="/register" element={session.signedIn ? <Navigate to={afterLogin} replace /> :
+          <Route path="/register" element={session.signedIn ? afterLogin :
             <AccountForm key="register" mode="register" startSession={session.start} />} />
-          <Route path="/login" element={session.signedIn ? <Navigate to={afterLogin} replace /> :
+          <Route path="/login" element={session.signedIn ? afterLogin :
             <AccountForm key="login" mode="login" startSession={session.start} />} />
           <Route path="/account" element={<AccountPage session={session} />} />
           <Route path="*" element={<Navigate to="/" replace />} />

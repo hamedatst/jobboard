@@ -149,9 +149,9 @@ docker compose --env-file .env.example build --print
 
 ## M5 integrated functional evaluation
 
-The clean-copy checks passed 140 backend and Compose tests, 34 frontend tests, Ruff lint and formatting, Python compilation, strict TypeScript and the production frontend build. Compose rendered nine services and five image targets. The final npm audit reported zero vulnerabilities. The test tools use Vitest 4.1.12 with React Testing Library and jsdom.
+The M5-04 correction checks passed 140 backend and Compose tests, 35 frontend tests, Ruff lint and formatting, Python compilation, strict TypeScript and the production frontend build. Compose rendered nine services and five image targets. The final npm audit reported zero vulnerabilities. The test tools use Vitest 4.1.12 with React Testing Library and jsdom.
 
-**Deferred to external evaluation** covers clean container startup, the live API, database persistence and outage recovery, durable event replay and real-browser workflows. Seven live tests are available to the independent runner. The browser smoke procedure covers registration through application review, closure and logout. Run the tests on a disposable Compose project because they stop services and recreate containers with their volumes retained. The runbook gives the commands, expected observations and known timing assumptions. [M5 evaluation and browser smoke procedure](docs/M5-evaluation.md)
+**Deferred to external evaluation** applies to the browser rerun of M5-04. The corrected candidate flow preserves the filtered results URL and page through registration and login to apply. The runbook records the independent runner’s earlier results and includes the browser procedure and seven live tests. Use a disposable Compose project for the live tests because they stop services and recreate containers with volumes retained. [M5 evaluation and browser smoke procedure](docs/M5-evaluation.md)
 
 ## Frontend quality and milestone limits
 

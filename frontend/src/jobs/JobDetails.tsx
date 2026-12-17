@@ -12,6 +12,7 @@ export function JobDetails({ session }: { session: Session }) {
   const { token, logout } = session
   const { id } = useParams()
   const { state } = useLocation()
+  const search = typeof state?.search === 'string' ? state.search : ''
   const { result, reload } = useJobs<Job>(`/jobs/${encodeURIComponent(id ?? '')}`, token, logout)
   const title = result.state === 'ready' ? result.data.title : 'Job details'
   useEffect(() => {
@@ -22,7 +23,7 @@ export function JobDetails({ session }: { session: Session }) {
       {state?.fromEmployer ? (
         <Link to="/employer/jobs">Back to my job postings</Link>
       ) : (
-        <Link to={{ pathname: '/jobs', search: state?.search ?? '' }}>Back to jobs</Link>
+        <Link to={{ pathname: '/jobs', search }}>Back to jobs</Link>
       )}
       {result.state !== 'ready' && <h1>Job details</h1>}
       {result.state === 'loading' && <p role="status">Loading posting…</p>}
@@ -42,7 +43,7 @@ export function JobDetails({ session }: { session: Session }) {
           <p className="description">{result.data.description}</p>
           {result.data.status === 'Published' && !session.signedIn && (
             <p className="apply-action">
-              <Link className="button-link" to="/login" state={{ jobId: result.data.id }}>
+              <Link className="button-link" to="/login" state={{ jobId: result.data.id, search }}>
                 Log in to apply
               </Link>
             </p>

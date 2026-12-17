@@ -94,6 +94,61 @@ it('returns a guest to their job after login, validates inputs, submits, and sho
   expect(writes).toEqual([{ cover_letter: letter, resume_url: null }])
 })
 
+it('restores the filtered second results page after candidate registration and login to apply', async () => {
+  const filters = {
+    'Job title or company': 'R&D Studio',
+    Location: 'Mil',
+    'Work mode': 'Remote',
+    'Employment type': 'Full-time',
+  }
+  const results = '/api/jobs?q=R%26D+Studio&location=Mil&work_mode=Remote&employment_type=Full-time'
+  const secondPage = results + '&page=2'
+  const selected = { ...job, company_name: 'R&D Studio' }
+  const firstTen = Array.from({ length: 10 }, (_, index) => ({
+    ...selected, id: `first-${index}`, title: `Designer ${index}`,
+  }))
+  const fetcher = vi.fn<typeof fetch>(async (path) => {
+    if (path === '/api/jobs?') return page(firstTen, { total: 13 })
+    if (path === results) return page(firstTen, { total: 11 })
+    if (path === secondPage) return page([selected], { page: 2, total: 11 })
+    if (path === `/api/jobs/${selected.id}`) return Response.json(selected)
+    if (path === '/api/auth/register' || path === '/api/auth/me') return account('Candidate')
+    if (path === '/api/auth/login') return Response.json({ access_token: token() })
+    throw new Error(`Unexpected request to ${path}`)
+  })
+  vi.stubGlobal('fetch', fetcher)
+  open('/jobs')
+  await screen.findByRole('heading', { name: '13 openings' })
+  for (const [label, value] of Object.entries(filters)) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } })
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Search jobs' }))
+  await screen.findByRole('heading', { name: '11 openings' })
+  fireEvent.click(screen.getByRole('link', { name: 'Next page' }))
+  fireEvent.click(await screen.findByRole('link', { name: selected.title }))
+  fireEvent.click(await screen.findByRole('link', { name: 'Log in to apply' }))
+  fireEvent.click(screen.getByRole('link', { name: 'Create an account' }))
+  fireEvent.click(screen.getByLabelText('Candidate'))
+  fireEvent.change(screen.getByLabelText('Email address'), { target: { value: email } })
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'sample-password' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
+  await screen.findByText('Account created. Log in with your password.')
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'sample-password' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+  await screen.findByLabelText('Cover letter')
+  expect(screen.getByRole('heading', { name: selected.title })).toBeTruthy()
+  fireEvent.click(screen.getByRole('link', { name: 'Back to jobs' }))
+
+  await screen.findByRole('navigation', { name: 'Job results pages' })
+  expect(fetcher.mock.lastCall?.[0]).toBe(secondPage)
+  expect(screen.getByText('Page 2 of 2')).toBeTruthy()
+  expect(screen.getByRole('heading', { name: '11 openings' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: selected.title })).toBeTruthy()
+  for (const [label, value] of Object.entries(filters)) {
+    expect(screen.getByLabelText(label)).toHaveProperty('value', value)
+  }
+})
+
 it.each(['This job is closed', 'You have already applied for this job'])(
   'shows a submission conflict: %s',
   async (detail) => {
