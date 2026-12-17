@@ -3,33 +3,21 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { fetchJobDetails } from '../api/jobs';
 import { ApplyForm } from '../components/applications/ApplyForm';
-import { formatShortDate } from '../components/jobs/JobCard';
 import { Alert } from '../components/ui/Alert';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
+import { EmptyState } from '../components/ui/EmptyState';
 import { Spinner } from '../components/ui/Spinner';
 import { useAuth } from '../context/AuthContext';
+import { usePageTitle } from '../hooks/usePageTitle';
 import type { Job } from '../types/jobs';
-import { LAST_JOBS_LIST_URL_KEY } from './JobsListPage';
+import { formatShortDate } from '../utils/format';
+import { resolveBackToListingsUrl } from '../utils/navigation';
+import { jobStatusBadge } from '../utils/status';
 
 interface JobDetailsLocationState {
   returnTo?: string;
-}
-
-function resolveBackToListingsUrl(stateReturnTo?: string): string {
-  if (stateReturnTo && stateReturnTo.startsWith('/')) {
-    return stateReturnTo;
-  }
-  try {
-    const stored = window.sessionStorage.getItem(LAST_JOBS_LIST_URL_KEY);
-    if (stored && stored.startsWith('/')) {
-      return stored;
-    }
-  } catch {
-    // Ignore storage unavailability.
-  }
-  return '/';
 }
 
 export function JobDetailsPage() {
@@ -38,10 +26,13 @@ export function JobDetailsPage() {
   const routeState = (location.state as JobDetailsLocationState | null) ?? null;
   const backToListingsUrl = resolveBackToListingsUrl(routeState?.returnTo);
   const { user, token } = useAuth();
+
   const [job, setJob] = useState<Job | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [notFound, setNotFound] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  usePageTitle(job ? job.title : 'Job Details');
 
   const loadJob = useCallback(
     async (signal?: AbortSignal) => {
@@ -86,6 +77,7 @@ export function JobDetailsPage() {
   }, [loadJob]);
 
   const isOwner = Boolean(job && user && user.role === 'Employer' && user.id === job.employer_id);
+  const statusBadge = job ? jobStatusBadge(job.status) : null;
 
   return (
     <div className="page-stack">
@@ -102,17 +94,16 @@ export function JobDetailsPage() {
       ) : null}
 
       {!isLoading && notFound ? (
-        <Card>
-          <div className="empty-state">
-            <h1 className="section-title">Job posting not found</h1>
-            <p className="empty-state__desc">
-              The requested job posting does not exist or the link is no longer valid.
-            </p>
-            <Link to="/" className="btn btn--primary">
+        <EmptyState
+          headingLevel="h1"
+          title="Job posting not found"
+          description="The requested job posting does not exist or is no longer available publicly."
+          action={
+            <Link to={backToListingsUrl} className="btn btn--primary">
               Browse published jobs
             </Link>
-          </div>
-        </Card>
+          }
+        />
       ) : null}
 
       {!isLoading && errorMessage ? (
@@ -130,7 +121,7 @@ export function JobDetailsPage() {
         </Card>
       ) : null}
 
-      {!isLoading && job ? (
+      {!isLoading && job && statusBadge ? (
         <Card>
           <div className="job-detail-header">
             <div className="job-detail-header__main">
@@ -138,11 +129,8 @@ export function JobDetailsPage() {
               <p className="job-detail-company">
                 {job.company_name} · {job.location}
               </p>
-              <div className="job-card__badges" style={{ marginTop: '0.75rem' }}>
-                <Badge
-                  variant={job.status === 'Published' ? 'success' : 'neutral'}
-                  label={job.status}
-                />
+              <div className="job-card__badges job-detail-badges">
+                <Badge variant={statusBadge.variant} label={statusBadge.label} />
                 <Badge variant="neutral" label={job.work_mode} />
                 <Badge variant="neutral" label={job.employment_type} />
               </div>
@@ -164,7 +152,7 @@ export function JobDetailsPage() {
           </div>
 
           {job.status === 'Closed' ? (
-            <div style={{ marginTop: '1.25rem' }}>
+            <div className="section-block--lg">
               <Alert variant="warning" title="This position is closed">
                 This job posting is no longer listed in public search results and is not accepting
                 new applications.
@@ -172,7 +160,7 @@ export function JobDetailsPage() {
             </div>
           ) : null}
 
-          <dl className="detail-list" style={{ marginTop: '1.5rem' }}>
+          <dl className="detail-list section-block--lg">
             <div className="detail-item">
               <dt>Location</dt>
               <dd>{job.location}</dd>

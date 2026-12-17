@@ -1,3 +1,10 @@
+import {
+  AlertTriangleIcon,
+  CheckCircleIcon,
+  DotIcon,
+  XCircleIcon,
+} from './Icons';
+
 export type BadgeVariant = 'success' | 'warning' | 'error' | 'neutral';
 
 interface BadgeProps {
@@ -5,17 +12,23 @@ interface BadgeProps {
   label: string;
 }
 
-const SYMBOLS: Record<BadgeVariant, string> = {
-  success: '✓',
-  warning: '!',
-  error: '✕',
-  neutral: '•',
-};
+function renderBadgeIcon(variant: BadgeVariant) {
+  if (variant === 'success') {
+    return <CheckCircleIcon size={14} />;
+  }
+  if (variant === 'warning') {
+    return <AlertTriangleIcon size={14} />;
+  }
+  if (variant === 'error') {
+    return <XCircleIcon size={14} />;
+  }
+  return <DotIcon size={10} />;
+}
 
 export function Badge({ variant, label }: BadgeProps) {
   return (
     <span className={`badge badge--${variant}`}>
-      <span aria-hidden="true">{SYMBOLS[variant]}</span>
+      {renderBadgeIcon(variant)}
       <span>{label}</span>
     </span>
   );

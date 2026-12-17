@@ -157,6 +157,35 @@ describe('Job postings, search, and employer management workflows', () => {
     expect(screen.getByText('Closed')).toBeInTheDocument();
   });
 
+  it('keeps the employer job list visible when closing a job fails with a server error', async () => {
+    window.localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, 'emp-token');
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      createFetchRouter((url, init) => {
+        if (url === '/api/auth/me') {
+          return jsonResponse(EMPLOYER_USER);
+        }
+        if (url.startsWith('/api/employer/jobs')) {
+          return jsonResponse({ items: [PUBLISHED_JOB], page: 1, page_size: 10, total: 1 });
+        }
+        if (url === '/api/jobs/job-101' && init?.method === 'PATCH') {
+          return jsonResponse({ detail: 'Database temporarily unavailable.' }, 503);
+        }
+        return null;
+      }),
+    );
+
+    renderApp(['/employer/jobs']);
+    const user = userEvent.setup();
+
+    await screen.findByRole('link', { name: 'Distributed Systems Engineer' });
+    await user.click(screen.getByRole('button', { name: /close job/i }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/database temporarily unavailable/i);
+    expect(screen.getByRole('link', { name: 'Distributed Systems Engineer' })).toBeInTheDocument();
+  });
+
   it('validates and publishes a new job posting from the Employer form', async () => {
     window.localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, 'emp-token');
     let createCalled = false;

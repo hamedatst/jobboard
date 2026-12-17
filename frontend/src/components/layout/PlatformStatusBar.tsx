@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError } from '../../api/client';
 import { fetchPlatformHealth, type HealthCheckResult } from '../../api/health';
-import type { HealthState } from '../../types/health';
+import { healthStateBadge } from '../../utils/status';
 import { Alert } from '../ui/Alert';
-import { Badge, type BadgeVariant } from '../ui/Badge';
+import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { Spinner } from '../ui/Spinner';
 
@@ -12,16 +12,6 @@ const SERVICE_ITEMS: Array<{ key: 'identity' | 'jobs' | 'applications'; label: s
   { key: 'jobs', label: 'Jobs' },
   { key: 'applications', label: 'Applications' },
 ];
-
-function stateToBadge(state: HealthState): { variant: BadgeVariant; label: string } {
-  if (state === 'ok') {
-    return { variant: 'success', label: 'Operational' };
-  }
-  if (state === 'degraded') {
-    return { variant: 'warning', label: 'Degraded' };
-  }
-  return { variant: 'error', label: 'Unavailable' };
-}
 
 export function PlatformStatusBar() {
   const [health, setHealth] = useState<HealthCheckResult | null>(null);
@@ -58,9 +48,9 @@ export function PlatformStatusBar() {
   }, [loadHealth]);
 
   const overallBadge = health
-    ? stateToBadge(health.healthy ? 'ok' : health.payload.status)
+    ? healthStateBadge(health.healthy ? 'ok' : health.payload.status)
     : errorMessage
-      ? stateToBadge('unavailable')
+      ? healthStateBadge('unavailable')
       : null;
 
   return (
@@ -86,7 +76,7 @@ export function PlatformStatusBar() {
       </div>
 
       {!isLoading && errorMessage ? (
-        <div style={{ marginTop: '0.75rem' }}>
+        <div className="health-bar__alert">
           <Alert variant="error" title="Backend health unavailable">
             {errorMessage}
           </Alert>
@@ -94,7 +84,7 @@ export function PlatformStatusBar() {
       ) : null}
 
       {!isLoading && health && !health.healthy ? (
-        <div style={{ marginTop: '0.75rem' }}>
+        <div className="health-bar__alert">
           <Alert variant="warning" title="One or more backend services are degraded">
             The API gateway is reachable, but at least one service or PostgreSQL database is
             currently unavailable.
@@ -106,7 +96,7 @@ export function PlatformStatusBar() {
         <ul className="health-bar__services" aria-label="Service health details">
           {SERVICE_ITEMS.map(({ key, label }) => {
             const service = health.payload.services[key];
-            const badge = stateToBadge(service.status);
+            const badge = healthStateBadge(service.status);
             return (
               <li key={key} className="health-bar__service">
                 <span className="health-bar__service-name">{label}</span>

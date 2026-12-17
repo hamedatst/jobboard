@@ -43,15 +43,17 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
   if (allowedRoles && !allowedRoles.includes(user.role)) {
     return (
       <Card>
-        <h1 className="section-title" style={{ marginBottom: '1rem' }}>
-          Access Restricted
-        </h1>
-        <Alert variant="error" title="Insufficient permissions">
-          Your account role ({user.role}) does not have access to this section.
-        </Alert>
-        <p style={{ marginTop: '1rem', marginBottom: 0 }}>
-          <Link to="/account">Return to your account</Link>
-        </p>
+        <div className="form-stack">
+          <h1 className="section-title">Access Restricted</h1>
+          <Alert variant="error" title="Insufficient permissions">
+            Your account role ({user.role}) does not have access to this section.
+          </Alert>
+          <div>
+            <Link to="/account" className="btn btn--secondary">
+              Return to your account
+            </Link>
+          </div>
+        </div>
       </Card>
     );
   }

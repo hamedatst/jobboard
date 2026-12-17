@@ -6,9 +6,12 @@ import { JobCard } from '../components/jobs/JobCard';
 import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
+import { EmptyState } from '../components/ui/EmptyState';
+import { PageHeader } from '../components/ui/PageHeader';
 import { Pagination } from '../components/ui/Pagination';
 import { Spinner } from '../components/ui/Spinner';
 import { useAuth } from '../context/AuthContext';
+import { usePageTitle } from '../hooks/usePageTitle';
 import {
   EMPLOYMENT_TYPES,
   WORK_MODES,
@@ -16,9 +19,9 @@ import {
   type JobListResponse,
   type WorkMode,
 } from '../types/jobs';
+import { saveLastJobsListUrl } from '../utils/navigation';
 
 const DEFAULT_PAGE_SIZE = 10;
-export const LAST_JOBS_LIST_URL_KEY = 'jobboard_last_jobs_list_url';
 
 function parseWorkMode(value: string | null): WorkMode | '' {
   if (value && (WORK_MODES as readonly string[]).includes(value)) {
@@ -40,17 +43,14 @@ function parsePage(value: string | null): number {
 }
 
 export function JobsListPage() {
+  usePageTitle('Browse Jobs');
   const { user } = useAuth();
   const routeLocation = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const currentListUrl = `${routeLocation.pathname}${routeLocation.search}`;
 
   useEffect(() => {
-    try {
-      window.sessionStorage.setItem(LAST_JOBS_LIST_URL_KEY, currentListUrl);
-    } catch {
-      // Ignore storage unavailability in restricted environments.
-    }
+    saveLastJobsListUrl(currentListUrl);
   }, [currentListUrl]);
 
   const activeQ = searchParams.get('q') ?? '';
@@ -183,25 +183,18 @@ export function JobsListPage() {
 
   return (
     <div className="page-stack">
-      <section className="hero hero--row" aria-labelledby="jobs-heading">
-        <div>
-          <h1 id="jobs-heading" className="hero__title">
-            Find Your Next Role
-          </h1>
-          <p className="hero__subtitle">
-            Browse published opportunities from employers. Filter by role, company, location, work
-            mode, or employment type.
-          </p>
-        </div>
-
-        {user?.role === 'Employer' ? (
-          <div>
+      <PageHeader
+        headingId="jobs-heading"
+        title="Find Your Next Role"
+        subtitle="Browse published opportunities from employers. Filter by role, company, location, work mode, or employment type."
+        actions={
+          user?.role === 'Employer' ? (
             <Link to="/employer/jobs/new" className="btn btn--primary">
               Post a Job
             </Link>
-          </div>
-        ) : null}
-      </section>
+          ) : undefined
+        }
+      />
 
       <Card>
         <form
@@ -330,23 +323,21 @@ export function JobsListPage() {
           </div>
 
           {results.items.length === 0 ? (
-            <Card>
-              <div className="empty-state">
-                <h2 className="section-title">
-                  {hasActiveFilters ? 'No matching jobs found' : 'No published jobs yet'}
-                </h2>
-                <p className="empty-state__desc">
-                  {hasActiveFilters
-                    ? 'Try adjusting or clearing your search keywords and filters.'
-                    : 'Check back soon or sign in as an Employer to publish the first opportunity.'}
-                </p>
-                {hasActiveFilters ? (
+            <EmptyState
+              title={hasActiveFilters ? 'No matching jobs found' : 'No published jobs yet'}
+              description={
+                hasActiveFilters
+                  ? 'Try adjusting or clearing your search keywords and filters.'
+                  : 'Check back soon or sign in as an Employer to publish the first opportunity.'
+              }
+              action={
+                hasActiveFilters ? (
                   <Button variant="secondary" onClick={handleClearFilters}>
                     Clear filters
                   </Button>
-                ) : null}
-              </div>
-            </Card>
+                ) : undefined
+              }
+            />
           ) : (
             <div className="job-list">
               {results.items.map((job) => (

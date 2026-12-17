@@ -5,6 +5,8 @@ import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { useAuth } from '../context/AuthContext';
+import { usePageTitle } from '../hooks/usePageTitle';
+import { isValidEmail } from '../utils/validation';
 
 interface LoginLocationState {
   from?: string;
@@ -14,9 +16,8 @@ interface LoginLocationState {
   registeredEmail?: string;
 }
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 export function LoginPage() {
+  usePageTitle('Sign In');
   const { isAuthenticated, isInitializing, login, statusNotice } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -44,7 +45,7 @@ export function LoginPage() {
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
       errors.email = 'Email address is required.';
-    } else if (!EMAIL_PATTERN.test(trimmedEmail)) {
+    } else if (!isValidEmail(trimmedEmail)) {
       errors.email = 'Enter a valid email address.';
     }
     if (!password) {

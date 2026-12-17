@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { Job } from '../../types/jobs';
+import { formatShortDate, truncateText } from '../../utils/format';
+import { jobStatusBadge } from '../../utils/status';
 import { Badge } from '../ui/Badge';
 
 interface JobCardProps {
@@ -10,29 +12,13 @@ interface JobCardProps {
   actions?: ReactNode;
 }
 
-export function formatShortDate(isoValue: string): string {
-  const date = new Date(isoValue);
-  if (Number.isNaN(date.getTime())) {
-    return isoValue;
-  }
-  return date.toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
-}
-
-function truncateDescription(text: string, maxLength = 200): string {
-  if (text.length <= maxLength) {
-    return text;
-  }
-  return `${text.slice(0, maxLength).trimEnd()}…`;
-}
-
 export function JobCard({ job, showStatus = false, returnTo, actions }: JobCardProps) {
   const linkState = returnTo ? { returnTo } : undefined;
+  const statusBadge = jobStatusBadge(job.status);
+  const cardClass = job.status === 'Closed' ? 'card job-card job-card--closed' : 'card job-card';
+
   return (
-    <article className="card job-card">
+    <article className={cardClass}>
       <div className="job-card__header">
         <div className="job-card__heading">
           <h2 className="job-card__title">
@@ -47,17 +33,14 @@ export function JobCard({ job, showStatus = false, returnTo, actions }: JobCardP
 
         <div className="job-card__badges">
           {showStatus ? (
-            <Badge
-              variant={job.status === 'Published' ? 'success' : 'neutral'}
-              label={job.status}
-            />
+            <Badge variant={statusBadge.variant} label={statusBadge.label} />
           ) : null}
           <Badge variant="neutral" label={job.work_mode} />
           <Badge variant="neutral" label={job.employment_type} />
         </div>
       </div>
 
-      <p className="job-card__excerpt">{truncateDescription(job.description)}</p>
+      <p className="job-card__excerpt">{truncateText(job.description)}</p>
 
       <div className="job-card__footer">
         <span className="job-card__date">

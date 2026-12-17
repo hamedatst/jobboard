@@ -7,6 +7,7 @@ import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { Spinner } from '../components/ui/Spinner';
 import { useAuth } from '../context/AuthContext';
+import { usePageTitle } from '../hooks/usePageTitle';
 import {
   EMPLOYMENT_TYPES,
   JOB_STATUSES,
@@ -26,6 +27,8 @@ interface JobFieldErrors {
 export function JobFormPage() {
   const { id } = useParams<{ id?: string }>();
   const isEditMode = Boolean(id);
+  usePageTitle(isEditMode ? 'Edit Job Posting' : 'Create Job Posting');
+
   const { token, user } = useAuth();
   const navigate = useNavigate();
 
@@ -175,9 +178,12 @@ export function JobFormPage() {
           </Link>
         </nav>
         <Card>
-          <Alert variant="error" title="Cannot edit job posting">
-            {loadError}
-          </Alert>
+          <div className="form-stack">
+            <h1 className="section-title">Unable to Edit Job Posting</h1>
+            <Alert variant="error" title="Cannot edit job posting">
+              {loadError}
+            </Alert>
+          </div>
         </Card>
       </div>
     );

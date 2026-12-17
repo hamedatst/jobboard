@@ -6,9 +6,12 @@ import { JobCard } from '../components/jobs/JobCard';
 import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
+import { EmptyState } from '../components/ui/EmptyState';
+import { PageHeader } from '../components/ui/PageHeader';
 import { Pagination } from '../components/ui/Pagination';
 import { Spinner } from '../components/ui/Spinner';
 import { useAuth } from '../context/AuthContext';
+import { usePageTitle } from '../hooks/usePageTitle';
 import type { JobListResponse } from '../types/jobs';
 
 interface EmployerLocationState {
@@ -18,6 +21,7 @@ interface EmployerLocationState {
 const DEFAULT_PAGE_SIZE = 10;
 
 export function EmployerJobsPage() {
+  usePageTitle('Manage Job Postings');
   const { token } = useAuth();
   const location = useLocation();
   const state = (location.state as EmployerLocationState | null) ?? null;
@@ -25,7 +29,8 @@ export function EmployerJobsPage() {
   const [page, setPage] = useState<number>(1);
   const [results, setResults] = useState<JobListResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(state?.statusMessage ?? null);
   const [closingJobId, setClosingJobId] = useState<string | null>(null);
 
@@ -35,7 +40,7 @@ export function EmployerJobsPage() {
         return;
       }
       setIsLoading(true);
-      setErrorMessage(null);
+      setLoadError(null);
       try {
         const data = await fetchEmployerJobs(token, targetPage, DEFAULT_PAGE_SIZE, signal);
         setResults(data);
@@ -44,7 +49,7 @@ export function EmployerJobsPage() {
           return;
         }
         setResults(null);
-        setErrorMessage(
+        setLoadError(
           error instanceof ApiError
             ? error.message
             : 'Unable to load your job postings right now. Please try again.',
@@ -69,7 +74,7 @@ export function EmployerJobsPage() {
       return;
     }
     setClosingJobId(jobId);
-    setErrorMessage(null);
+    setActionError(null);
     setStatusMessage(null);
     try {
       const updated = await updateJob(token, jobId, { status: 'Closed' });
@@ -83,7 +88,7 @@ export function EmployerJobsPage() {
       );
       setStatusMessage(`"${jobTitle}" has been closed and removed from public search results.`);
     } catch (error) {
-      setErrorMessage(
+      setActionError(
         error instanceof ApiError
           ? error.message
           : 'Unable to close this job posting right now. Please try again.',
@@ -95,24 +100,24 @@ export function EmployerJobsPage() {
 
   return (
     <div className="page-stack">
-      <section className="hero hero--row" aria-labelledby="employer-jobs-heading">
-        <div>
-          <h1 id="employer-jobs-heading" className="hero__title">
-            Manage Job Postings
-          </h1>
-          <p className="hero__subtitle">
-            View, edit, and close your published and closed job opportunities.
-          </p>
-        </div>
-
-        <div>
+      <PageHeader
+        headingId="employer-jobs-heading"
+        title="Manage Job Postings"
+        subtitle="View, edit, and close your published and closed job opportunities."
+        actions={
           <Link to="/employer/jobs/new" className="btn btn--primary">
             Post a Job
           </Link>
-        </div>
-      </section>
+        }
+      />
 
       {statusMessage ? <Alert variant="success">{statusMessage}</Alert> : null}
+
+      {actionError ? (
+        <Alert variant="error" title="Action could not be completed">
+          {actionError}
+        </Alert>
+      ) : null}
 
       {isLoading ? (
         <Card>
@@ -120,11 +125,11 @@ export function EmployerJobsPage() {
         </Card>
       ) : null}
 
-      {!isLoading && errorMessage ? (
+      {!isLoading && loadError ? (
         <Card>
           <div className="form-stack">
             <Alert variant="error" title="Could not load employer jobs">
-              {errorMessage}
+              {loadError}
             </Alert>
             <div>
               <Button variant="secondary" onClick={() => void loadEmployerJobs(page)}>
@@ -135,7 +140,7 @@ export function EmployerJobsPage() {
         </Card>
       ) : null}
 
-      {!isLoading && !errorMessage && results ? (
+      {!isLoading && !loadError && results ? (
         <section aria-label="Employer job postings" className="page-stack">
           <div className="results-bar">
             <p className="results-bar__count" role="status" aria-live="polite">
@@ -146,17 +151,15 @@ export function EmployerJobsPage() {
           </div>
 
           {results.items.length === 0 ? (
-            <Card>
-              <div className="empty-state">
-                <h2 className="section-title">No job postings yet</h2>
-                <p className="empty-state__desc">
-                  Publish your first role so candidates can discover and apply to it.
-                </p>
+            <EmptyState
+              title="No job postings yet"
+              description="Publish your first role so candidates can discover and apply to it."
+              action={
                 <Link to="/employer/jobs/new" className="btn btn--primary">
                   Post your first job
                 </Link>
-              </div>
-            </Card>
+              }
+            />
           ) : (
             <div className="job-list">
               {results.items.map((job) => (
@@ -180,7 +183,7 @@ export function EmployerJobsPage() {
                       </Link>
                       {job.status === 'Published' ? (
                         <Button
-                          variant="secondary"
+                          variant="danger"
                           onClick={() => void handleCloseJob(job.id, job.title)}
                           disabled={closingJobId === job.id}
                         >

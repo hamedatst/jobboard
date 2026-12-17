@@ -5,23 +5,13 @@ import { Alert } from '../components/ui/Alert';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
+import { PageHeader } from '../components/ui/PageHeader';
 import { useAuth } from '../context/AuthContext';
-
-function formatTimestamp(isoValue: string): string {
-  const date = new Date(isoValue);
-  if (Number.isNaN(date.getTime())) {
-    return isoValue;
-  }
-  return date.toLocaleString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
+import { usePageTitle } from '../hooks/usePageTitle';
+import { formatDateTime } from '../utils/format';
 
 export function AccountPage() {
+  usePageTitle('Your Account');
   const { user, refreshUser, logout } = useAuth();
   const navigate = useNavigate();
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -66,22 +56,17 @@ export function AccountPage() {
       : 'Candidate accounts can browse published jobs, submit applications, and track the status of their submitted applications.';
 
   return (
-    <div className="form-stack">
-      <section className="hero" aria-labelledby="account-heading" style={{ marginBottom: 0 }}>
-        <h1 id="account-heading" className="hero__title">
-          Your Account
-        </h1>
-        <p className="hero__subtitle">{roleDescription}</p>
-      </section>
+    <div className="page-stack">
+      <PageHeader headingId="account-heading" title="Your Account" subtitle={roleDescription} />
 
       <Card>
         <div className="section-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+          <div className="section-header__group">
             <h2 className="section-title">Account Profile</h2>
             <Badge variant="success" label={user.role} />
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+          <div className="section-header__group">
             <Button
               variant="secondary"
               onClick={() => void handleRefresh()}
@@ -96,7 +81,7 @@ export function AccountPage() {
         </div>
 
         {feedback ? (
-          <div style={{ marginBottom: '1rem' }}>
+          <div className="section-feedback">
             <Alert variant={feedback.variant}>{feedback.text}</Alert>
           </div>
         ) : null}
@@ -117,12 +102,12 @@ export function AccountPage() {
           <div className="detail-item">
             <dt>Registered</dt>
             <dd>
-              <time dateTime={user.created_at}>{formatTimestamp(user.created_at)}</time>
+              <time dateTime={user.created_at}>{formatDateTime(user.created_at)}</time>
             </dd>
           </div>
         </dl>
 
-        <div className="filter-actions" style={{ marginTop: '1.25rem' }}>
+        <div className="filter-actions section-block--lg">
           {user.role === 'Employer' ? (
             <>
               <Link to="/employer/jobs" className="btn btn--primary">

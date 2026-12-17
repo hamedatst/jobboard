@@ -2,32 +2,25 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { fetchCandidateApplications } from '../api/applications';
 import { ApiError } from '../api/client';
-import { formatShortDate } from '../components/jobs/JobCard';
 import { Alert } from '../components/ui/Alert';
-import { Badge, type BadgeVariant } from '../components/ui/Badge';
+import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
+import { EmptyState } from '../components/ui/EmptyState';
+import { ExternalLinkIcon } from '../components/ui/Icons';
+import { PageHeader } from '../components/ui/PageHeader';
 import { Pagination } from '../components/ui/Pagination';
 import { Spinner } from '../components/ui/Spinner';
 import { useAuth } from '../context/AuthContext';
-import type { ApplicationStatus, CandidateApplicationListResponse } from '../types/applications';
+import { usePageTitle } from '../hooks/usePageTitle';
+import type { CandidateApplicationListResponse } from '../types/applications';
+import { formatShortDate } from '../utils/format';
+import { applicationStatusBadge } from '../utils/status';
 
 const DEFAULT_PAGE_SIZE = 10;
 
-export function applicationStatusBadge(status: ApplicationStatus): {
-  variant: BadgeVariant;
-  label: ApplicationStatus;
-} {
-  if (status === 'Reviewed') {
-    return { variant: 'success', label: 'Reviewed' };
-  }
-  if (status === 'Rejected') {
-    return { variant: 'error', label: 'Rejected' };
-  }
-  return { variant: 'neutral', label: 'Submitted' };
-}
-
 export function CandidateApplicationsPage() {
+  usePageTitle('My Applications');
   const { token } = useAuth();
   const [page, setPage] = useState(1);
   const [results, setResults] = useState<CandidateApplicationListResponse | null>(null);
@@ -71,22 +64,16 @@ export function CandidateApplicationsPage() {
 
   return (
     <div className="page-stack">
-      <section className="hero hero--row" aria-labelledby="candidate-apps-heading">
-        <div>
-          <h1 id="candidate-apps-heading" className="hero__title">
-            My Applications
-          </h1>
-          <p className="hero__subtitle">
-            Track the status of every job application you have submitted.
-          </p>
-        </div>
-
-        <div>
+      <PageHeader
+        headingId="candidate-apps-heading"
+        title="My Applications"
+        subtitle="Track the status of every job application you have submitted."
+        actions={
           <Link to="/" className="btn btn--secondary">
             Browse Jobs
           </Link>
-        </div>
-      </section>
+        }
+      />
 
       {isLoading ? (
         <Card>
@@ -119,24 +106,25 @@ export function CandidateApplicationsPage() {
           </div>
 
           {results.items.length === 0 ? (
-            <Card>
-              <div className="empty-state">
-                <h2 className="section-title">No applications yet</h2>
-                <p className="empty-state__desc">
-                  Explore open roles and submit your first application to track it here.
-                </p>
+            <EmptyState
+              title="No applications yet"
+              description="Explore open roles and submit your first application to track it here."
+              action={
                 <Link to="/" className="btn btn--primary">
                   Browse published jobs
                 </Link>
-              </div>
-            </Card>
+              }
+            />
           ) : (
             <div className="job-list">
               {results.items.map((application) => {
                 const badge = applicationStatusBadge(application.status);
                 const jobIsClosed = application.job_status === 'Closed';
+                const cardClass = jobIsClosed
+                  ? 'card job-card job-card--closed'
+                  : 'card job-card';
                 return (
-                  <article key={application.id} className="card job-card">
+                  <article key={application.id} className={cardClass}>
                     <div className="job-card__header">
                       <div className="job-card__heading">
                         <h2 className="job-card__title">
@@ -175,8 +163,11 @@ export function CandidateApplicationsPage() {
                             href={application.resume_url}
                             target="_blank"
                             rel="noopener noreferrer"
+                            className="external-link"
                           >
-                            View submitted résumé link
+                            <span>View submitted résumé link</span>
+                            <ExternalLinkIcon />
+                            <span className="sr-only"> (opens in new tab)</span>
                           </a>
                         ) : (
                           'No résumé URL provided'

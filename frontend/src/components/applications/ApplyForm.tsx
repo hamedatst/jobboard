@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { submitApplication } from '../../api/applications';
 import { ApiError } from '../../api/client';
+import { isValidHttpUrl } from '../../utils/validation';
 import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
@@ -10,15 +11,6 @@ interface ApplyFormProps {
   jobId: string;
   jobTitle: string;
   token: string;
-}
-
-function isValidHttpUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
 }
 
 export function ApplyForm({ jobId, jobTitle, token }: ApplyFormProps) {

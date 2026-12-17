@@ -1,4 +1,10 @@
 import type { ReactNode } from 'react';
+import {
+  AlertTriangleIcon,
+  CheckCircleIcon,
+  InfoCircleIcon,
+  XCircleIcon,
+} from './Icons';
 
 export type AlertVariant = 'error' | 'warning' | 'info' | 'success';
 
@@ -8,22 +14,26 @@ interface AlertProps {
   children: ReactNode;
 }
 
-const ICONS: Record<AlertVariant, string> = {
-  error: '✕',
-  warning: '!',
-  info: 'i',
-  success: '✓',
-};
+function renderAlertIcon(variant: AlertVariant) {
+  if (variant === 'success') {
+    return <CheckCircleIcon size={18} />;
+  }
+  if (variant === 'warning') {
+    return <AlertTriangleIcon size={18} />;
+  }
+  if (variant === 'error') {
+    return <XCircleIcon size={18} />;
+  }
+  return <InfoCircleIcon size={18} />;
+}
 
 export function Alert({ variant, title, children }: AlertProps) {
   const role = variant === 'error' || variant === 'warning' ? 'alert' : 'status';
   return (
     <div className={`alert alert--${variant}`} role={role}>
-      <span aria-hidden="true" style={{ fontWeight: 700, flexShrink: 0 }}>
-        {ICONS[variant]}
-      </span>
-      <div>
-        {title ? <strong style={{ display: 'block', marginBottom: '0.25rem' }}>{title}</strong> : null}
+      <span className="alert__icon">{renderAlertIcon(variant)}</span>
+      <div className="alert__content">
+        {title ? <strong className="alert__title">{title}</strong> : null}
         <div>{children}</div>
       </div>
     </div>

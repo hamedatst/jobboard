@@ -5,16 +5,17 @@ import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { useAuth } from '../context/AuthContext';
+import { usePageTitle } from '../hooks/usePageTitle';
 import type { UserRole } from '../types/auth';
+import { isValidEmail } from '../utils/validation';
 
 interface RegisterLocationState {
   from?: string;
   returnTo?: string;
 }
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 export function RegisterPage() {
+  usePageTitle('Create Account');
   const { isAuthenticated, isInitializing, register } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -42,7 +43,7 @@ export function RegisterPage() {
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
       errors.email = 'Email address is required.';
-    } else if (!EMAIL_PATTERN.test(trimmedEmail)) {
+    } else if (!isValidEmail(trimmedEmail)) {
       errors.email = 'Enter a valid email address.';
     }
     if (!password) {

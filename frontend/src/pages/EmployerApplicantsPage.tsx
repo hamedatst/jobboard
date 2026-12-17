@@ -3,21 +3,25 @@ import { Link, useParams } from 'react-router-dom';
 import { fetchJobApplicants, updateApplicationStatus } from '../api/applications';
 import { ApiError } from '../api/client';
 import { fetchJobDetails } from '../api/jobs';
-import { formatShortDate } from '../components/jobs/JobCard';
 import { Alert } from '../components/ui/Alert';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
+import { EmptyState } from '../components/ui/EmptyState';
+import { ExternalLinkIcon } from '../components/ui/Icons';
+import { PageHeader } from '../components/ui/PageHeader';
 import { Pagination } from '../components/ui/Pagination';
 import { Spinner } from '../components/ui/Spinner';
 import { useAuth } from '../context/AuthContext';
+import { usePageTitle } from '../hooks/usePageTitle';
 import {
   APPLICATION_STATUSES,
   type ApplicationStatus,
   type EmployerApplicationListResponse,
 } from '../types/applications';
 import type { Job } from '../types/jobs';
-import { applicationStatusBadge } from './CandidateApplicationsPage';
+import { formatShortDate } from '../utils/format';
+import { applicationStatusBadge, jobStatusBadge } from '../utils/status';
 
 const DEFAULT_PAGE_SIZE = 10;
 
@@ -31,8 +35,11 @@ export function EmployerApplicantsPage() {
   const [draftStatuses, setDraftStatuses] = useState<Record<string, ApplicationStatus>>({});
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
+
+  usePageTitle(job ? `Applicants — ${job.title}` : 'Job Applicants');
 
   const loadData = useCallback(
     async (targetPage: number, signal?: AbortSignal) => {
@@ -40,7 +47,7 @@ export function EmployerApplicantsPage() {
         return;
       }
       setIsLoading(true);
-      setErrorMessage(null);
+      setLoadError(null);
       try {
         const [applicantsData, jobData] = await Promise.all([
           fetchJobApplicants(token, jobId, targetPage, DEFAULT_PAGE_SIZE, signal),
@@ -58,7 +65,7 @@ export function EmployerApplicantsPage() {
           return;
         }
         setResults(null);
-        setErrorMessage(
+        setLoadError(
           error instanceof ApiError
             ? error.message
             : 'Unable to load applicants for this job right now. Please try again.',
@@ -87,7 +94,7 @@ export function EmployerApplicantsPage() {
       return;
     }
     setUpdatingId(applicationId);
-    setErrorMessage(null);
+    setActionError(null);
     setStatusFeedback(null);
     try {
       const updated = await updateApplicationStatus(token, applicationId, nextStatus);
@@ -101,7 +108,7 @@ export function EmployerApplicantsPage() {
       );
       setStatusFeedback(`Updated ${applicantEmail}’s application status to ${updated.status}.`);
     } catch (error) {
-      setErrorMessage(
+      setActionError(
         error instanceof ApiError
           ? error.message
           : 'Unable to update application status right now. Please try again.',
@@ -111,6 +118,8 @@ export function EmployerApplicantsPage() {
     }
   }
 
+  const jobBadge = job ? jobStatusBadge(job.status) : null;
+
   return (
     <div className="page-stack">
       <nav aria-label="Breadcrumb">
@@ -119,32 +128,33 @@ export function EmployerApplicantsPage() {
         </Link>
       </nav>
 
-      <section className="hero hero--row" aria-labelledby="applicants-heading">
-        <div>
-          <h1 id="applicants-heading" className="hero__title">
-            {job ? `Applicants — ${job.title}` : 'Job Applicants'}
-          </h1>
-          <p className="hero__subtitle">
-            {job
-              ? `${job.company_name} · ${job.location} (${job.status})`
-              : 'Review submitted applications and update candidate review statuses.'}
-          </p>
-        </div>
-
-        {job ? (
-          <div className="job-card__actions">
-            <Badge
-              variant={job.status === 'Published' ? 'success' : 'neutral'}
-              label={job.status}
-            />
-            <Link to={`/employer/jobs/${job.id}/edit`} className="btn btn--secondary">
-              Edit job
-            </Link>
-          </div>
-        ) : null}
-      </section>
+      <PageHeader
+        headingId="applicants-heading"
+        title={job ? `Applicants — ${job.title}` : 'Job Applicants'}
+        subtitle={
+          job
+            ? `${job.company_name} · ${job.location} (${job.status})`
+            : 'Review submitted applications and update candidate review statuses.'
+        }
+        actions={
+          job && jobBadge ? (
+            <>
+              <Badge variant={jobBadge.variant} label={jobBadge.label} />
+              <Link to={`/employer/jobs/${job.id}/edit`} className="btn btn--secondary">
+                Edit job
+              </Link>
+            </>
+          ) : undefined
+        }
+      />
 
       {statusFeedback ? <Alert variant="success">{statusFeedback}</Alert> : null}
+
+      {actionError ? (
+        <Alert variant="error" title="Could not update application status">
+          {actionError}
+        </Alert>
+      ) : null}
 
       {isLoading ? (
         <Card>
@@ -152,11 +162,11 @@ export function EmployerApplicantsPage() {
         </Card>
       ) : null}
 
-      {!isLoading && errorMessage ? (
+      {!isLoading && loadError ? (
         <Card>
           <div className="form-stack">
             <Alert variant="error" title="Could not load applicants">
-              {errorMessage}
+              {loadError}
             </Alert>
             <div>
               <Button variant="secondary" onClick={() => void loadData(page)}>
@@ -167,7 +177,7 @@ export function EmployerApplicantsPage() {
         </Card>
       ) : null}
 
-      {!isLoading && !errorMessage && results ? (
+      {!isLoading && !loadError && results ? (
         <section aria-label="Applicants list" className="page-stack">
           <div className="results-bar">
             <p className="results-bar__count" role="status" aria-live="polite">
@@ -177,14 +187,10 @@ export function EmployerApplicantsPage() {
           </div>
 
           {results.items.length === 0 ? (
-            <Card>
-              <div className="empty-state">
-                <h2 className="section-title">No applicants yet</h2>
-                <p className="empty-state__desc">
-                  Candidates who apply for this job posting will appear here for review.
-                </p>
-              </div>
-            </Card>
+            <EmptyState
+              title="No applicants yet"
+              description="Candidates who apply for this job posting will appear here for review."
+            />
           ) : (
             <div className="job-list">
               {results.items.map((application) => {
@@ -221,8 +227,11 @@ export function EmployerApplicantsPage() {
                             href={application.resume_url}
                             target="_blank"
                             rel="noopener noreferrer"
+                            className="external-link"
                           >
-                            Open résumé link
+                            <span>Open résumé link</span>
+                            <ExternalLinkIcon />
+                            <span className="sr-only"> (opens in new tab)</span>
                           </a>
                         ) : (
                           'No résumé link provided'
