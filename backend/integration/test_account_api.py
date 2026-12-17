@@ -1,6 +1,5 @@
 """Live gateway contract checks for an externally started, disposable stack."""
 
-import os
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from uuid import uuid4
@@ -10,15 +9,11 @@ import pytest
 
 
 @pytest.mark.parametrize("role", ["Candidate", "Employer"])
-def test_account_contract(role):
-    base_url = os.environ.get("JOBBOARD_EVAL_URL")
-    if not base_url:
-        pytest.skip("Set JOBBOARD_EVAL_URL to a disposable running gateway")
-
+def test_account_contract(role, gateway_url):
     email = f"accounts-{uuid4().hex}@example.test"
     password = uuid4().hex
     start = Barrier(2)
-    with httpx.Client(base_url=base_url, timeout=10) as client:
+    with httpx.Client(base_url=gateway_url, timeout=10, trust_env=False) as client:
 
         def register(address):
             start.wait(timeout=10)
@@ -40,6 +35,15 @@ def test_account_contract(role):
         assert set(user) == {"id", "email", "role"}
         assert user["email"] == email and user["role"] == role
 
+        invalid = client.post(
+            "/api/auth/register",
+            json={"email": email, "password": "short", "role": role},
+        )
+        assert invalid.status_code == 422 and "short" not in invalid.text
+        denied = client.post(
+            "/api/auth/login", json={"email": email, "password": "incorrect"}
+        )
+        assert denied.status_code == 401
         logged_in = client.post(
             "/api/auth/login", json={"email": email.upper(), "password": password}
         )
@@ -47,6 +51,12 @@ def test_account_contract(role):
         headers = {"Authorization": f"Bearer {logged_in.json()['access_token']}"}
         assert client.get("/api/auth/me", headers=headers).json() == user
         assert client.get("/api/auth/me").status_code == 401
+        assert (
+            client.get(
+                "/api/auth/me", headers={"Authorization": "Bearer invalid"}
+            ).status_code
+            == 401
+        )
         if role == "Candidate":
             assert client.post("/api/jobs", headers=headers).status_code == 403
         else:

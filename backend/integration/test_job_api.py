@@ -1,38 +1,18 @@
 """Live job lifecycle and search contract for the independent evaluation runner."""
 
-import os
 from uuid import uuid4
 
 import httpx
-import pytest
+
+from integration.support import job_fields, register
 
 
-def register(client, role):
-    credentials = {"email": f"jobs-{uuid4().hex}@example.test", "password": uuid4().hex}
-    response = client.post("/api/auth/register", json={**credentials, "role": role})
-    assert response.status_code == 201
-    token = client.post("/api/auth/login", json=credentials).json()["access_token"]
-    return {"Authorization": f"Bearer {token}"}
-
-
-def test_job_lifecycle_and_search():
-    gateway = os.environ.get("JOBBOARD_EVAL_URL")
-    if not gateway:
-        pytest.skip("Set JOBBOARD_EVAL_URL to a disposable running gateway")
-
-    with httpx.Client(base_url=gateway, timeout=10) as client:
-        owner = register(client, "Employer")
-        other = register(client, "Employer")
-        candidate = register(client, "Candidate")
-        company = f"Studio {uuid4().hex}"
-        fields = {
-            "title": "Systems designer",
-            "company_name": company,
-            "description": "Design and implement accessible applications.",
-            "location": "Ferrara",
-            "work_mode": "Hybrid",
-            "employment_type": "Full-time",
-        }
+def test_job_lifecycle_and_search(gateway_url):
+    with httpx.Client(base_url=gateway_url, timeout=10, trust_env=False) as client:
+        _, owner = register(client, "Employer")
+        _, other = register(client, "Employer")
+        _, candidate = register(client, "Candidate")
+        fields = job_fields()
         assert client.post("/api/jobs", json=fields).status_code == 401
         assert (
             client.post("/api/jobs", json=fields, headers=candidate).status_code == 403
@@ -55,7 +35,7 @@ def test_job_lifecycle_and_search():
             ids.append(response.json()["id"])
 
         filters = {
-            "q": company.upper(),
+            "q": fields["company_name"].upper(),
             "location": "rAr",
             "work_mode": "Hybrid",
             "employment_type": "Full-time",

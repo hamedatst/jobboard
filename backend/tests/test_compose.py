@@ -103,3 +103,31 @@ def test_event_workers_can_reach_broker(topology):
         service = services[owner]
         assert service["environment"]["AMQP_HOST"] == "broker"
         assert set(broker["networks"]).intersection(service["networks"])
+
+
+def test_frontend_reaches_only_gateway_and_gateway_has_no_service_secrets(topology):
+    services = topology["services"]
+    frontend = services["frontend"]
+    gateway = services["gateway"]
+    peers = {
+        name
+        for name, service in services.items()
+        if set(frontend["networks"]).intersection(service["networks"])
+    }
+    assert peers == {"frontend", "gateway"}
+    for service in (frontend, gateway):
+        variables = service.get("environment", {})
+        assert not any(
+            key.startswith(("PG", "AMQP_", "ACCESS_TOKEN_")) for key in variables
+        )
+    for owner in OWNERS:
+        assert set(gateway["networks"]).intersection(services[owner]["networks"])
+        assert services[owner]["build"]["args"]["COMPONENT"] == owner
+
+
+def test_broker_keeps_its_data_on_recreation(topology):
+    broker = topology["services"]["broker"]
+    assert broker.get("hostname")  # RabbitMQ's node name identifies its persisted data.
+    (mount,) = broker["volumes"]
+    assert mount["target"] == "/var/lib/rabbitmq" and mount["type"] == "volume"
+    assert mount["source"] in topology["volumes"]

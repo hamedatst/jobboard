@@ -151,6 +151,42 @@ it('reviews a retained applicant from a closed posting and shows the saved statu
   }
 })
 
+it('preserves the saved review status during an outage and lets the owner retry', async () => {
+  login()
+  vi.stubGlobal('fetch', vi.fn()
+    .mockResolvedValueOnce(account('Employer'))
+    .mockResolvedValueOnce(page([{ ...record, candidate_email: email }], { job_title: job.title }))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ ...record, status: 'Reviewed' })))
+  open('/employer/jobs/job-1/applications')
+  const field = await screen.findByRole<HTMLSelectElement>('combobox', { name: /Application status/ })
+  fireEvent.change(field, { target: { value: 'Reviewed' } })
+  const save = screen.getByRole('button', { name: /Update status/ })
+  fireEvent.click(save)
+  expect((await screen.findByRole('alert')).textContent).toBe('Application services are unavailable. Try again.')
+  expect(screen.getByText('Submitted', { selector: '.review-status' })).toBeTruthy()
+  expect(field.value).toBe('Reviewed')
+  fireEvent.click(save)
+  expect(await screen.findByText('Reviewed', { selector: '.review-status' })).toBeTruthy()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('clears private review data and requires login when a status update returns 401', async () => {
+  login()
+  vi.stubGlobal('fetch', vi.fn()
+    .mockResolvedValueOnce(account('Employer'))
+    .mockResolvedValueOnce(page([{ ...record, candidate_email: email }], { job_title: job.title }))
+    .mockResolvedValueOnce(new Response(null, { status: 401 })))
+  open('/employer/jobs/job-1/applications')
+  fireEvent.change(await screen.findByRole('combobox', { name: /Application status/ }), {
+    target: { value: 'Reviewed' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: /Update status/ }))
+  expect(await screen.findByRole('heading', { name: 'Log in' })).toBeTruthy()
+  expect(sessionStorage.getItem('jobboard.accessToken')).toBeNull()
+  expect(screen.queryByText(letter)).toBeNull()
+})
+
 it('shows paginated candidate tracking including empty and temporary error states', async () => {
   login()
   const fetch = vi.fn<typeof globalThis.fetch>(async (path) => {

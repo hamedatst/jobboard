@@ -10,7 +10,32 @@ import pytest
 from applications import events as consumer
 from identity import events as identity
 from jobs import events as jobs
-from shared.event_worker import CANDIDATE_QUEUE, JOB_CHECKPOINT, QUEUE
+from shared.event_worker import CANDIDATE_QUEUE, JOB_CHECKPOINT, QUEUE, run_worker
+
+
+@pytest.mark.parametrize(
+    "failure", [pika.exceptions.StreamLostError, psycopg.OperationalError]
+)
+def test_worker_reconnects_and_redeclares_queue_after_outage(monkeypatch, failure):
+    stop = Event()
+    monkeypatch.setattr(stop, "wait", Mock())
+    for key in ("AMQP_HOST", "AMQP_USER", "AMQP_PASSWORD"):
+        monkeypatch.setenv(key, "test")
+    connections = [MagicMock(), MagicMock()]
+    monkeypatch.setattr(pika, "BlockingConnection", Mock(side_effect=connections))
+
+    def work(channel, stop_event):
+        if channel is connections[0].__enter__.return_value.channel.return_value:
+            raise failure()
+        stop_event.set()
+
+    run_worker(QUEUE, work, stop)
+    stop.wait.assert_called_once()
+    for connection in connections:
+        channel = connection.__enter__.return_value.channel.return_value
+        channel.queue_declare.assert_called_once_with(
+            queue=QUEUE, durable=True, arguments={"x-queue-type": "classic"}
+        )
 
 
 def test_candidate_publication_survives_failure_and_can_be_replayed(monkeypatch):

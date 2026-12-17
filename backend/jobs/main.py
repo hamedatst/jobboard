@@ -4,6 +4,7 @@ from uuid import UUID
 
 import psycopg
 from fastapi import Depends, Query, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
@@ -21,6 +22,11 @@ app = create_service(
     lifespan=worker_lifespan(Path(__file__).with_name("schema.sql"), publish_events),
 )
 Employer = Annotated[Principal, Depends(require_role(Role.EMPLOYER))]
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid(request: Request, error: RequestValidationError):
+    return JSONResponse({"detail": "Invalid job request"}, status_code=422)
 
 
 @app.exception_handler(psycopg.OperationalError)

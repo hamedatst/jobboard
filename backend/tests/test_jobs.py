@@ -154,6 +154,16 @@ async def test_creation_validation(asgi_client, employer, fields):
 
 
 @pytest.mark.anyio
+async def test_validation_does_not_echo_unexpected_credentials(asgi_client, employer):
+    async with asgi_client(app) as client:
+        response = await client.post(
+            "/api/jobs", json={**FIELDS, "password": "private-test-value"}
+        )
+    assert response.status_code == 422
+    assert "private-test-value" not in response.text
+
+
+@pytest.mark.anyio
 @pytest.mark.parametrize(
     "patch",
     [

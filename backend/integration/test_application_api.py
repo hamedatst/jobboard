@@ -1,31 +1,17 @@
 """Live M4 gateway contract for a disposable independently started stack."""
 
-import os
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from threading import Barrier
 from uuid import uuid4
 
 import httpx
-import pytest
+
+from integration.support import register
 
 
-def register(client, role):
-    credentials = {
-        "email": f"review-{uuid4().hex}@example.test",
-        "password": uuid4().hex,
-    }
-    created = client.post("/api/auth/register", json={**credentials, "role": role})
-    assert created.status_code == 201
-    token = client.post("/api/auth/login", json=credentials).json()["access_token"]
-    return created.json(), {"Authorization": f"Bearer {token}"}
-
-
-def test_application_submission_review_and_retention():
-    url = os.environ.get("JOBBOARD_EVAL_URL")
-    if not url:
-        pytest.skip("Set JOBBOARD_EVAL_URL to a disposable running gateway")
-
-    with httpx.Client(base_url=url, timeout=10) as client:
+def test_application_submission_review_and_retention(gateway_url):
+    with httpx.Client(base_url=gateway_url, timeout=10, trust_env=False) as client:
         _, owner = register(client, "Employer")
         _, other_owner = register(client, "Employer")
         user, candidate = register(client, "Candidate")
@@ -76,7 +62,11 @@ def test_application_submission_review_and_retention():
             application["candidate_id"] == user["id"]
             and application["status"] == "Submitted"
         )
+        assert application["job_id"] == post.json()["id"]
+        assert application["cover_letter"] == data["cover_letter"]
         assert application["resume_url"] == data["resume_url"]
+        for field in ("created_at", "updated_at"):
+            assert datetime.fromisoformat(application[field]).utcoffset() is not None
         assert (
             client.get(
                 track, headers=other_candidate, params={"candidate_id": user["id"]}
@@ -97,6 +87,12 @@ def test_application_submission_review_and_retention():
         ).json()
         assert second_page["items"][0]["candidate_email"] == user["email"]
         status_path = f"/api/applications/{application['id']}/status"
+        assert (
+            client.patch(
+                status_path, json={"status": "Hired"}, headers=owner
+            ).status_code
+            == 422
+        )
         for headers in (candidate, other_owner):
             assert (
                 client.patch(

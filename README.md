@@ -2,7 +2,6 @@
 
 Guests and registered users can browse postings at `/jobs`. Employers can create, edit, and close their postings at `/employer/jobs`. Candidates can apply on a published job’s detail page and track submissions at `/me/applications`. Employers can open **View applicants** on any of their postings to review submissions and update statuses. Registration, login, account details, logout, and service status remain available.
 
-
 ## Configure and start
 
 Install Docker Engine with the current Docker Compose plugin, or Docker Desktop with Compose. The static checks below used Compose 5.8.1. The first build needs registry access for the base images, Python packages, and npm packages. Run these commands from the repository root.
@@ -116,7 +115,7 @@ The two lists use the same page numbering, default size and newest-first orderin
 
 Submission waits up to two seconds for the candidate record and a job checkpoint covering the start of the transaction, then locks the local job row while checking eligibility and inserting. The two PostgreSQL services use the local Compose host clock. A delayed or unavailable feed produces a retryable 503. A closed job and a duplicate submission each return 409 with distinct messages. PostgreSQL enforces one application per job and candidate, the cover-letter bounds, allowed statuses, and foreign keys to both local read models. Closure updates the job projection in place. Both dashboards retain existing applications and the owner can continue reviewing them.
 
-## Sandbox checks
+## Local development checks
 
 Backend checks need Python 3.12 and uv (the image uses 0.13.6). The topology tests also use the Compose CLI to render the configuration. The service tests use in-process ASGI requests, a mocked database connection, and a mocked HTTP transport. They exercise success, dependency failure, recovery, private probe isolation, and routing to the correct owner.
 
@@ -124,6 +123,7 @@ Backend checks need Python 3.12 and uv (the image uses 0.13.6). The topology tes
 cd backend
 uv sync --locked --all-extras
 .venv/bin/python -m pytest -q
+.venv/bin/python -m pytest --collect-only -q integration
 .venv/bin/ruff check .
 .venv/bin/ruff format --check .
 .venv/bin/python -m compileall -q applications gateway identity jobs shared tests integration
@@ -136,6 +136,7 @@ cd frontend   # from the repository root
 npm ci
 npm test
 npm run build
+npm audit
 ```
 
 Validate Compose without a running stack from the repository root.
@@ -146,74 +147,11 @@ docker compose --env-file .env.example config --services
 docker compose --env-file .env.example build --print
 ```
 
-| M4 verification, including M1–M3 regressions | Sandbox result |
-| --- | --- |
-| Backend and Compose topology tests | 135 passed |
-| Ruff lint, format check, Python bytecode compilation | Passed |
-| Frontend component and client tests, including account, job, submission and review workflows | 32 passed |
-| PostgreSQL syntax (pglast, static parsing) | 15 schema statements and 36 distinct service queries parsed, including composed list and update SQL |
-| Strict TypeScript check and Vite production build | Passed. Rollup ignored React Router’s client-module directives when bundling the browser app. |
-| Compose model and build plan | Valid configuration, nine services, five application build targets |
-| Container builds and startup, live database persistence and recovery, live concurrent submissions, ownership, retention, pagination, event delivery and replay, browser smoke and accessibility checks | Deferred to external evaluation |
+## M5 integrated functional evaluation
 
-Base-image availability remains unverified. The M1 sandbox check encountered a registry access restriction on `auth.docker.io`.
+The clean-copy checks passed 140 backend and Compose tests, 34 frontend tests, Ruff lint and formatting, Python compilation, strict TypeScript and the production frontend build. Compose rendered nine services and five image targets. The final npm audit reported zero vulnerabilities. The test tools use Vitest 4.1.12 with React Testing Library and jsdom.
 
-## External smoke procedure
-
-Use a disposable local evaluation project. These steps assume the default host ports.
-
-1. Start the stack using the setup commands. Confirm all nine services are healthy in `docker compose ps`. For RabbitMQ, `docker compose exec -T broker rabbitmq-diagnostics -q check_running` should succeed.
-2. Open the frontend at widths of 320, 375, 768, and 1280 pixels. Confirm the page shows **Connected**, text wraps, and the control stays visible without horizontal scrolling. Tab to **Check again**, verify the focus indicator, and activate it with the keyboard. Use network throttling to observe the checking state. With a screen reader, verify the result is announced.
-3. Run `docker compose stop jobs-db`. Request `/api/health` through the gateway and expect HTTP 503. Activate **Check again** and confirm **Service unavailable**. Run `docker compose start jobs-db` and retry until the endpoint returns 200 and the page shows **Connected**. Repeat for `identity-db` and `applications-db`. The services should recover without an application restart.
-4. To check persistence, insert a marker in the evaluation database, recreate its container, and read it back. For example, run the following against Jobs. Repeat with the corresponding service, role, and database for Identity and Applications.
-
-   ```sh
-   docker compose exec -T jobs-db psql -v ON_ERROR_STOP=1 -U jobs_owner -d jobs \
-     -c 'CREATE TABLE IF NOT EXISTS m1_probe (id integer PRIMARY KEY)' \
-     -c 'INSERT INTO m1_probe VALUES (1) ON CONFLICT DO NOTHING'
-   docker compose up -d --force-recreate --wait jobs-db
-   docker compose exec -T jobs-db psql -U jobs_owner -d jobs -c 'TABLE m1_probe'
-   ```
-
-   The result should contain the stored row with ID 1.
-
-### Accounts smoke procedure
-
-1. On a disposable running stack, use **Register** to create a Candidate, then log in. Check that the account page shows the registered email and role. Refresh and verify that the account is restored. Repeat with an Employer.
-2. Submit a malformed email or a seven-character registration password and check validation. Try registering the first address with different capitalization and verify the duplicate message. Try an incorrect password and verify the login error. Tab through each form and select a role with the keyboard. Repeat the layout checks at 320, 375, 768, and 1280 pixels.
-3. Select **Log out**, navigate Back, and open `/account` directly. The login form should appear and the previous account details should be absent. Verify that session storage no longer contains `jobboard.accessToken`. With a disposable account, a bearer token copied before logout should still work with `/api/auth/me` until expiry.
-4. Recreate Identity and its database with volumes retained. Log in using the original email and password. Run the existing health and database recovery checks above.
-5. The external runner can exercise simultaneous case-variant registration, login, current-user lookup, and cross-role denial through the live gateway. From `backend/` after installing the test dependencies, run the following against the disposable stack. The account tests create randomly named accounts. The job test creates its own accounts and postings. The M4 test submits concurrent applications through the gateway, closes the posting, and checks both dashboards and continued review. All four live test cases were collected in the sandbox for the external runner.
-
-   ```sh
-   JOBBOARD_EVAL_URL=http://localhost:8000 .venv/bin/python -m pytest -q integration
-   ```
-
-### Job and event smoke procedure
-
-Use a disposable stack with the documented volumes. For the M4 upgrade, rebuild Identity, Jobs, Applications and the frontend together using the setup commands above. Keep the existing volumes. The M2/M3 `.env` already contains all required settings.
-
-1. As an Employer, open **My job postings**, choose **Create job**, and publish a valid posting. Try a short description first to check validation. Open the posting, edit its title, and confirm the change appears in public search. As a second Employer, confirm that your dashboard excludes it and a direct edit URL denies access.
-2. As a guest and as a Candidate, use **Find a job**. Combine a mixed-case title/company search, partial location and both enum filters. Check an empty result, clear filters, open a detail page, and return using **Back to jobs**. The live gateway suite above creates 11 matching jobs and checks both pages, sorting, role denial and closure.
-3. Close the job as its owner. Confirm the dashboard retains its Closed status, the public search omits it, and guests cannot open its detail URL. Recreate Jobs and its database while retaining volumes and confirm the owner can still view it.
-4. To check asynchronous recovery, stop `broker` and `applications` on the disposable stack. Create, edit, and close another posting and record its ID. Restart `jobs`, then start `broker` and `applications`. Once delivery catches up, expect a Closed snapshot at revision 3 with the final title and owner, and an empty outbox. Inspect each service’s own database with the commands below.
-
-   ```sh
-   docker compose exec -T applications-db psql -U applications_owner -d applications \
-     -c 'SELECT job_id, employer_id, title, status, revision FROM job_read_model'
-   docker compose exec -T jobs-db psql -U jobs_owner -d jobs -c 'SELECT count(*) FROM job_outbox'
-   ```
-
-5. At 320, 375, 768 and 1280 pixels, check search, details, management and both editor modes. Tab through filters, results, pagination, editing, and the closure confirmation. Verify labels, focus, announcements, long text wrapping, and absence of page-level horizontal overflow.
-
-### Application smoke procedure
-
-1. Publish a job. Open its detail page as a guest and choose **Log in to apply**. Log in as a Candidate and verify that the same job opens with the application form. Try a short cover letter and an invalid URL, then submit a valid letter and résumé link. Confirm that **My applications** shows the title, date and Submitted status.
-2. Revisit the job and submit again. Expect a duplicate message and one stored record. Log in as another Candidate and confirm that their dashboard is empty. The live gateway test includes simultaneous requests using the same account.
-3. As the owning Employer, open **View applicants**. Confirm the email, letter and résumé link. Set Reviewed and verify the candidate dashboard reflects the update on the next visit. As another Employer, try the same applicant URL and verify access is denied.
-4. Close the job. A fresh Candidate submission through the API should receive 409. Confirm existing submissions are still available to the candidate and employer, including after `docker compose restart applications`. Review the retained application and confirm its new status appears in both dashboards.
-5. On the disposable stack, stop the broker before closing another job. Attempt submission after closure and expect a retryable failure during the outage. Start the broker, allow the workers to reconnect, then repeat. Expect a closed-job conflict and no stored application.
-6. Repeat the form and review workflows at 320, 375, 768 and 1280 pixels. Check keyboard navigation, labels, focus, error and success announcements, readable status text, long email and cover-letter wrapping, and the optional résumé link. After logout, directly revisit each protected dashboard and verify it requires login.
+**Deferred to external evaluation** covers clean container startup, the live API, database persistence and outage recovery, durable event replay and real-browser workflows. Seven live tests are available to the independent runner. The browser smoke procedure covers registration through application review, closure and logout. Run the tests on a disposable Compose project because they stop services and recreate containers with their volumes retained. The runbook gives the commands, expected observations and known timing assumptions. [M5 evaluation and browser smoke procedure](docs/M5-evaluation.md)
 
 ## Frontend quality and milestone limits
 
@@ -223,6 +161,6 @@ The account pages use the same typography, palette, and panel layout as service 
 
 The job pages share labeled controls, visible keyboard focus, job metadata, loading and retry states, and pagination controls. Search filters and editor fields stack on small viewports. The editor sends only changed values. Closing requires an inline confirmation, and the dashboard displays the resulting status in text. The M3 frontend uses the existing React, TypeScript, Router and CSS stack.
 
-The candidate form preserves input on failure and announces successful submission on the tracking dashboard. Applicant cards show status in text, preserve line breaks in cover letters, and offer a labeled status selector for each candidate. The selected status is displayed after a successful server response. Protected pages reuse the session guard, and application lists reuse the loading, retry and pagination controls. Component tests cover form validation, submission conflicts, guest login and return, role-restricted navigation, and reviewing a closed posting. Real-browser visual, keyboard and assistive-technology checks are deferred to external evaluation.
+The candidate form preserves input on failure and announces successful submission on the tracking dashboard. Applicant cards show status in text, preserve line breaks in cover letters, and offer a labeled status selector for each candidate. The selected status is displayed after a successful server response. Protected pages reuse the session guard, and application lists reuse the loading, retry and pagination controls. Component tests cover form validation, submission conflicts, guest login and return, role-restricted navigation, and reviewing a closed posting. The M5 browser procedure covers visual, keyboard and assistive-technology checks. M6 provides the comprehensive frontend assessment.
 
 Requirements and architecture are specified in [docs/SRS.md](docs/SRS.md) and [docs/architecture-microservices.md](docs/architecture-microservices.md).
