@@ -96,7 +96,9 @@ class _IntegratedStack:
         self.identity_app: FastAPI | None = None
         self.jobs_app: FastAPI | None = None
         self.applications_app: FastAPI | None = None
+        self.identity_engine: Engine | None = None
         self.jobs_engine: Engine | None = None
+        self.applications_engine: Engine | None = None
         self.delivered_raw_events: list[bytes] = []
 
     def start(self) -> TestClient:
@@ -115,7 +117,9 @@ class _IntegratedStack:
         identity_engine = _make_engine("identity.db", self._identity_mod.base)
         jobs_engine = _make_engine("jobs.db", self._jobs_mod.base)
         applications_engine = _make_engine("applications.db", self._applications_mod.base)
+        self.identity_engine = identity_engine
         self.jobs_engine = jobs_engine
+        self.applications_engine = applications_engine
 
         identity_app = self._identity_mod.create_app(
             settings=self._identity_mod.settings_cls(
@@ -416,25 +420,61 @@ def test_complete_srs_evaluation_scenarios_restart_persistence_and_db_recovery(
                 stack.applications_app.state.event_projector.handle_raw_message(raw_event) is False
             )
 
-        # 11. Temporary database outage -> /api/health returns 503 -> recovers to 200 without loss
+        # 11. Temporary database outage across all three service DBs ->
+        # /api/health and DB-dependent requests return 503, then recover to 200 without loss
+        assert stack.identity_engine is not None
         assert stack.jobs_engine is not None
-        original_connect = stack.jobs_engine.connect
+        assert stack.applications_engine is not None
         db_outage = True
 
-        def flaky_connect(*args, **kwargs):
-            if db_outage:
-                raise OperationalError("SELECT 1", {}, Exception("database stopped"))
-            return original_connect(*args, **kwargs)
+        for engine in (stack.identity_engine, stack.jobs_engine, stack.applications_engine):
+            original_connect = engine.connect
 
-        monkeypatch.setattr(stack.jobs_engine, "connect", flaky_connect)
+            def _make_flaky(orig):
+                def flaky_connect(*args, **kwargs):
+                    if db_outage:
+                        raise OperationalError("SELECT 1", {}, Exception("database stopped"))
+                    return orig(*args, **kwargs)
+
+                return flaky_connect
+
+            monkeypatch.setattr(engine, "connect", _make_flaky(original_connect))
+
         degraded_health = client.get("/api/health")
         assert degraded_health.status_code == 503
+        assert degraded_health.json()["services"]["identity"]["database"] == "unavailable"
         assert degraded_health.json()["services"]["jobs"]["database"] == "unavailable"
+        assert degraded_health.json()["services"]["applications"]["database"] == "unavailable"
 
+        # Database-dependent endpoints return HTTP 503 (never 500) during outage
+        assert client.get("/api/jobs").status_code == 503
+        assert client.get("/api/me/applications", headers=cand_headers).status_code == 503
+        assert (
+            client.patch(
+                f"/api/applications/{app_id}/status",
+                json={"status": "Rejected"},
+                headers=owner_headers,
+            ).status_code
+            == 503
+        )
+        assert client.get("/api/auth/me", headers=cand_headers).status_code == 503
+
+        # Recovery restores 200 health and all persisted operations without data loss
         db_outage = False
         recovered_health = client.get("/api/health")
         assert recovered_health.status_code == 200
         assert recovered_health.json()["status"] == "ok"
+        assert client.get("/api/jobs").status_code == 200
         assert client.get("/api/employer/jobs", headers=owner_headers).json()["total"] == 1
+        assert client.get("/api/me/applications", headers=cand_headers).json()["total"] == 1
+        assert (
+            client.patch(
+                f"/api/applications/{app_id}/status",
+                json={"status": "Rejected"},
+                headers=owner_headers,
+            ).status_code
+            == 200
+        )
+        assert client.get("/api/auth/me", headers=cand_headers).status_code == 200
     finally:
         stack.stop()

@@ -1,8 +1,11 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, status
+from fastapi.responses import JSONResponse
 from sqlalchemy import Engine
+from sqlalchemy.exc import DisconnectionError, InterfaceError, OperationalError
+from sqlalchemy.exc import TimeoutError as SQLAlchemyTimeoutError
 
 from app.api.applications import router as applications_router
 from app.api.health import router as health_router
@@ -74,6 +77,23 @@ def create_app(
         version="0.1.0",
         lifespan=lifespan,
     )
+
+    def _handle_db_unavailable(request: Request, _exc: Exception) -> JSONResponse:
+        if hasattr(request.app.state, "engine"):
+            request.app.state.engine.dispose()
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={"detail": "Database temporarily unavailable. Please try again shortly."},
+        )
+
+    for exc_type in (
+        OperationalError,
+        InterfaceError,
+        DisconnectionError,
+        SQLAlchemyTimeoutError,
+    ):
+        app.add_exception_handler(exc_type, _handle_db_unavailable)
+
     app.include_router(health_router)
     app.include_router(applications_router)
     return app
