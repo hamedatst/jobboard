@@ -104,6 +104,8 @@ describe('Application submission, tracking, and employer review workflows', () =
       screen.getByText(/cover letter must be between 20 and 1,000 characters/i),
     ).toBeInTheDocument();
     expect(screen.getByText(/enter a valid absolute http:\/\/ or https:\/\/ url/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/cover letter/i)).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText(/cover letter/i)).toHaveFocus();
     expect(submittedBodies).toHaveLength(0);
 
     // Valid submission succeeds

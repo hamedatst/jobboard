@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { Alert } from '../components/ui/Alert';
@@ -30,6 +30,9 @@ export function LoginPage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
+  const emailInputRef = useRef<HTMLInputElement>(null);
+  const passwordInputRef = useRef<HTMLInputElement>(null);
+
   if (!isInitializing && isAuthenticated) {
     return (
       <Navigate
@@ -52,7 +55,15 @@ export function LoginPage() {
       errors.password = 'Password is required.';
     }
     setFieldErrors(errors);
-    return Object.keys(errors).length === 0;
+    if (errors.email) {
+      emailInputRef.current?.focus();
+      return false;
+    }
+    if (errors.password) {
+      passwordInputRef.current?.focus();
+      return false;
+    }
+    return true;
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -107,6 +118,7 @@ export function LoginPage() {
                 Email address
               </label>
               <input
+                ref={emailInputRef}
                 id="login-email"
                 name="email"
                 type="email"
@@ -130,6 +142,7 @@ export function LoginPage() {
                 Password
               </label>
               <input
+                ref={passwordInputRef}
                 id="login-password"
                 name="password"
                 type="password"

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { createJob, fetchJobDetails, updateJob } from '../api/jobs';
@@ -45,6 +45,11 @@ export function JobFormPage() {
   const [fieldErrors, setFieldErrors] = useState<JobFieldErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
+  const titleRef = useRef<HTMLInputElement>(null);
+  const companyRef = useRef<HTMLInputElement>(null);
+  const locationRef = useRef<HTMLInputElement>(null);
+  const descriptionRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (!isEditMode || !id) {
@@ -110,7 +115,23 @@ export function JobFormPage() {
     }
 
     setFieldErrors(errors);
-    return Object.keys(errors).length === 0;
+    if (errors.title) {
+      titleRef.current?.focus();
+      return false;
+    }
+    if (errors.company_name) {
+      companyRef.current?.focus();
+      return false;
+    }
+    if (errors.location) {
+      locationRef.current?.focus();
+      return false;
+    }
+    if (errors.description) {
+      descriptionRef.current?.focus();
+      return false;
+    }
+    return true;
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -223,6 +244,7 @@ export function JobFormPage() {
                   Job title
                 </label>
                 <input
+                  ref={titleRef}
                   id="job-title"
                   name="title"
                   type="text"
@@ -251,6 +273,7 @@ export function JobFormPage() {
                     Company name
                   </label>
                   <input
+                    ref={companyRef}
                     id="job-company"
                     name="company_name"
                     type="text"
@@ -280,6 +303,7 @@ export function JobFormPage() {
                     Location
                   </label>
                   <input
+                    ref={locationRef}
                     id="job-location"
                     name="location"
                     type="text"
@@ -377,6 +401,7 @@ export function JobFormPage() {
                   Description
                 </label>
                 <textarea
+                  ref={descriptionRef}
                   id="job-description"
                   name="description"
                   rows={7}

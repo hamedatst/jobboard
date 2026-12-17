@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { Alert } from '../components/ui/Alert';
@@ -28,6 +28,9 @@ export function RegisterPage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
+  const emailInputRef = useRef<HTMLInputElement>(null);
+  const passwordInputRef = useRef<HTMLInputElement>(null);
+
   if (!isInitializing && isAuthenticated) {
     return (
       <Navigate
@@ -52,7 +55,15 @@ export function RegisterPage() {
       errors.password = 'Password must be at least 8 characters long.';
     }
     setFieldErrors(errors);
-    return Object.keys(errors).length === 0;
+    if (errors.email) {
+      emailInputRef.current?.focus();
+      return false;
+    }
+    if (errors.password) {
+      passwordInputRef.current?.focus();
+      return false;
+    }
+    return true;
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -112,6 +123,7 @@ export function RegisterPage() {
                 Email address
               </label>
               <input
+                ref={emailInputRef}
                 id="register-email"
                 name="email"
                 type="email"
@@ -135,6 +147,7 @@ export function RegisterPage() {
                 Password
               </label>
               <input
+                ref={passwordInputRef}
                 id="register-password"
                 name="password"
                 type="password"

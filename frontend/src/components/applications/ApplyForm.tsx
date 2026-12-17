@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { submitApplication } from '../../api/applications';
 import { ApiError } from '../../api/client';
@@ -23,6 +23,9 @@ export function ApplyForm({ jobId, jobTitle, token }: ApplyFormProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
+  const coverLetterRef = useRef<HTMLTextAreaElement>(null);
+  const resumeUrlRef = useRef<HTMLInputElement>(null);
+
   function validate(): boolean {
     const errors: { cover_letter?: string; resume_url?: string } = {};
     const trimmedLetter = coverLetter.trim();
@@ -35,7 +38,15 @@ export function ApplyForm({ jobId, jobTitle, token }: ApplyFormProps) {
       errors.resume_url = 'Enter a valid absolute http:// or https:// URL, or leave blank.';
     }
     setFieldErrors(errors);
-    return Object.keys(errors).length === 0;
+    if (errors.cover_letter) {
+      coverLetterRef.current?.focus();
+      return false;
+    }
+    if (errors.resume_url) {
+      resumeUrlRef.current?.focus();
+      return false;
+    }
+    return true;
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -103,6 +114,7 @@ export function ApplyForm({ jobId, jobTitle, token }: ApplyFormProps) {
               Cover letter
             </label>
             <textarea
+              ref={coverLetterRef}
               id="apply-cover-letter"
               name="cover_letter"
               rows={5}
@@ -132,6 +144,7 @@ export function ApplyForm({ jobId, jobTitle, token }: ApplyFormProps) {
               Résumé URL (optional)
             </label>
             <input
+              ref={resumeUrlRef}
               id="apply-resume-url"
               name="resume_url"
               type="url"

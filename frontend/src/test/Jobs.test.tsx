@@ -219,6 +219,8 @@ describe('Job postings, search, and employer management workflows', () => {
     expect(
       screen.getByText(/description must be between 30 and 5,000 characters/i),
     ).toBeInTheDocument();
+    expect(screen.getByLabelText(/job title/i)).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText(/job title/i)).toHaveFocus();
 
     await user.clear(screen.getByLabelText(/job title/i));
     await user.type(screen.getByLabelText(/job title/i), 'Distributed Systems Engineer');

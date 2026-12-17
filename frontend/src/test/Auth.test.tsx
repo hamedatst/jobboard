@@ -55,6 +55,8 @@ describe('Accounts and access workflows', () => {
 
     expect(screen.getByText(/enter a valid email address/i)).toBeInTheDocument();
     expect(screen.getByText(/must be at least 8 characters long/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/email address/i)).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText(/email address/i)).toHaveFocus();
     expect(registerCalls).toHaveLength(0);
 
     await user.clear(screen.getByLabelText(/email address/i));
