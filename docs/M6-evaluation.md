@@ -30,7 +30,7 @@ The new dependencies are development tools. `axe-core` runs structural accessibi
 
 ## Responsive and contrast checks
 
-The following are source-level results from the compiled CSS at a 16 px root font size. The content width allows for the fluid outer gutters.
+The final check inspected the grid declarations in Vite’s production CSS at 320, 375, 768 and 1280 px, using a 16 px root font size. The search layout, home search form, job editor and dashboard lists selected the expected column counts at all four widths. The content widths below are calculated from the fluid outer gutters.
 
 | Viewport | Content width | Search and forms | Dashboards |
 | --- | --- | --- | --- |
@@ -49,6 +49,7 @@ Run the development checks from the directories specified in the [README](../REA
 | --- | --- |
 | `npm ci`, `npm audit` | Locked frontend installation succeeded. The audit reported zero vulnerabilities. |
 | `npm test` | 53 passed. This includes 13 route/role accessibility cases, landing search and focus, password visibility, palette contrast, and the M2–M5 workflow regressions. |
+| `npm test -- src/applications/ApplicationFlow.test.tsx -t 'restores the filtered second results page'` | M5-04 also passed in isolation. After registration and login, the candidate sees the original job and application form. **Back to jobs** restores all four filter values, the original posting and **Page 2 of 2**. |
 | `npm run build` | Strict TypeScript and the Vite production build passed on Node 22.24.0. Rollup emitted two non-fatal React Router module-directive warnings. |
 | `uv sync --locked --all-extras`, `python -m pytest -q` | Python dependency check succeeded. All 140 backend and Compose tests passed. |
 | `ruff check .`, `ruff format --check .`, `python -m compileall` | Backend lint, format and bytecode compilation passed. |
