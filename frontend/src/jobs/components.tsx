@@ -10,14 +10,13 @@ export function JobMeta({ job }: { job: Job }) {
   )
 }
 
-export function PostedDate({ job }: { job: Job }) {
+export function CompanyName({ name }: { name: string }) {
   return (
-    <time dateTime={job.created_at}>
-      {new Date(job.created_at).toLocaleDateString(undefined, {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      })}
-    </time>
+    <p className="company">
+      <span className="company-mark" aria-hidden="true">
+        {Array.from(name.trim())[0]}
+      </span>
+      {name}
+    </p>
   )
 }

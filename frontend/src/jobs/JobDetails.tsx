@@ -1,8 +1,9 @@
+import { LoadError, LoadingMessage } from '../shared/Feedback'
+import { RecordDate, StatusLabel } from '../shared/RecordMeta'
 import { useEffect } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import type { Job } from './api'
-import { LoadError } from '../shared/ListControls'
-import { JobMeta, PostedDate } from './components'
+import { CompanyName, JobMeta } from './components'
 import { useJobs } from './useJobs'
 
 import type { Session } from '../accounts/useSession'
@@ -26,17 +27,17 @@ export function JobDetails({ session }: { session: Session }) {
         <Link to={{ pathname: '/jobs', search }}>Back to jobs</Link>
       )}
       {result.state !== 'ready' && <h1>Job details</h1>}
-      {result.state === 'loading' && <p role="status">Loading posting…</p>}
+      {result.state === 'loading' && <LoadingMessage>Loading posting…</LoadingMessage>}
       {result.state === 'error' && <LoadError message={result.message} retry={reload} />}
       {result.state === 'ready' && (
         <>
           <div className="detail-summary">
-            <p className="company">{result.data.company_name}</p>
+            <CompanyName name={result.data.company_name} />
             <h1>{result.data.title}</h1>
-            {result.data.status === 'Closed' && <p className="job-status">Closed</p>}
+            {result.data.status === 'Closed' && <StatusLabel status="Closed" />}
             <JobMeta job={result.data} />
             <p>
-              Posted <PostedDate job={result.data} />
+              Posted <RecordDate value={result.data.created_at} />
             </p>
           </div>
           <h2>Job description</h2>
@@ -49,7 +50,7 @@ export function JobDetails({ session }: { session: Session }) {
             </p>
           )}
           {result.data.status === 'Published' && token && session.lookup.status === 'checking' && (
-            <p role="status">Loading your account…</p>
+            <LoadingMessage>Loading your account…</LoadingMessage>
           )}
           {result.data.status === 'Published' &&
             token &&

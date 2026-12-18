@@ -14,7 +14,6 @@ export type Application = {
 }
 export type TrackedApplication = Application & { job_title: string }
 export type Applicant = Application & { candidate_email: string }
-export type Page<T> = { items: T[]; page: number; page_size: number; total: number }
 
 export const applicationRequest = createClient(
   {

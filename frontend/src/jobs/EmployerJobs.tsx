@@ -1,9 +1,12 @@
-import { useState } from 'react'
+import { LoadError, LoadingMessage } from '../shared/Feedback'
+import { Pagination } from '../shared/Pagination'
+import { StatusLabel } from '../shared/RecordMeta'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useOutletContext, useSearchParams } from 'react-router-dom'
 import type { RoleAccess } from '../accounts/RoleArea'
+import { CloseJobAction } from './CloseJobAction'
 import type { JobPage } from './api'
-import { LoadError, Pagination } from '../shared/ListControls'
-import { JobMeta } from './components'
+import { CompanyName, JobMeta } from './components'
 import { useJobMutation, useJobs } from './useJobs'
 
 export function EmployerJobs() {
@@ -11,11 +14,15 @@ export function EmployerJobs() {
   const [params] = useSearchParams()
   const { state } = useLocation()
   const [notice, setNotice] = useState<string>(state?.notice ?? '')
+  const noticeRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (notice) noticeRef.current?.focus()
+  }, [notice])
   const [confirmId, setConfirmId] = useState('')
   const mutation = useJobMutation(token, logout)
   const { result, reload } = useJobs<JobPage>(`/employer/jobs?${params}`, token, logout)
   return (
-    <section className="jobs-page">
+    <section className="jobs-page dashboard">
       <div className="page-heading">
         <h1>My job postings</h1>
         <Link className="button-link" to="new">
@@ -23,7 +30,7 @@ export function EmployerJobs() {
         </Link>
       </div>
       {notice && (
-        <p className="notice" role="status">
+        <p ref={noticeRef} tabIndex={-1} className="notice" role="status">
           {notice}
         </p>
       )}
@@ -32,7 +39,7 @@ export function EmployerJobs() {
           {mutation.error}
         </p>
       )}
-      {result.state === 'loading' && <p role="status">Loading your postings…</p>}
+      {result.state === 'loading' && <LoadingMessage>Loading your postings…</LoadingMessage>}
       {result.state === 'error' && <LoadError message={result.message} retry={reload} />}
       {result.state === 'ready' && (
         <>
@@ -45,8 +52,8 @@ export function EmployerJobs() {
             {result.data.items.map((job) => (
               <li className="job-card" key={job.id}>
                 <div className="list-heading">
-                  <p className="company">{job.company_name}</p>
-                  <span className={`job-status ${job.status.toLowerCase()}`}>{job.status}</span>
+                  <CompanyName name={job.company_name} />
+                  <StatusLabel status={job.status} />
                 </div>
                 <h2>
                   <Link to={`/jobs/${job.id}`} state={{ fromEmployer: true }}>
@@ -61,42 +68,25 @@ export function EmployerJobs() {
                   <Link to={`${job.id}/edit`}>
                     Edit job<span className="sr-only"> {job.title}</span>
                   </Link>
-                  {job.status === 'Published' &&
-                    (confirmId === job.id ? (
-                      <>
-                        <span>Remove this job from public search?</span>
-                        <button
-                          disabled={mutation.busy}
-                          onClick={() =>
-                            mutation.save(`/jobs/${job.id}`, 'PATCH', { status: 'Closed' }, () => {
-                              setConfirmId('')
-                              setNotice(`Closed “${job.title}”.`)
-                              reload()
-                            })
-                          }
-                        >
-                          {mutation.busy ? 'Closing…' : 'Confirm closure'}
-                        </button>
-                        <button
-                          className="secondary"
-                          disabled={mutation.busy}
-                          onClick={() => setConfirmId('')}
-                        >
-                          Keep published
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        className="secondary"
-                        disabled={mutation.busy}
-                        onClick={() => {
-                          setConfirmId(job.id)
-                          setNotice('')
-                        }}
-                      >
-                        Close job<span className="sr-only"> {job.title}</span>
-                      </button>
-                    ))}
+                  {job.status === 'Published' && (
+                    <CloseJobAction
+                      title={job.title}
+                      confirming={confirmId === job.id}
+                      busy={mutation.busy}
+                      onOpen={() => {
+                        setConfirmId(job.id)
+                        setNotice('')
+                      }}
+                      onCancel={() => setConfirmId('')}
+                      onConfirm={() =>
+                        mutation.save(`/jobs/${job.id}`, 'PATCH', { status: 'Closed' }, () => {
+                          setConfirmId('')
+                          setNotice(`Closed “${job.title}”.`)
+                          reload()
+                        })
+                      }
+                    />
+                  )}
                 </div>
               </li>
             ))}

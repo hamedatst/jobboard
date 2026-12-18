@@ -1,3 +1,4 @@
+import type { Page } from '../shared/Pagination'
 import { createClient } from '../shared/resourceApi'
 
 export const workModes = ['Remote', 'Hybrid', 'On-site'] as const
@@ -18,7 +19,7 @@ export type Job = JobFields & {
   created_at: string
   updated_at: string
 }
-export type JobPage = { items: Job[]; total: number; page: number; page_size: number }
+export type JobPage = Page<Job>
 
 export const jobsRequest = createClient(
   {

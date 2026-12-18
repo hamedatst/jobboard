@@ -1,7 +1,7 @@
+import { LoadError, LoadingMessage } from '../shared/Feedback'
 import { type FormEvent } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { employmentTypes, workModes, type Job } from './api'
-import { LoadError } from '../shared/ListControls'
 import type { RoleAccess } from '../accounts/RoleArea'
 import { useJobMutation, useJobs } from './useJobs'
 
@@ -47,7 +47,7 @@ function JobForm({ access, job }: { access: RoleAccess; job?: Job }) {
   }
 
   return (
-    <form className="posting-form" onSubmit={submit}>
+    <form className="posting-form" onSubmit={submit} aria-busy={mutation.busy}>
       {textFields.map(({ name, label, min, max }) => {
         const props = {
           name,
@@ -116,7 +116,7 @@ function EditExisting({ id, access }: { id: string; access: RoleAccess }) {
     access.token,
     access.logout,
   )
-  if (result.state === 'loading') return <p role="status">Loading posting…</p>
+  if (result.state === 'loading') return <LoadingMessage>Loading posting…</LoadingMessage>
   if (result.state === 'error') return <LoadError message={result.message} retry={reload} />
   if (result.data.employer_id !== access.userId)
     return <p role="alert">This posting belongs to another employer.</p>

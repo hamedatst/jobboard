@@ -117,7 +117,9 @@ it('publishes a job, saves only changed fields and confirms closure', async () =
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
   expect(await screen.findByText('Job posting updated.')).toBeTruthy()
   fireEvent.click(await screen.findByRole('button', { name: /Close job/ }))
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Keep published' }))
   fireEvent.click(screen.getByRole('button', { name: 'Keep published' }))
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /Close job/ }))
   expect(writes).toEqual([fields, { title: 'Senior designer' }])
   fireEvent.click(screen.getByRole('button', { name: /Close job/ }))
   fireEvent.click(screen.getByRole('button', { name: 'Confirm closure' }))
@@ -187,4 +189,27 @@ it('validates trimmed editor fields and preserves edits when a save fails', asyn
     'Job services are unavailable. Try again.',
   )
   expect(title.value).toBe('New position')
+})
+
+it('explains an empty filtered search and offers a way back to all openings', async () => {
+  vi.stubGlobal('fetch', vi.fn()
+    .mockResolvedValueOnce(page([]))
+    .mockResolvedValueOnce(page([job])))
+  open('/jobs?location=absent')
+  expect(await screen.findByText(/No jobs match these filters/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('link', { name: 'Clear filters' }))
+  expect(await screen.findByRole('link', { name: job.title })).toBeTruthy()
+  expect(screen.getByLabelText('Location')).toHaveProperty('value', '')
+})
+
+it('recovers from an out-of-range results page while retaining the search', async () => {
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(page([], 11, 9))
+    .mockResolvedValueOnce(page([job], 11, 2))
+  vi.stubGlobal('fetch', fetcher)
+  open('/jobs?q=Studio&page=9')
+  expect(await screen.findByText('Page 9 is outside these results.')).toBeTruthy()
+  fireEvent.click(screen.getByRole('link', { name: 'Previous page' }))
+  expect(await screen.findByText('Page 2 of 2')).toBeTruthy()
+  expect(fetcher.mock.lastCall?.[0]).toBe('/api/jobs?q=Studio&page=2')
 })
