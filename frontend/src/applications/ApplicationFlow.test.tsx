@@ -94,6 +94,48 @@ it('returns a guest to their job after login, validates inputs, submits, and sho
   expect(writes).toEqual([{ cover_letter: letter, resume_url: null }])
 })
 
+it('marks both invalid application fields and focuses the first remaining error', async () => {
+  login()
+  const fetcher = vi.fn<typeof fetch>(async path => {
+    if (path === '/api/auth/me') return account('Candidate')
+    if (path === '/api/jobs/job-1') return Response.json(job)
+    if (path === '/api/jobs/job-1/applications') return Response.json(record, { status: 201 })
+    if (String(path).startsWith('/api/me/applications')) return page([])
+    throw new Error('Unexpected request')
+  })
+  vi.stubGlobal('fetch', fetcher)
+  open('/jobs/job-1')
+  const cover = await screen.findByLabelText<HTMLTextAreaElement>('Cover letter')
+  const resume = screen.getByLabelText<HTMLInputElement>('Résumé URL (optional)')
+  const submit = screen.getByRole('button', { name: 'Submit application' })
+  fireEvent.change(cover, { target: { value: 'short' } })
+  fireEvent.change(resume, { target: { value: 'ftp://example.test/work' } })
+  fireEvent.click(submit)
+  expect(document.activeElement).toBe(cover)
+  const letterError = screen.getByText('Enter a cover letter of 20 to 1,000 characters.')
+  const urlError = screen.getByText('Use a complete HTTP or HTTPS URL.')
+  for (const [field, error] of [[cover, letterError], [resume, urlError]]) {
+    expect(field.getAttribute('aria-invalid')).toBe('true')
+    expect(field.getAttribute('aria-describedby')?.split(' ')).toContain(error.id)
+  }
+  fireEvent.change(cover, { target: { value: 'still short' } })
+  expect(cover.getAttribute('aria-invalid')).toBe('true')
+  fireEvent.change(cover, { target: { value: letter } })
+  expect(cover.getAttribute('aria-invalid')).toBeNull()
+  expect(cover.getAttribute('aria-describedby')).toBe('letter-hint')
+  expect(letterError.isConnected).toBe(false)
+  fireEvent.click(submit)
+  expect(document.activeElement).toBe(resume)
+  expect(resume.getAttribute('aria-invalid')).toBe('true')
+  expect(fetcher.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
+  fireEvent.change(resume, { target: { value: record.resume_url } })
+  expect(resume.getAttribute('aria-describedby')).toBe('resume-hint')
+  expect(urlError.isConnected).toBe(false)
+  fireEvent.click(submit)
+  expect(await screen.findByText('Application submitted.')).toBeTruthy()
+  expect(fetcher.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1)
+})
+
 it('restores the filtered second results page after candidate registration and login to apply', async () => {
   const filters = {
     'Job title or company': 'R&D Studio',

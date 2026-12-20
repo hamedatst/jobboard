@@ -22,6 +22,39 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+it('marks both invalid registration fields and focuses the first remaining error', async () => {
+  const fetcher = vi.fn().mockResolvedValue(Response.json(user, { status: 201 }))
+  vi.stubGlobal('fetch', fetcher)
+  open('/register')
+  const email = screen.getByLabelText<HTMLInputElement>('Email address')
+  const password = screen.getByLabelText<HTMLInputElement>('Password')
+  const submit = screen.getByRole('button', { name: 'Create account' })
+  fireEvent.change(email, { target: { value: 'invalid' } })
+  fireEvent.change(password, { target: { value: 'short' } })
+  fireEvent.click(submit)
+  expect(document.activeElement).toBe(email)
+  const emailError = screen.getByText('Enter a valid email address.')
+  const passwordError = screen.getByText('Enter a password with at least 8 characters.')
+  for (const [field, error] of [[email, emailError], [password, passwordError]]) {
+    expect(field.getAttribute('aria-invalid')).toBe('true')
+    expect(field.getAttribute('aria-describedby')?.split(' ')).toContain(error.id)
+  }
+  fireEvent.change(email, { target: { value: user.email } })
+  expect(email.getAttribute('aria-invalid')).toBeNull()
+  expect(emailError.isConnected).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: 'Show password' }))
+  expect(password.getAttribute('aria-invalid')).toBe('true')
+  fireEvent.click(submit)
+  expect(document.activeElement).toBe(password)
+  expect(fetcher).not.toHaveBeenCalled()
+  fireEvent.change(password, { target: { value: 'corrected password' } })
+  expect(password.getAttribute('aria-describedby')).toBe('password-hint')
+  expect(passwordError.isConnected).toBe(false)
+  fireEvent.click(submit)
+  expect(await screen.findByText('Account created. Log in with your password.')).toBeTruthy()
+  expect(fetcher).toHaveBeenCalledTimes(1)
+})
+
 it.each(['Candidate', 'Employer'])('registers a %s, logs in, and clears access on logout and back navigation', async role => {
   const account = { ...user, role }
   const accessToken = token()

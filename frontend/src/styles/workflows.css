@@ -266,17 +266,14 @@
   margin-top: 1.25rem;
 }
 .password-control {
-  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
   min-width: 0;
 }
-.password-control input {
-  padding-inline-end: 4.7rem;
-}
 .password-toggle {
-  position: absolute;
-  inset: 0.15rem 0.15rem 0.15rem auto;
-  min-height: 0;
-  background: white;
+  border-color: var(--control);
+  background: var(--surface);
   color: var(--forest);
   font-size: 0.88rem;
   padding-inline: 0.7rem;

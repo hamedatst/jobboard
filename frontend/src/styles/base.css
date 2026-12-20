@@ -166,8 +166,13 @@ button:disabled {
 .field textarea {
   resize: vertical;
 }
-.field :user-invalid {
+.field :user-invalid,
+.field [aria-invalid='true'] {
   border-color: var(--error);
+}
+.field-error {
+  color: var(--error);
+  font-weight: 600;
 }
 small,
 dt,

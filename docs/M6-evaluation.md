@@ -19,7 +19,7 @@ The new dependencies are development tools. `axe-core` runs structural accessibi
 | UI-03 Complete interfaces | Component tests cover browsing, details, both account forms, tracking, job management, creation, editing and review. Home search and account dashboard links provide direct entry points. | Complete the M5 workflow through Nginx. |
 | UI-04 Responsive design | The compiled grid rules select the layouts below. Cards and navigation wrap, controls can shrink, and detail text wraps within its reading column. | Measure overflow, clipping and overlap at each specified width. |
 | UI-05 Navigation and usability | Named navigation landmarks, a skip link and route focus support keyboard travel. Search, pagination and return from registration preserve the results URL. Closure confirmation focuses **Keep published** and cancellation restores focus to **Close job**. | Verify tab order, history restoration and scroll position in the browser. |
-| UI-06 Application states | Tests cover checking, empty data, no matches, rejected credentials, duplicate submission, review-save retry, confirmation and logout. A failed review preserves the pending choice and the last confirmed status. Native validation and server errors give text feedback. | Check throttled and failed requests, native validation and live announcements. |
+| UI-06 Application states | Tests cover checking, empty data, no matches, rejected credentials, duplicate submission, review-save retry, confirmation and logout. A failed review preserves the pending choice and the last confirmed status. Account and application forms link inline errors to each invalid field. Server errors give additional form-level feedback. | Check throttled and failed requests, native validation and live announcements. |
 | UI-07 Accessibility | A 14-rule axe check runs on 13 route/role combinations. Tests also check one primary heading, the skip target, focus changes, password visibility and 15 color pairs. Loading motion follows the reduced-motion preference. | Inspect native widgets, zoom, forced colors, visible focus and screen-reader output. |
 | UI-08 React organization | The site header, search form, applicant card and closure confirmation each own one interaction. Views compose these with shared components. | Covered by source review and component tests. |
 | UI-09 Separation of concerns | The UI calls same-origin gateway clients. The owning backend services enforce input constraints, duplicate prevention, roles and ownership. | Confirm requests in the browser network panel. |
@@ -41,6 +41,14 @@ The final check inspected the grid declarations in Vite’s production CSS at 32
 
 Calculated contrast ratios include 13.37:1 for body text on the page, 6.09:1 for muted text on the page and 9.58:1 for white on primary buttons. The control border against the page measures 3.51:1 and the focus outline against white measures 6.44:1. The test requires at least 4.5:1 for the selected text pairs and 3:1 for selected control and focus pairs.
 
+## Corrections from the independent browser evaluation
+
+The runner found overlapping password controls on login and registration at all four widths. The other 56 captured views and states had no layout findings, and the automated accessibility audit reported no violations. The invalid registration and application submissions focused the expected first field, but the controls lacked persistent, associated error feedback.
+
+- **M6-04.** The password input and its Show/Hide button occupy separate grid columns. The compiled stylesheet uses a shrinkable input column, a button sized to its label and a 0.5 rem gap at every breakpoint. In the browser, compare the input and button rectangles on both forms at 320, 375, 768 and 1280 px. Both rectangles should fit within the viewport and have no intersection in either password visibility state.
+- **M6-06 and M6-07.** Submit registration with `invalid` as the email and `short` as the password. As a candidate, submit an application with `short` as the letter and `ftp://example.test/work` as the résumé URL. In each form, expect two visible inline errors, `aria-invalid="true"` on both fields and `aria-describedby` linking each field to its own error. Focus should land on Email address or Cover letter, respectively. Correct only that field and submit again. Its error should clear, the other error should persist, and focus should move to Password or Résumé URL. Correct the last field and submit. The first valid submission should produce one write.
+- **Deferred to external evaluation** covers the browser rerun of these corrections, including rendered geometry and assistive-technology announcements. The independent runner already reported passes for the M2–M5 browser workflows, M2–M4 API criteria, database integrity, password storage and restart, outage and recreation checks.
+
 ## Commands and results
 
 Run the development checks from the directories specified in the [README](../README.md#local-development-checks).
@@ -48,7 +56,8 @@ Run the development checks from the directories specified in the [README](../REA
 | Command | Sandbox outcome |
 | --- | --- |
 | `npm ci`, `npm audit` | Locked frontend installation succeeded. The audit reported zero vulnerabilities. |
-| `npm test` | 53 passed. This includes 13 route/role accessibility cases, landing search and focus, password visibility, palette contrast, and the M2–M5 workflow regressions. |
+| `npm test` | 55 passed. This includes 13 route/role accessibility cases, landing search and focus, password visibility, palette contrast, and the M2–M5 workflow regressions. |
+| `npm test -- -t 'marks both invalid'` | Both regression tests failed on the previous forms and passed after the corrections. They verify field associations, focus order, independent correction and a single successful write. |
 | `npm test -- src/applications/ApplicationFlow.test.tsx -t 'restores the filtered second results page'` | M5-04 also passed in isolation. After registration and login, the candidate sees the original job and application form. **Back to jobs** restores all four filter values, the original posting and **Page 2 of 2**. |
 | `npm run build` | Strict TypeScript and the Vite production build passed on Node 22.24.0. Rollup emitted two non-fatal React Router module-directive warnings. |
 | `uv sync --locked --all-extras`, `python -m pytest -q` | Python dependency check succeeded. All 140 backend and Compose tests passed. |

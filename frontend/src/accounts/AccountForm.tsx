@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useFieldValidation } from '../shared/useFieldValidation'
 import { AccountError, login, register, type Role } from './api'
 
 type Props = { mode: 'login' | 'register'; startSession: (token: string) => void }
@@ -22,10 +23,22 @@ export function AccountForm({ mode, startSession }: Props) {
   const [role, setRole] = useState<Role>('Candidate')
   const pending = useRef<AbortController | null>(null)
   useEffect(() => () => pending.current?.abort(), [])
+  const validation = useFieldValidation(field => {
+    if (field.name === 'email' && (field.validity.valueMissing || field.validity.typeMismatch))
+      return 'Enter a valid email address.'
+    if (field.name === 'password') {
+      if (creating && Array.from(field.value).length < 8)
+        return 'Enter a password with at least 8 characters.'
+      if (field.validity.valueMissing) return 'Enter your password.'
+    }
+    return ''
+  })
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
+    setError('')
+    if (!validation.validate(event.currentTarget)) return
     const data = new FormData(event.currentTarget)
     const details = {
       email: String(data.get('email')).trim(),
@@ -34,7 +47,6 @@ export function AccountForm({ mode, startSession }: Props) {
     const controller = new AbortController()
     pending.current = controller
     setBusy(true)
-    setError('')
     try {
       if (creating) {
         const user = await register({ ...details, role }, controller.signal)
@@ -72,7 +84,7 @@ export function AccountForm({ mode, startSession }: Props) {
             Account created. Log in with your password.
           </p>
         )}
-        <form onSubmit={submit} aria-busy={busy}>
+        <form noValidate onSubmit={submit} aria-busy={busy}>
           {creating && (
             <fieldset>
               <legend>Account type</legend>
@@ -95,25 +107,25 @@ export function AccountForm({ mode, startSession }: Props) {
           <div className="field">
             <label htmlFor="email">Email address</label>
             <input
-              id="email"
+              {...validation.fieldProps('email')}
               name="email"
               type="email"
               autoComplete="email"
               required
               defaultValue={registeredEmail}
             />
+            {validation.errorFor('email')}
           </div>
           <div className="field">
             <label htmlFor="password">Password</label>
             <div className="password-control">
               <input
-                id="password"
+                {...validation.fieldProps('password', creating ? 'password-hint' : undefined)}
                 name="password"
                 type={showPassword ? 'text' : 'password'}
                 required
                 minLength={creating ? 8 : undefined}
                 autoComplete={creating ? 'new-password' : 'current-password'}
-                aria-describedby={creating ? 'password-hint' : undefined}
               />
               <button
                 type="button"
@@ -126,6 +138,7 @@ export function AccountForm({ mode, startSession }: Props) {
               </button>
             </div>
             {creating && <small id="password-hint">Use at least 8 characters.</small>}
+            {validation.errorFor('password')}
           </div>
           {error && (
             <p role="alert" className="form-error">
