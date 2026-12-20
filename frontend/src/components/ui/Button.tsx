@@ -1,0 +1,47 @@
+import type { ButtonHTMLAttributes, MouseEvent } from 'react';
+
+import { cx } from '../../utils/classNames';
+import styles from './Button.module.css';
+import { Spinner } from './Spinner';
+
+export type ButtonVariant = 'primary' | 'secondary';
+
+interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: ButtonVariant;
+  /** Shows a spinner and ignores clicks while keeping the button focusable. */
+  isLoading?: boolean;
+  /** Label shown while loading, e.g. "Saving…". */
+  loadingText?: string;
+}
+
+export function Button({
+  variant = 'primary',
+  isLoading = false,
+  loadingText,
+  className,
+  children,
+  onClick,
+  type = 'button',
+  ...rest
+}: ButtonProps) {
+  function handleClick(event: MouseEvent<HTMLButtonElement>) {
+    if (isLoading) {
+      event.preventDefault();
+      return;
+    }
+    onClick?.(event);
+  }
+
+  return (
+    <button
+      {...rest}
+      type={type}
+      className={cx(styles.button, styles[variant], className)}
+      aria-disabled={isLoading || undefined}
+      onClick={handleClick}
+    >
+      {isLoading && <Spinner />}
+      <span>{isLoading && loadingText ? loadingText : children}</span>
+    </button>
+  );
+}

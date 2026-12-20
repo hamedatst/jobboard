@@ -1,0 +1,25 @@
+import { Outlet, ScrollRestoration } from 'react-router';
+
+import styles from './AppLayout.module.css';
+import { SiteFooter } from './SiteFooter';
+import { SiteHeader } from './SiteHeader';
+import { SkipLink } from './SkipLink';
+
+export const MAIN_CONTENT_ID = 'main-content';
+
+/** Page shell shared by every route: skip link, header, main landmark and footer. */
+export function AppLayout() {
+  return (
+    <div className={styles.shell}>
+      <SkipLink targetId={MAIN_CONTENT_ID} />
+      <SiteHeader />
+      <main id={MAIN_CONTENT_ID} className={styles.main} tabIndex={-1}>
+        <div className={styles.container}>
+          <Outlet />
+        </div>
+      </main>
+      <SiteFooter />
+      <ScrollRestoration />
+    </div>
+  );
+}

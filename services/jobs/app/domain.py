@@ -1,0 +1,20 @@
+"""Domain vocabulary shared by the layers of the Jobs service."""
+
+from enum import StrEnum
+
+
+class JobStatus(StrEnum):
+    PUBLISHED = "Published"
+    CLOSED = "Closed"
+
+
+class WorkMode(StrEnum):
+    REMOTE = "Remote"
+    HYBRID = "Hybrid"
+    ON_SITE = "On-site"
+
+
+class EmploymentType(StrEnum):
+    FULL_TIME = "Full-time"
+    PART_TIME = "Part-time"
+    INTERNSHIP = "Internship"
