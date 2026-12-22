@@ -18,3 +18,10 @@ class EmploymentType(StrEnum):
     FULL_TIME = "Full-time"
     PART_TIME = "Part-time"
     INTERNSHIP = "Internship"
+
+
+class Role(StrEnum):
+    """Account role, as asserted by access tokens issued by the Identity service."""
+
+    CANDIDATE = "Candidate"
+    EMPLOYER = "Employer"

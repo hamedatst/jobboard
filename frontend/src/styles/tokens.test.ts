@@ -48,12 +48,20 @@ const TEXT_PAIRS: [string, string][] = [
   ['color-danger-text', 'color-danger-bg'],
   ['color-info-text', 'color-info-bg'],
   ['color-neutral-text', 'color-neutral-bg'],
+  // Forms and account pages: field errors, selected role cards and role badges.
+  ['color-danger-text', 'color-surface'],
+  ['color-text', 'color-primary-soft'],
+  ['color-text-muted', 'color-primary-soft'],
+  ['color-primary-hover', 'color-primary-soft'],
 ];
 
 const NON_TEXT_PAIRS: [string, string][] = [
   ['color-focus', 'color-surface'],
   ['color-focus', 'color-bg'],
   ['color-border-strong', 'color-surface'],
+  ['color-danger-text', 'color-surface'],
+  ['color-primary', 'color-surface'],
+  ['color-focus', 'color-primary-soft'],
 ];
 
 describe('design token contrast', () => {

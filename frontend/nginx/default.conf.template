@@ -30,9 +30,12 @@ server {
     }
 
     # Client-side routes fall back to the single-page application.
+    # The CSP allows only same-origin scripts, styles and API calls: the build has no inline
+    # code, and this limits the impact of any injected markup on the stored access token.
     location / {
         try_files $uri /index.html;
         add_header Cache-Control "no-cache" always;
+        add_header Content-Security-Policy "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
         add_header X-Content-Type-Options "nosniff" always;
         add_header Referrer-Policy "strict-origin-when-cross-origin" always;
         add_header X-Frame-Options "DENY" always;

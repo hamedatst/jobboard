@@ -1,8 +1,16 @@
 import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { describe, expect, it } from 'vitest';
 
-import { DEGRADED_PLATFORM, HEALTHY_PLATFORM, jsonResponse, mockFetch } from './fetchMocks';
+import { CANDIDATE, healthy, storeSession, unauthorized } from './authFixtures';
+import {
+  DEGRADED_PLATFORM,
+  HEALTHY_PLATFORM,
+  jsonResponse,
+  mockApi,
+  mockFetch,
+} from './fetchMocks';
 import { renderRoute } from './renderRoute';
 
 /**
@@ -37,6 +45,42 @@ describe('accessibility (axe-core)', () => {
     mockFetch(jsonResponse(200, HEALTHY_PLATFORM));
     renderRoute('/missing');
     await screen.findByRole('heading', { name: 'Page not found' });
+
+    expect(await axeViolations()).toEqual([]);
+  });
+
+  it('sign-in page has no detectable violations', async () => {
+    mockApi({});
+    renderRoute('/login');
+    await screen.findByRole('heading', { name: 'Sign in' });
+
+    expect(await axeViolations()).toEqual([]);
+  });
+
+  it('registration page showing validation errors has no detectable violations', async () => {
+    mockApi({});
+    const user = userEvent.setup();
+    renderRoute('/register');
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+    await screen.findByText('Choose an account type.');
+
+    expect(await axeViolations()).toEqual([]);
+  });
+
+  it('account page and signed-in header have no detectable violations', async () => {
+    storeSession(CANDIDATE);
+    mockApi({ 'GET /api/auth/me': () => jsonResponse(200, CANDIDATE) });
+    renderRoute('/account');
+    await screen.findByText('Signed in until');
+
+    expect(await axeViolations()).toEqual([]);
+  });
+
+  it('session-ended notice has no detectable violations', async () => {
+    storeSession(CANDIDATE);
+    mockApi({ 'GET /api/auth/me': unauthorized, 'GET /api/health': healthy });
+    renderRoute('/');
+    await screen.findByText('Your session has ended');
 
     expect(await axeViolations()).toEqual([]);
   });

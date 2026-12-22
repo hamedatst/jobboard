@@ -1,5 +1,6 @@
 import { Outlet, ScrollRestoration } from 'react-router';
 
+import { SessionEndedNotice } from '../../features/auth/SessionEndedNotice';
 import styles from './AppLayout.module.css';
 import { SiteFooter } from './SiteFooter';
 import { SiteHeader } from './SiteHeader';
@@ -15,6 +16,7 @@ export function AppLayout() {
       <SiteHeader />
       <main id={MAIN_CONTENT_ID} className={styles.main} tabIndex={-1}>
         <div className={styles.container}>
+          <SessionEndedNotice />
           <Outlet />
         </div>
       </main>

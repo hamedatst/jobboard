@@ -19,6 +19,13 @@
     color var(--transition-fast);
 }
 
+/* Compact buttons (e.g. in the header) keep a 36px target, above the 24px WCAG minimum. */
+.small {
+  min-height: 2.25rem;
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--font-size-sm);
+}
+
 .primary {
   background: var(--color-primary);
   color: var(--color-primary-contrast);

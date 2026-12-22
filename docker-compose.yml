@@ -101,6 +101,9 @@ services:
       DB_NAME: ${IDENTITY_DB_NAME:-identity}
       DB_USER: ${IDENTITY_DB_USER:-identity}
       DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?Set IDENTITY_DB_PASSWORD in .env (see .env.example)}
+      # Access tokens: only the Identity service holds the signing (private) key.
+      JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?Set JWT_PRIVATE_KEY in .env (see .env.example)}
+      ACCESS_TOKEN_TTL_MINUTES: ${ACCESS_TOKEN_TTL_MINUTES:-60}
     depends_on:
       identity-db:
         condition: service_healthy
@@ -120,6 +123,8 @@ services:
       DB_NAME: ${JOBS_DB_NAME:-jobs}
       DB_USER: ${JOBS_DB_USER:-jobs}
       DB_PASSWORD: ${JOBS_DB_PASSWORD:?Set JOBS_DB_PASSWORD in .env (see .env.example)}
+      # Access tokens are verified locally with the Identity service's public key.
+      JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:?Set JWT_PUBLIC_KEY in .env (see .env.example)}
     depends_on:
       jobs-db:
         condition: service_healthy
@@ -139,6 +144,8 @@ services:
       DB_NAME: ${APPLICATIONS_DB_NAME:-applications}
       DB_USER: ${APPLICATIONS_DB_USER:-applications}
       DB_PASSWORD: ${APPLICATIONS_DB_PASSWORD:?Set APPLICATIONS_DB_PASSWORD in .env (see .env.example)}
+      # Access tokens are verified locally with the Identity service's public key.
+      JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:?Set JWT_PUBLIC_KEY in .env (see .env.example)}
     depends_on:
       applications-db:
         condition: service_healthy

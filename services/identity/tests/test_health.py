@@ -3,7 +3,7 @@ from pathlib import Path
 from app.config import Settings
 from app.main import create_app
 from app.services.health import HealthService
-from tests.conftest import running_client
+from tests.conftest import PRIVATE_KEY, running_client
 
 
 async def test_health_is_ok_when_database_is_available(settings: Settings) -> None:
@@ -16,7 +16,7 @@ async def test_health_is_ok_when_database_is_available(settings: Settings) -> No
 
 async def test_health_returns_503_when_database_is_unavailable(tmp_path: Path) -> None:
     unreachable = f"sqlite+aiosqlite:///{tmp_path / 'missing-dir' / 'db.sqlite'}"
-    settings = Settings(database_url=unreachable, events_enabled=False)
+    settings = Settings(database_url=unreachable, events_enabled=False, jwt_private_key=PRIVATE_KEY)
 
     async with running_client(create_app(settings)) as client:
         response = await client.get("/health")

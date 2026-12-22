@@ -1,8 +1,9 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { HEALTHY_PLATFORM, jsonResponse, mockFetch } from '../test/fetchMocks';
+import { CANDIDATE, healthy, storeSession, unauthorized } from '../test/authFixtures';
+import { HEALTHY_PLATFORM, jsonResponse, mockApi, mockFetch } from '../test/fetchMocks';
 import { renderRoute } from '../test/renderRoute';
 
 describe('application routes', () => {
@@ -50,5 +51,33 @@ describe('application routes', () => {
 
     expect(router.state.location.pathname).toBe('/');
     expect(await screen.findByText('All services are operational')).toBeInTheDocument();
+  });
+
+  it('offers sign-in and registration to guests in the header', async () => {
+    mockApi({ 'GET /api/health': healthy });
+    const user = userEvent.setup();
+    const { router } = renderRoute('/');
+    const nav = screen.getByRole('navigation', { name: 'Account' });
+
+    await user.click(within(nav).getByRole('link', { name: 'Create account' }));
+    expect(router.state.location.pathname).toBe('/register');
+
+    await user.click(within(nav).getByRole('link', { name: 'Sign in' }));
+    expect(router.state.location.pathname).toBe('/login');
+  });
+
+  it('tells users on public pages that their session ended', async () => {
+    storeSession(CANDIDATE);
+    mockApi({ 'GET /api/auth/me': unauthorized, 'GET /api/health': healthy });
+    const user = userEvent.setup();
+    renderRoute('/');
+
+    expect(await screen.findByText('Your session has ended')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Sign in again' })).toHaveAttribute('href', '/login');
+
+    await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+
+    expect(screen.queryByText('Your session has ended')).not.toBeInTheDocument();
+    await screen.findByText('All services are operational');
   });
 });

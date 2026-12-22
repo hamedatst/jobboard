@@ -104,3 +104,23 @@ async def test_slow_service_returns_504() -> None:
         response = await client.get("/api/auth/me")
 
     assert response.status_code == 504
+
+
+async def test_authentication_challenges_reach_the_client() -> None:
+    received: list[httpx.Request] = []
+
+    def upstream(request: httpx.Request) -> httpx.Response:
+        received.append(request)
+        return httpx.Response(
+            401,
+            json={"detail": "Authentication required: provide a valid access token."},
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    async with running_client(gateway_with(upstream)) as client:
+        response = await client.get("/api/auth/me", headers={"Authorization": "Bearer expired"})
+
+    assert received[0].url.host == "identity"
+    assert received[0].headers["authorization"] == "Bearer expired"
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == "Bearer"

@@ -12,5 +12,6 @@ if (typeof document !== 'undefined') {
 
   afterEach(() => {
     cleanup();
+    localStorage.clear();
   });
 }

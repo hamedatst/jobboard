@@ -1,9 +1,15 @@
+import base64
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import httpx
+import jwt
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -15,6 +21,39 @@ from sqlalchemy.ext.asyncio import (
 from app.config import Settings
 from app.db import models  # noqa: F401  (registers the models on the metadata)
 from app.db.base import Base
+from app.domain import Role
+
+# Stand-in for the Identity service's key pair, generated for each test run.
+SIGNING_KEY = Ed25519PrivateKey.generate()
+PUBLIC_KEY = base64.b64encode(
+    SIGNING_KEY.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    )
+).decode("ascii")
+ISSUER = "jobboard-identity"
+AUDIENCE = "jobboard-api"
+
+
+def issue_token(
+    user_id: int,
+    role: Role | str,
+    /,
+    *,
+    key: Ed25519PrivateKey = SIGNING_KEY,
+    lifetime: timedelta = timedelta(minutes=5),
+    **claims: Any,
+) -> str:
+    """Create a token exactly as the Identity service does (same algorithm and claims)."""
+    issued_at = datetime.now(UTC).replace(microsecond=0)
+    payload = {
+        "sub": str(user_id),
+        "role": str(role),
+        "iat": issued_at,
+        "exp": issued_at + lifetime,
+        "iss": ISSUER,
+        "aud": AUDIENCE,
+    } | claims
+    return jwt.encode(payload, key, algorithm="EdDSA")
 
 
 @pytest.fixture
@@ -24,7 +63,7 @@ def database_url(tmp_path: Path) -> str:
 
 @pytest.fixture
 def settings(database_url: str) -> Settings:
-    return Settings(database_url=database_url, events_enabled=False)
+    return Settings(database_url=database_url, events_enabled=False, jwt_public_key=PUBLIC_KEY)
 
 
 @pytest.fixture

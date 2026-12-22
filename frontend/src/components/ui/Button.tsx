@@ -5,9 +5,11 @@ import styles from './Button.module.css';
 import { Spinner } from './Spinner';
 
 export type ButtonVariant = 'primary' | 'secondary';
+export type ButtonSize = 'medium' | 'small';
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
+  size?: ButtonSize;
   /** Shows a spinner and ignores clicks while keeping the button focusable. */
   isLoading?: boolean;
   /** Label shown while loading, e.g. "Saving…". */
@@ -16,6 +18,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 export function Button({
   variant = 'primary',
+  size = 'medium',
   isLoading = false,
   loadingText,
   className,
@@ -36,7 +39,7 @@ export function Button({
     <button
       {...rest}
       type={type}
-      className={cx(styles.button, styles[variant], className)}
+      className={cx(styles.button, styles[variant], styles[size], className)}
       aria-disabled={isLoading || undefined}
       onClick={handleClick}
     >

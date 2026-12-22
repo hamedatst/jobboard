@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
-from pydantic import Field, SecretStr, model_validator
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
 from app.events.broker import BrokerConnectionSettings, ConsumerTopology
 from app.events.contracts import CONSUMED_EVENT_TYPES
+from app.security.keys import load_public_key
+
+
+class ConfigurationError(RuntimeError):
+    """A setting required to serve requests is missing."""
 
 
 class Settings(BaseSettings):
@@ -18,7 +24,9 @@ class Settings(BaseSettings):
     mainly used by automated tests.
     """
 
-    model_config = SettingsConfigDict(extra="ignore", frozen=True)
+    # hide_input_in_errors: a rejected value (e.g. a mistyped key or password) must never
+    # appear in validation errors, which end up in the start-up logs.
+    model_config = SettingsConfigDict(extra="ignore", frozen=True, hide_input_in_errors=True)
 
     service_name: str = "applications"
     log_level: str = "INFO"
@@ -46,6 +54,19 @@ class Settings(BaseSettings):
     consumer_prefetch_count: int = Field(default=10, ge=1)
     consumer_retry_delay_seconds: float = Field(default=5.0, gt=0)
 
+    # Access-token verification with the Identity service's public key; see the README
+    # section "Access tokens". The key is not secret, but it is required.
+    jwt_public_key: str | None = None
+    jwt_issuer: str = "jobboard-identity"
+    jwt_audience: str = "jobboard-api"
+
+    @field_validator("jwt_public_key")
+    @classmethod
+    def _validate_public_key(cls, value: str | None) -> str | None:
+        if value is not None:
+            load_public_key(value)
+        return value
+
     @model_validator(mode="after")
     def _require_secrets(self) -> Settings:
         if self.database_url is None and self.db_password is None:
@@ -67,6 +88,11 @@ class Settings(BaseSettings):
             port=self.db_port,
             database=self.db_name,
         )
+
+    def verification_key(self) -> Ed25519PublicKey:
+        if self.jwt_public_key is None:
+            raise ConfigurationError("JWT_PUBLIC_KEY must be set (see .env.example)")
+        return load_public_key(self.jwt_public_key)
 
     def broker_connection(self) -> BrokerConnectionSettings:
         password = self.rabbitmq_password.get_secret_value() if self.rabbitmq_password else ""

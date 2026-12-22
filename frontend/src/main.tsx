@@ -7,6 +7,7 @@ import { createBrowserRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 
 import { routes } from './app/routes';
+import { AuthProvider } from './features/auth/AuthProvider';
 
 const container = document.getElementById('root');
 if (!container) {
@@ -15,6 +16,8 @@ if (!container) {
 
 createRoot(container).render(
   <StrictMode>
-    <RouterProvider router={createBrowserRouter(routes)} />
+    <AuthProvider>
+      <RouterProvider router={createBrowserRouter(routes)} />
+    </AuthProvider>
   </StrictMode>,
 );

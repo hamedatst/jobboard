@@ -4,6 +4,7 @@ import type {
   PlatformHealth,
   ServiceHealth,
 } from '../types/health';
+import { isRecord } from '../utils/isRecord';
 import { ApiError, apiGet } from './httpClient';
 
 /**
@@ -44,10 +45,6 @@ function parseServiceHealth(value: unknown): ServiceHealth | null {
     return null;
   }
   return { name: value.name, status: value.status, database: value.database };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function isComponentStatus(value: unknown): value is ComponentStatus {

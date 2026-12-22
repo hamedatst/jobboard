@@ -5,13 +5,20 @@ the **microservices** architectural style defined in
 [`docs/architecture-microservices.md`](docs/architecture-microservices.md) against the
 requirements in [`docs/SRS.md`](docs/SRS.md) (SRS v1.0).
 
-> **Milestone status — M1 (local startup).** The complete system starts with Docker Compose: frontend,
-> API gateway, the three business services with their own PostgreSQL databases, the message broker,
-> database migrations, the event infrastructure and the aggregated health endpoint. The business
-> endpoints (registration, jobs, applications) and their pages are **not implemented yet**; the
-> gateway already routes their paths, and the services answer them with `404` for now. See
-> [`docs/milestones/M1-local-startup.md`](docs/milestones/M1-local-startup.md) for the verification
-> record and known limitations.
+> **Milestone status — M2 (accounts and access).**
+>
+> - **M1:** the complete system starts with Docker Compose: frontend, API gateway, the three
+>   business services with their own PostgreSQL databases, the message broker, migrations, the event
+>   infrastructure and the aggregated health endpoint.
+> - **M2:** registration, login, logout and current-user lookup. Access tokens are issued by the
+>   Identity service and verified locally by every service. The frontend has *Sign in*,
+>   *Create account* and *Your account* pages and header account navigation.
+>
+> The job and application endpoints and their pages are **not implemented yet**: the gateway
+> already routes their paths, and the services answer `404` for now.
+>
+> Verification records and known limitations:
+> [`M1`](docs/milestones/M1-local-startup.md), [`M2`](docs/milestones/M2-accounts-and-access.md).
 
 ## Contents
 
@@ -25,6 +32,7 @@ requirements in [`docs/SRS.md`](docs/SRS.md) (SRS v1.0).
 - [Health check](#health-check)
 - [Messaging and event catalogue](#messaging-and-event-catalogue)
 - [API gateway routing](#api-gateway-routing)
+- [Accounts and access](#accounts-and-access)
 - [Frontend](#frontend)
 - [Testing and static checks](#testing-and-static-checks)
 - [Technical decisions](#technical-decisions)
@@ -115,7 +123,7 @@ All dependency versions are pinned (`requirements*.txt`, `package-lock.json`).
 ├── scripts/run-checks.sh       # all static checks and automated tests
 ├── docs/
 │   ├── SRS.md, architecture-microservices.md
-│   └── milestones/M1-local-startup.md
+│   └── milestones/            # verification record per milestone (M1, M2)
 ├── gateway/                    # API gateway (FastAPI)
 ├── services/
 │   ├── identity/               # Identity service (FastAPI + identity-db)
@@ -141,7 +149,7 @@ All configuration is supplied through environment variables. Docker Compose read
 
 ```sh
 cp .env.example .env
-# edit .env and replace every change-me-* password
+# edit .env: replace every change-me-* password and generate your own token keys
 ```
 
 | Variable                                    | Default        | Purpose                                     |
@@ -157,6 +165,9 @@ cp .env.example .env
 | `APPLICATIONS_DB_PASSWORD`                  | **required**   | Applications database password.             |
 | `RABBITMQ_USER`                             | `jobboard`     | Broker user.                                |
 | `RABBITMQ_PASSWORD`                         | **required**   | Broker password.                            |
+| `JWT_PRIVATE_KEY`                           | **required**   | Access-token signing key (Identity only); see [Access tokens](#access-tokens). |
+| `JWT_PUBLIC_KEY`                            | **required**   | Matching verification key (Jobs, Applications). |
+| `ACCESS_TOKEN_TTL_MINUTES`                  | `60`           | Access-token lifetime in minutes (1–1440).  |
 
 Secrets have no defaults: `docker compose` refuses to start and names the missing variable if one is
 not set. Database **and broker** credentials are only applied on the **first** start, when the
@@ -164,6 +175,11 @@ volume is created. If you change them later, the services can no longer authenti
 password does not affect `/api/health`, which checks only the gateway, services and databases;
 instead, events stop flowing and the service logs show authentication errors. To change credentials,
 reset the volumes (see [Stopping, logs and resetting data](#stopping-logs-and-resetting-data)).
+
+**Upgrading an M1 `.env`.** M2 adds `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY` and
+`ACCESS_TOKEN_TTL_MINUTES`. Copy these lines from `.env.example`, or generate a key pair (see
+[Access tokens](#access-tokens)). Until both keys are set, `docker compose` stops with
+"Set JWT_PRIVATE_KEY in .env". Existing data volumes are unaffected: M2 adds no migration.
 
 Service-level settings (read by each container; Compose sets them from the variables above):
 
@@ -173,6 +189,9 @@ Service-level settings (read by each container; Compose sets them from the varia
 | `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | services | Broker connection.          |
 | `EVENTS_EXCHANGE`                                | services       | Topic exchange name (`jobboard.events`).        |
 | `RUN_MIGRATIONS`                                 | services       | `true` (default) applies migrations at start.   |
+| `JWT_PRIVATE_KEY`, `ACCESS_TOKEN_TTL_MINUTES`    | identity       | Token signing key and lifetime.                 |
+| `JWT_PUBLIC_KEY`                                 | jobs, applications | Token verification key (Identity derives it from its private key). |
+| `JWT_ISSUER` (`jobboard-identity`), `JWT_AUDIENCE` (`jobboard-api`) | services | Expected token `iss` / `aud`; the defaults need no change. |
 | `IDENTITY_SERVICE_URL`, `JOBS_SERVICE_URL`, `APPLICATIONS_SERVICE_URL` | gateway | Upstream base URLs.     |
 | `UPSTREAM_TIMEOUT_SECONDS` (15), `HEALTH_TIMEOUT_SECONDS` (3) | gateway | Upstream timeouts.                     |
 | `GATEWAY_URL`                                    | frontend       | Where nginx forwards `/api` (`http://gateway:8000`). |
@@ -291,8 +310,8 @@ Services recover without restarting: the connection pool discards broken connect
 }
 ```
 
-**Events.** The consumer side is implemented in M1. The producers write these events to their
-outbox once the corresponding business operations exist (later milestones).
+**Events.** The consumer side is implemented in M1. Identity emits `user.registered` since M2. The
+job events are emitted once the job operations exist (later milestones).
 
 | Event type        | Producer | Consumer     | Payload (`data`)                                                                 | Emitted when                     |
 | ----------------- | -------- | ------------ | -------------------------------------------------------------------------------- | -------------------------------- |
@@ -339,6 +358,129 @@ end-to-end headers) and returns the service's response unchanged. A service it c
 | `/api/me/applications`, `/api/applications/**`                | applications |
 | `/api/jobs`, `/api/jobs/**`, `/api/employer/jobs`             | jobs         |
 
+## Accounts and access
+
+The Identity service owns accounts. It registers users, checks credentials and issues **access
+tokens**. Every service verifies these tokens **locally**, without calling the Identity service.
+
+### Endpoints
+
+| Method | Path                 | Auth   | Success                                                                    | Errors |
+| ------ | -------------------- | ------ | -------------------------------------------------------------------------- | ------ |
+| POST   | `/api/auth/register` | –      | `201` `{"id", "email", "role"}`                                            | `422` invalid input, `409` email already registered |
+| POST   | `/api/auth/login`    | –      | `200` `{"access_token", "token_type": "bearer", "expires_in", "user": {"id", "email", "role"}}` | `422` missing fields, `401` incorrect email or password |
+| GET    | `/api/auth/me`       | Bearer | `200` `{"id", "email", "role"}`                                            | `401` missing, malformed, expired or foreign token, or deleted account |
+
+Every endpoint returns `503` if the Identity database is unavailable. Logout has no endpoint
+(see [Logout](#logout)). Responses never contain passwords or password hashes.
+
+```sh
+curl -i -X POST http://localhost:8000/api/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"email": "ada@example.com", "password": "correct horse battery", "role": "Candidate"}'
+# HTTP/1.1 201 Created
+# {"id":1,"email":"ada@example.com","role":"Candidate"}
+
+curl -s -X POST http://localhost:8000/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email": "ADA@example.com", "password": "correct horse battery"}'
+# {"access_token":"eyJhbGciOiJFZERTQSIs...","token_type":"bearer","expires_in":3600,
+#  "user":{"id":1,"email":"ada@example.com","role":"Candidate"}}
+
+curl -s http://localhost:8000/api/auth/me -H "Authorization: Bearer <access_token>"
+# {"id":1,"email":"ada@example.com","role":"Candidate"}
+```
+
+**Validation** (the backend is authoritative; the frontend applies the same rules for immediate feedback):
+
+| Field      | Rule |
+| ---------- | ---- |
+| `email`    | Trimmed. At most 254 characters. Must match the browser `type="email"` syntax (WHATWG) and have a dot in the domain. Stored as entered, but compared **case-insensitively**: a unique index on `lower(email)` enforces this even under concurrent registrations. |
+| `password` | 8–128 characters (registration). Never trimmed, logged or returned. |
+| `role`     | Exactly `Candidate` or `Employer`. |
+
+**Error format.** Errors use `{"detail": "<message>"}`. Validation errors (`422`) list only the location,
+message and type of each problem. Submitted values (for example a rejected password) are never echoed:
+
+```json
+{"detail": [{"loc": ["body", "password"], "msg": "String should have at least 8 characters", "type": "string_too_short"}]}
+```
+
+`401` responses carry `WWW-Authenticate: Bearer`. Login does not reveal whether the email or the
+password was wrong. A login with an unknown email also runs a password-hash verification, so response
+times do not reveal which emails are registered. Registration necessarily does, because the SRS
+requires `409` for duplicate emails.
+
+**Passwords** are hashed with **Argon2id** (argon2-cffi defaults, the RFC 9106 low-memory profile:
+3 iterations, 64 MiB, 4 lanes; random salt per hash). Hashing runs in a worker thread so it does not
+block other requests.
+
+**Events.** A successful registration writes `user.registered` to the outbox in the same transaction
+as the account (see [Messaging and event catalogue](#messaging-and-event-catalogue)).
+
+### Access tokens
+
+| Aspect       | Policy |
+| ------------ | ------ |
+| Format       | JSON Web Token (RFC 7519) signed with **EdDSA / Ed25519** (RFC 8037). |
+| Claims       | `sub` (user id, as a string), `role` (`Candidate`\|`Employer`), `iat`, `exp`, `iss` = `jobboard-identity`, `aud` = `jobboard-api`. |
+| Lifetime     | `ACCESS_TOKEN_TTL_MINUTES`, default **60 minutes** (allowed 1–1440). The login response returns it as `expires_in` (seconds). |
+| Renewal      | None: there are no refresh tokens. When a token expires, the user signs in again. |
+| Transport    | `Authorization: Bearer <access_token>` on protected requests. |
+| Signing      | Only the Identity service holds the private key (`JWT_PRIVATE_KEY`). |
+| Verification | Every service holds the public key and checks, locally: the signature with the algorithm pinned to EdDSA (`none` and HMAC tokens are rejected), `exp` (10 s clock-skew allowance), `iss`, `aud`, that all claims are present, a positive integer `sub`, and a known `role`. `GET /api/auth/me` additionally requires the account to still exist. |
+| Restarts     | Verification is stateless, so tokens stay valid across restarts while the key pair is unchanged (the SRS allows this but does not require it). |
+
+Authorization uses the token's `role`. Each service exposes FastAPI dependencies in
+`app/api/dependencies.py`: `CurrentPrincipal` (any valid token, otherwise `401`) and
+`CandidatePrincipal` / `EmployerPrincipal` (otherwise `403`). Jobs and Applications already verify
+tokens and test these rules. The protected job and application endpoints that use them come in later
+milestones. Ownership rules (an employer's own jobs, a candidate's own applications) are enforced by
+the service that owns the data.
+
+**Keys.** Both keys are base64-encoded raw 32-byte Ed25519 keys, and they must form a pair. The
+Identity service refuses to start without a valid `JWT_PRIVATE_KEY`; Jobs and Applications refuse to
+start without a valid `JWT_PUBLIC_KEY`. `.env.example` ships a **development-only** pair. It is
+public in this repository, so anyone can forge tokens with it. For any shared environment, generate
+your own pair and put both lines into `.env`:
+
+```sh
+docker compose run --rm --no-deps -e RUN_MIGRATIONS=false identity python -m app.security.keygen
+# JWT_PRIVATE_KEY=...
+# JWT_PUBLIC_KEY=...
+```
+
+To **rotate** the keys, replace both values and run `docker compose up -d`, which recreates the
+three services. Existing tokens then fail verification: users see "Your session has ended" and sign
+in again.
+
+### Logout
+
+Logout is **client-side only**, as the SRS specifies. The frontend deletes the access token and the
+user state from memory and from `localStorage`, in every open tab, and then shows the sign-in page.
+Protected pages then require signing in again. There is no server-side session to end, so a token
+that was already issued stays valid until its `exp`. The short default lifetime limits this window.
+
+### Frontend session handling
+
+- **Storage.** After login, the session `{accessToken, expiresAt, user}` is kept in
+  `localStorage` (`jobboard.session`). It survives page reloads and is shared by all tabs.
+  `expiresAt` is computed from `expires_in` using the browser's clock, so a clock difference with the
+  server does not matter.
+- **Restore.** On page load, a stored session is used immediately and confirmed once with
+  `GET /api/auth/me`. A `401` ends the session with the notice "Your session has ended". A network
+  error keeps the session, because the API still authorizes every request itself.
+- **Expiry.** A timer ends the session when the token expires. Protected pages then redirect to
+  sign-in, and the user returns to the same page after signing in again.
+- **Tabs.** Signing in or out in one tab updates the others (the `storage` event).
+- **Guards.** `RequireAuth` (optionally role-restricted) protects pages, for user experience only.
+  Authorization is always enforced by the backend.
+- **Why `localStorage`.** Any script running on the same origin can read it. The exposure is
+  limited because React escapes all output, the frontend loads no third-party scripts, nginx sends a
+  strict `Content-Security-Policy` (same-origin scripts only, no inline code), and tokens are
+  short-lived. `HttpOnly` cookies would require CSRF protection and a server-side logout endpoint,
+  which the SRS API contract does not include.
+
 ## Frontend
 
 - **M1 scope.** The application shell (header, skip link, main landmark, footer), the home route
@@ -346,9 +488,20 @@ end-to-end headers) and returns the service's response unchanged. A service it c
   services connectivity), a not-found page and a route error page. The seven SRS pages follow in
   later milestones together with their endpoints. The status view is transitional and will move
   out of the home page when the job listings take its place.
+- **M2 scope.** *Sign in* (`/login`), *Create account* (`/register`) and the protected *Your
+  account* page (`/account`, the interface for `GET /api/auth/me`). Header account navigation shows
+  *Sign in* / *Create account* for guests, or the account (email and role) and *Sign out*. A
+  "session ended" notice appears after expiry. Forms validate on submit, then live as fields change.
+  Each field shows its error under it (linked with `aria-describedby`), and focus moves to the first
+  invalid field. Server errors are mapped to friendly messages, and raw server text is never shown.
+  Buttons show their progress while a request runs. The password field has a *Show* toggle, and the
+  account type is chosen with radio cards. There is no "confirm password" field: the *Show* toggle
+  lets users check what they typed instead.
 - **Structure.** `src/api` (HTTP client and typed API functions), `src/types` (shared types),
-  `src/features/<feature>` (feature components and hooks), `src/components/ui` (reusable
-  presentational components), `src/components/layout`, `src/pages`, `src/app` (routes),
+  `src/features/<feature>` (feature components and hooks; `features/auth` holds the session
+  provider, guard, forms and account navigation), `src/components/ui` and `src/components/form`
+  (reusable presentational components), `src/forms` (form state, validation flow and server-error
+  mapping), `src/components/layout`, `src/pages`, `src/app` (routes),
   `src/styles` (design tokens and global styles), `src/utils`.
 - **Styling.** CSS Modules co-located with components, plus a single design-token file
   (`src/styles/tokens.css`) for colours, typography, spacing, radii and shadows. No CSS framework or
@@ -399,15 +552,15 @@ npm run build      # includes the TypeScript type-check (tsc -b)
 docker compose --env-file .env.example config --quiet
 ```
 
-What the automated tests cover in M1:
+What the automated tests cover (M1 and M2):
 
 | Component    | Coverage                                                                                         |
 | ------------ | ------------------------------------------------------------------------------------------------ |
-| identity     | health 200/503, settings and secret handling, outbox relay (ordering, partial failure, retry loop), publisher (persistent messages, mandatory routing, unroutable/connection errors), migrations (offline PostgreSQL DDL), case-insensitive unique email, role check |
-| jobs         | the same infrastructure tests, plus job defaults (`Published`, version 1) and enum constraints   |
-| applications | health, settings, migrations, unique `(job_id, candidate_id)`, event processing (read-model projection, duplicate delivery, out-of-order versions, unknown events, invalid payloads, rollback on failure), consumer acknowledgement policy (ack / dead-letter / requeue), queue topology |
-| gateway      | routing of every SRS endpoint, request/response forwarding, hop-by-hop header filtering, redirect `Location` rewriting, 404/503/504, health aggregation (all up, database down, service unreachable, malformed payload) |
-| frontend     | health API parsing, status panel loading/success/degraded/error/retry states, routing and landmarks, skip link, not-found navigation, button behaviour, axe-core checks of rendered pages, WCAG contrast of design tokens |
+| identity     | health 200/503, settings and secret handling, outbox relay (ordering, partial failure, retry loop), publisher (persistent messages, mandatory routing, unroutable/connection errors), migrations (offline PostgreSQL DDL), case-insensitive unique email, role check. **M2:** registration (201 for both roles, Argon2id hash stored, `user.registered` outbox event, duplicate email case-insensitively → 409 including a simulated concurrent race, 14 invalid inputs → 422 without echoing values, malformed JSON, DB down → 503); login (token + `expires_in` + user, case-insensitive/trimmed email, wrong password / unknown email → identical 401); `/me` (200, missing/malformed/Basic/expired/foreign-key/wrong-issuer/wrong-audience token and deleted account → 401 with `WWW-Authenticate`, token reuse after client-side logout); token claims, expiry and leeway, tampering, `none`/HS256 algorithm confusion, invalid claims; password hashing; key configuration and generator; the `.env.example` key pair matches |
+| jobs         | the same infrastructure tests, plus job defaults (`Published`, version 1) and enum constraints. **M2:** local token verification and role guards (valid token for each role, missing/malformed/expired/foreign/invalid-claim tokens → 401, wrong role → 403), public-key configuration |
+| applications | health, settings, migrations, unique `(job_id, candidate_id)`, event processing (read-model projection, duplicate delivery, out-of-order versions, unknown events, invalid payloads, rollback on failure), consumer acknowledgement policy (ack / dead-letter / requeue), queue topology. **M2:** the same token-verification and role-guard tests as jobs |
+| gateway      | routing of every SRS endpoint, request/response forwarding (including `Authorization`), hop-by-hop header filtering, redirect `Location` rewriting, 404/503/504, `401` + `WWW-Authenticate` passed through, health aggregation (all up, database down, service unreachable, malformed payload) |
+| frontend     | health API parsing, status panel loading/success/degraded/error/retry states, routing and landmarks, skip link, not-found navigation, button behaviour, axe-core checks of rendered pages, WCAG contrast of design tokens. **M2:** HTTP client and auth API (status mapping, no server details shown), session store (expiry, malformed/unavailable storage), client validation, redirect safety (no open redirects), session provider (restore + `/me` confirmation, 401 → session ended, offline tolerance, expiry timer, cross-tab sync, sign-out), sign-in and registration flows (validation, focus management, 401/409/422/network errors, pending state, auto sign-in, password toggle), protected account page (redirect and return, retry, rejected token), logout (storage cleared, header updated, pages protected again), role guard (403 view), axe-core checks of the new pages and states |
 
 ### Frontend smoke-test procedure (manual, repeatable)
 
@@ -429,6 +582,32 @@ With the system running (`docker compose up -d --wait`):
    horizontal scrolling, the status cards reflow into one or more columns, and the *Check again* button
    wraps below the heading on narrow screens.
 
+Accounts and access (M2). Use a fresh email address each time, e.g. `ada+1@example.com`:
+
+7. In the header, choose **Create account**. Submit the empty form: three errors appear under the
+   fields, focus moves to *Email address*, and the role cards are outlined. Enter `ada@localhost` and
+   `short`: the messages change to "Enter a valid email address…" and "Use at least 8 characters."
+8. Enter a valid email and the password `correct horse battery`. Choose *Show* to check it, choose
+   **Candidate** (click the card, or use the arrow keys), and submit. The button reads "Creating
+   account…". You are signed in and taken to the home page, and the header shows your email (on narrow
+   screens only the role), a *Candidate* badge and **Sign out**.
+9. Open the header account link (*Your account*). The page shows your email, the account type and
+   "Signed in until" (one hour from now with the default lifetime).
+10. Reload the page: you stay signed in. Open a second tab on http://localhost:3000/account.
+11. Choose **Sign out** in the first tab. The sign-in page appears with "You’ve signed out", and the
+    header shows *Sign in* / *Create account*. The second tab switches to the sign-in page as well.
+    In the browser's developer tools, *Application → Local Storage* no longer contains `jobboard.session`.
+12. Open http://localhost:3000/account: you are redirected to sign in. Enter a wrong password: the
+    alert "Incorrect email or password." appears. Sign in correctly: you return to *Your account*.
+13. Register again with the same email in different letter case (e.g. `ADA+1@Example.com`): the
+    email field reports "An account with this email address already exists."
+14. Expiry (optional): set `ACCESS_TOKEN_TTL_MINUTES=1` in `.env`, run `docker compose up -d identity`,
+    sign in and wait one minute. The notice "Your session has ended" appears, and *Your account*
+    redirects to sign in. Restore the value afterwards.
+15. Repeat steps 7–12 at 320 px and 375 px widths and with the keyboard only (<kbd>Tab</kbd>,
+    <kbd>Shift</kbd>+<kbd>Tab</kbd>, arrow keys, <kbd>Enter</kbd>/<kbd>Space</kbd>). Every control
+    is reachable and shows a focus ring, and nothing overflows horizontally.
+
 ## Technical decisions
 
 | Decision | Rationale |
@@ -445,6 +624,12 @@ With the system running (`docker compose up -d --wait`):
 | **Network isolation per database** | Enforces data ownership at the network level in addition to separate credentials. |
 | **Integer identifiers** | Simple, consistent JSON representation (`BIGSERIAL`), as allowed by the SRS. Event ids are UUIDs. |
 | **Async SQLAlchemy + asyncpg; SQLite in unit tests** | Fits FastAPI and the async broker client. Unit tests use SQLite (no database server may be started in the development sandbox); PostgreSQL-specific DDL is verified by rendering the migrations offline. |
+| **EdDSA (Ed25519) JWT access tokens** | Asymmetric signing means only Identity can issue tokens, while every service verifies them locally (architecture §7) and holds no signing secret. Ed25519 keys are small and fast and have no unsafe parameter choices. The verifier pins the algorithm, which rules out `alg: none` and HMAC key-confusion attacks. |
+| **No refresh tokens; 60-minute default lifetime** | The SRS asks for a simple, documented token approach with client-side logout. A short lifetime bounds how long a discarded token stays valid; refresh tokens would add server-side state the SRS does not ask for. |
+| **Argon2id** for passwords | Current OWASP recommendation; memory-hard. argon2-cffi defaults (RFC 9106 low-memory profile). |
+| **Email syntax = browser `type="email"` rule + dotted domain** (no `email-validator`) | Frontend and backend accept exactly the same addresses. `email-validator` would reject special-use test domains such as `.test`, which evaluation fixtures commonly use. Ownership of an address is not verified (email verification is out of SRS scope). |
+| **Session in `localStorage`** | Survives reloads and syncs tabs; risks and mitigations are described in [Frontend session handling](#frontend-session-handling). |
+| **Token verification duplicated in Jobs/Applications** | Consistent with "self-contained services": a small verifier module per service instead of a shared library. The claim contract is documented above and covered by each service's tests. |
 | **TypeScript 6.0 and ESLint 9** (not the newest majors) | `typescript-eslint` supports TypeScript < 6.1, and `eslint-plugin-jsx-a11y` does not yet support ESLint 10. npm warns that ESLint 9 is deprecated; this is expected. |
 
 ## Stopping, logs and resetting data
