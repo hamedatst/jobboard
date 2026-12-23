@@ -1,11 +1,11 @@
 import { useId } from 'react';
 import { Link } from 'react-router';
 
+import { FormattedDate } from '../../components/ui/FormattedDate';
 import { BuildingIcon } from '../../components/ui/icons';
 import type { Job } from '../../types/jobs';
 import { excerpt } from '../../utils/text';
 import styles from './JobCard.module.css';
-import { JobDate } from './JobDate';
 import { JobFacts } from './JobFacts';
 import { type JobNavigationState, jobPath } from './jobNavigation';
 
@@ -37,7 +37,7 @@ export function JobCard({ job, from }: JobCardProps) {
       <JobFacts job={job} />
       <p className={styles.excerpt}>{excerpt(job.description, EXCERPT_LENGTH)}</p>
       <p className={styles.posted}>
-        Posted <JobDate value={job.createdAt} />
+        Posted <FormattedDate value={job.createdAt} />
       </p>
     </article>
   );

@@ -1,4 +1,6 @@
 import asyncio
+import contextlib
+from collections.abc import AsyncIterator
 
 import pytest
 from sqlalchemy import select
@@ -17,14 +19,18 @@ class RecordingPublisher:
         self.fail_types = fail_types or set()
         self.published: list[EventEnvelope] = []
         self.first_success = asyncio.Event()
+        self.connected = asyncio.Event()
         self.connect_attempts = 0
+        self.publish_attempts = 0
 
     async def connect(self) -> None:
         self.connect_attempts += 1
+        self.connected.set()
         if self.failures_left > 0:
             raise EventPublishError("broker unavailable")
 
     async def publish(self, envelope: EventEnvelope) -> None:
+        self.publish_attempts += 1
         if self.failures_left > 0 or envelope.event_type in self.fail_types:
             self.failures_left = max(0, self.failures_left - 1)
             raise EventPublishError("broker unavailable")
@@ -105,3 +111,110 @@ async def test_relay_loop_retries_after_broker_failures(
 
     assert publisher.published == staged
     assert publisher.connect_attempts == 1  # connects eagerly; a failed attempt is not fatal
+
+
+class BlockingPublisher(RecordingPublisher):
+    """Holds every publication until ``release`` is set."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.release = asyncio.Event()
+
+    async def publish(self, envelope: EventEnvelope) -> None:
+        await self.release.wait()
+        await super().publish(envelope)
+
+
+@contextlib.asynccontextmanager
+async def running(relay: OutboxRelay) -> AsyncIterator[None]:
+    task = asyncio.create_task(relay.run())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
+async def wait_until_ready(relay: OutboxRelay, publisher: RecordingPublisher) -> None:
+    """Wait until the relay runs and has completed a successful cycle."""
+    async with asyncio.timeout(5):
+        await publisher.connected.wait()
+        assert await relay.flush() is True
+
+
+async def test_flush_publishes_new_events_without_waiting_for_the_next_poll(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    publisher = RecordingPublisher()
+    relay = OutboxRelay(session_factory, publisher, producer="jobs", poll_interval=60)
+
+    async with running(relay):
+        await wait_until_ready(relay, publisher)
+        staged = await stage(session_factory, "job.created")
+        async with asyncio.timeout(5):  # far below the 60 s poll interval
+            assert await relay.flush() is True
+
+        assert publisher.published == staged
+        assert await unpublished_count(session_factory) == 0
+
+
+async def test_flush_returns_at_once_when_the_relay_is_not_running(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    await stage(session_factory, "job.created")
+    publisher = RecordingPublisher()
+    relay = OutboxRelay(session_factory, publisher, producer="jobs", flush_timeout=30)
+
+    async with asyncio.timeout(1):
+        assert await relay.flush() is False
+    assert publisher.published == []
+
+
+async def test_flush_does_not_wait_or_retry_while_the_relay_backs_off(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    publisher = RecordingPublisher()
+    relay = OutboxRelay(
+        session_factory, publisher, producer="jobs", poll_interval=5, flush_timeout=30
+    )
+
+    async with running(relay):
+        await wait_until_ready(relay, publisher)
+        publisher.failures_left = 1_000  # the broker becomes unavailable
+        await stage(session_factory, "job.created")
+        assert await relay.flush() is False  # the cycle it triggered failed
+        attempts = publisher.publish_attempts
+
+        async with asyncio.timeout(1):
+            assert await relay.flush() is False  # answered at once, without a new attempt
+        assert publisher.publish_attempts == attempts
+
+    assert publisher.published == []
+    assert await unpublished_count(session_factory) == 1  # kept for the regular retries
+
+
+async def test_flush_gives_up_after_its_timeout_and_the_event_is_published_later(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    publisher = BlockingPublisher()
+    relay = OutboxRelay(
+        session_factory, publisher, producer="jobs", poll_interval=60, flush_timeout=0.4
+    )
+
+    async with running(relay):
+        await wait_until_ready(relay, publisher)
+        staged = await stage(session_factory, "job.created")
+        assert await relay.flush() is False  # the publication is still blocked
+        async with asyncio.timeout(0.2):  # less than the flush timeout
+            assert await relay.flush() is False  # the stuck cycle is not waited for again
+
+        publisher.release.set()
+        async with asyncio.timeout(5):
+            await publisher.first_success.wait()
+        await asyncio.sleep(0.1)  # let the released cycle finish
+
+        async with asyncio.timeout(5):
+            assert await relay.flush() is True  # flushes wait again once the cycle has ended
+
+    assert publisher.published == staged

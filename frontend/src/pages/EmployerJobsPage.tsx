@@ -1,25 +1,23 @@
 import { useRef, useState } from 'react';
-import { type To, useLocation, useSearchParams } from 'react-router';
+import { useLocation, useSearchParams } from 'react-router';
 
-import { errorMessage } from '../api/httpClient';
 import { fetchEmployerJobs, updateJob } from '../api/jobsApi';
 import { PageHeader } from '../components/layout/PageHeader';
 import { Alert } from '../components/ui/Alert';
 import { ButtonLink } from '../components/ui/ButtonLink';
 import { EmptyState } from '../components/ui/EmptyState';
-import { LoadingIndicator } from '../components/ui/LoadingIndicator';
-import { Pagination } from '../components/ui/Pagination';
-import { RetryAlert } from '../components/ui/RetryAlert';
+import { PaginatedList } from '../components/ui/PaginatedList';
 import { BriefcaseIcon, PlusIcon } from '../components/ui/icons';
 import { useAccessToken } from '../features/auth/useAccessToken';
 import { EmployerJobCard } from '../features/jobs/EmployerJobCard';
 import { type JobNotice, NEW_JOB_PATH } from '../features/jobs/jobNavigation';
 import { useJobNotice } from '../features/jobs/useJobNotice';
-import { type ResourceState, useResource } from '../hooks/useResource';
-import type { Job, JobStatus, Page } from '../types/jobs';
-import { pageCount, pageRange, parsePageParam } from '../utils/pagination';
+import { useResource } from '../hooks/useResource';
+import type { Job, JobStatus } from '../types/jobs';
+import type { Page } from '../types/pagination';
+import { listSummary, parsePageParam } from '../utils/pagination';
 import { pageTitle } from '../utils/pageTitle';
-import styles from './EmployerJobsPage.module.css';
+import styles from './ListPage.module.css';
 
 /** Jobs saved on this page since it was loaded, layered over the loaded page. */
 interface SavedJobs {
@@ -43,6 +41,7 @@ export function EmployerJobsPage() {
   const { notice, dismissNotice } = useJobNotice();
 
   const loaded = state.status === 'success' ? state.data : null;
+  const from = `${location.pathname}${location.search}`;
   const savedJobs = saved?.page === loaded ? saved.jobs : null;
 
   /** The user replaced the list (another page, retry): keep keyboard focus on the list. */
@@ -81,109 +80,48 @@ export function EmployerJobsPage() {
       />
       {notice && <SavedNotice notice={notice} />}
 
-      <section className={styles.jobs} aria-labelledby="employer-jobs-title">
+      <section className={styles.list} aria-labelledby="employer-jobs-title">
         <div className={styles.listHeader}>
           <h2 id="employer-jobs-title" ref={listHeading} tabIndex={-1} className={styles.title}>
             All postings
           </h2>
           <p role="status" className={styles.summary}>
-            {loaded && listSummary(loaded)}
+            {loaded && listSummary(loaded, 'job posting', 'job postings')}
           </p>
         </div>
-        <JobList
+        <PaginatedList
           state={state}
-          from={`${location.pathname}${location.search}`}
-          savedJobs={savedJobs}
-          retry={() => {
+          loadingLabel="Loading your jobs…"
+          errorTitle="We couldn’t load your jobs"
+          onRetry={() => {
             retry();
             focusList();
           }}
-          onStatusChange={changeStatus}
-          onListChange={focusList}
+          emptyState={
+            <EmptyState
+              headingLevel="h3"
+              icon={<BriefcaseIcon />}
+              title="You haven’t posted any jobs yet"
+              description="Publish your first opening and it will appear in job search right away."
+              action={<ButtonLink to={NEW_JOB_PATH}>Post your first job</ButtonLink>}
+            />
+          }
+          itemsNoun="jobs"
+          icon={<BriefcaseIcon />}
+          paginationLabel="Job postings pages"
+          onNavigate={focusList}
+          itemKey={(job) => job.id}
+          renderItem={(job) => (
+            <EmployerJobCard
+              job={savedJobs?.get(job.id) ?? job}
+              from={from}
+              onStatusChange={changeStatus}
+            />
+          )}
         />
       </section>
     </div>
   );
-}
-
-interface JobListProps {
-  state: ResourceState<Page<Job>>;
-  from: string;
-  savedJobs: ReadonlyMap<number, Job> | null;
-  retry: () => void;
-  onStatusChange: (job: Job, status: JobStatus) => Promise<void>;
-  /** Called when the user replaces the list (another page); moves focus to the list heading. */
-  onListChange: () => void;
-}
-
-function JobList({ state, from, savedJobs, retry, onStatusChange, onListChange }: JobListProps) {
-  switch (state.status) {
-    case 'loading':
-      return <LoadingIndicator label="Loading your jobs…" />;
-    case 'error':
-      return (
-        <RetryAlert
-          title="We couldn’t load your jobs"
-          message={errorMessage(state.error)}
-          onRetry={retry}
-        />
-      );
-    case 'success': {
-      const { items, page, pageSize, total } = state.data;
-      if (total === 0) {
-        return (
-          <EmptyState
-            headingLevel="h3"
-            icon={<BriefcaseIcon />}
-            title="You haven’t posted any jobs yet"
-            description="Publish your first opening and it will appear in job search right away."
-            action={<ButtonLink to={NEW_JOB_PATH}>Post your first job</ButtonLink>}
-          />
-        );
-      }
-      if (items.length === 0) {
-        return (
-          <EmptyState
-            headingLevel="h3"
-            icon={<BriefcaseIcon />}
-            title="This page has no jobs"
-            description="You have fewer jobs than this page number suggests."
-            action={
-              <ButtonLink to={pageLink(1)} preventScrollReset onClick={onListChange}>
-                Go to the first page
-              </ButtonLink>
-            }
-          />
-        );
-      }
-      return (
-        <>
-          <ul className={styles.list}>
-            {items.map((job) => (
-              <li key={job.id}>
-                <EmployerJobCard
-                  job={savedJobs?.get(job.id) ?? job}
-                  from={from}
-                  onStatusChange={onStatusChange}
-                />
-              </li>
-            ))}
-          </ul>
-          <Pagination
-            label="Job postings pages"
-            page={page}
-            pageCount={pageCount(total, pageSize)}
-            linkTo={pageLink}
-            onNavigate={onListChange}
-          />
-        </>
-      );
-    }
-  }
-}
-
-function pageLink(page: number): To {
-  return { search: page > 1 ? `?page=${page}` : '' };
 }
 
 function SavedNotice({ notice }: { notice: JobNotice }) {
@@ -196,13 +134,4 @@ function SavedNotice({ notice }: { notice: JobNotice }) {
       Your changes to “{notice.title}” were saved.
     </Alert>
   );
-}
-
-function listSummary({ items, page, pageSize, total }: Page<Job>): string {
-  const noun = total === 1 ? 'job posting' : 'job postings';
-  if (items.length === 0 || items.length === total) {
-    return `${total} ${noun}.`;
-  }
-  const { first, last } = pageRange(page, pageSize, items.length);
-  return `Showing ${first}–${last} of ${total} ${noun}.`;
 }

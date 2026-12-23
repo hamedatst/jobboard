@@ -5,7 +5,7 @@ the **microservices** architectural style defined in
 [`docs/architecture-microservices.md`](docs/architecture-microservices.md) against the
 requirements in [`docs/SRS.md`](docs/SRS.md) (SRS v1.0).
 
-> **Milestone status — M3 (job postings and search).**
+> **Milestone status — M4 (applications and review).**
 >
 > - **M1:** the complete system starts with Docker Compose: frontend, API gateway, the three
 >   business services with their own PostgreSQL databases, the message broker, migrations, the event
@@ -17,13 +17,15 @@ requirements in [`docs/SRS.md`](docs/SRS.md) (SRS v1.0).
 >   filters and pages through published jobs and opens their details. The Jobs service now emits
 >   `job.created`, `job.updated` and `job.closed`. The frontend has *Job search* (home page),
 >   *Job details*, *Your job postings*, *Post a job* and *Edit job*.
->
-> The application endpoints and pages are **not implemented yet** (M4/M5): the gateway already
-> routes their paths, and the Applications service answers `404` for now.
+> - **M4:** candidates apply for published jobs (once per job) and track their applications;
+>   employers list the applicants of their own jobs and set each application to *Submitted*,
+>   *Reviewed* or *Rejected*. Applications are kept when a job is closed. The frontend adds the
+>   application form on *Job details*, *Your applications* and the per-job *Applicants* page.
 >
 > Verification records and known limitations:
 > [`M1`](docs/milestones/M1-local-startup.md), [`M2`](docs/milestones/M2-accounts-and-access.md),
-> [`M3`](docs/milestones/M3-job-postings-and-search.md).
+> [`M3`](docs/milestones/M3-job-postings-and-search.md),
+> [`M4`](docs/milestones/M4-applications-and-review.md).
 
 ## Contents
 
@@ -39,6 +41,7 @@ requirements in [`docs/SRS.md`](docs/SRS.md) (SRS v1.0).
 - [API gateway routing](#api-gateway-routing)
 - [Accounts and access](#accounts-and-access)
 - [Job postings and search](#job-postings-and-search)
+- [Applications and review](#applications-and-review)
 - [Frontend](#frontend)
 - [Testing and static checks](#testing-and-static-checks)
 - [Technical decisions](#technical-decisions)
@@ -74,7 +77,7 @@ requirements in [`docs/SRS.md`](docs/SRS.md) (SRS v1.0).
 | `gateway`         | API gateway          | Single public entry point for `/api`; routes by path; no business logic.         |
 | `identity`        | Identity service     | Registration, login, current user, access tokens.                                |
 | `jobs`            | Jobs service         | Job lifecycle, employer listing, public browsing and search.                     |
-| `applications`    | Applications service | Submissions, tracking, applicant review (endpoints: later milestone).            |
+| `applications`    | Applications service | Submissions, duplicate prevention, tracking, applicant review, status updates.   |
 | `identity-db`     | PostgreSQL           | Owned exclusively by `identity`.                                                 |
 | `jobs-db`         | PostgreSQL           | Owned exclusively by `jobs`.                                                     |
 | `applications-db` | PostgreSQL           | Owned exclusively by `applications`.                                             |
@@ -195,6 +198,8 @@ Service-level settings (read by each container; Compose sets them from the varia
 | `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | services | Broker connection.          |
 | `EVENTS_EXCHANGE`                                | services       | Topic exchange name (`jobboard.events`).        |
 | `RUN_MIGRATIONS`                                 | services       | `true` (default) applies migrations at start.   |
+| `OUTBOX_POLL_INTERVAL_SECONDS` (1), `OUTBOX_FLUSH_TIMEOUT_SECONDS` (2) | identity, jobs | Outbox relay polling interval; how long a request waits for its event to reach the broker (`0` disables the wait). Not set by Compose, so the defaults apply. See [Eventual consistency](#eventual-consistency). |
+| `READ_MODEL_WAIT_SECONDS` (2)                    | applications   | How long a request waits for events already received to be applied to the read models. Not set by Compose. |
 | `JWT_PRIVATE_KEY`, `ACCESS_TOKEN_TTL_MINUTES`    | identity       | Token signing key and lifetime.                 |
 | `JWT_PUBLIC_KEY`                                 | jobs, applications | Token verification key (Identity derives it from its private key). |
 | `JWT_ISSUER` (`jobboard-identity`), `JWT_AUDIENCE` (`jobboard-api`) | services | Expected token `iss` / `aud`; the defaults need no change. |
@@ -317,7 +322,8 @@ Services recover without restarting: the connection pool discards broken connect
 ```
 
 **Events.** The consumer side is implemented in M1. Identity emits `user.registered` since M2, and
-Jobs emits the three job events since M3. A job update that changes nothing emits no event.
+Jobs emits the three job events since M3. A job update that changes nothing emits no event. The
+Applications service publishes no events: no other service needs its data (SRS v1.0).
 
 | Event type        | Producer | Consumer     | Payload (`data`)                                                                 | Emitted when                     |
 | ----------------- | -------- | ------------ | -------------------------------------------------------------------------------- | -------------------------------- |
@@ -349,6 +355,35 @@ status, title, company, version) and `user_snapshots` (email and role, for appli
 - *Failure handling.* Transient failures (for example, the database being down) lead to a
   negative acknowledgement with re-queueing after 5 s, so nothing is lost during an outage.
   Malformed messages or payloads that violate the contract go to the dead-letter queue.
+
+### Eventual consistency
+
+The Applications service decides with its read models whether a job exists, is published and who
+owns it, and which email belongs to a candidate. These copies trail the owning services by the time
+an event needs to travel from the outbox to the read model. Two measures keep that window small, so
+that a client that, for example, closes a job and immediately applies for it sees the closure:
+
+- *Prompt publication (Identity, Jobs).* After committing a change, the request wakes the outbox
+  relay and waits until a publishing cycle that started after the commit has finished, at most
+  `OUTBOX_FLUSH_TIMEOUT_SECONDS` (2 s). Normally the event is therefore confirmed by the broker
+  before the HTTP response is sent. The change succeeds whatever the outcome of the wait; an event
+  that is not published in time is delivered by the regular cycles and retries. Requests do not
+  wait while the relay is backing off after a failed cycle. When the broker has just become
+  unresponsive, a cycle can take up to the 10 s publishing timeout before it fails; once a flush
+  has timed out on such a cycle, later requests skip the wait until that cycle ends.
+  Without a flush the relay still polls every `OUTBOX_POLL_INTERVAL_SECONDS` (1 s). The flush goes
+  through the single relay loop, so events keep their commit order.
+- *Catching up before deciding (Applications).* The consumer applies deliveries one at a time, in
+  arrival order, and tracks those it has received but not finished applying (a failed delivery
+  waiting for its redelivery is not counted, since it cannot change anything meanwhile). Before
+  reading a read model, a request waits until every delivery received before it has been
+  applied, at most `READ_MODEL_WAIT_SECONDS` (2 s). There is no wait when nothing is in progress.
+
+Both waits are bounded and best effort; correctness does not depend on them. What remains (for
+example while the broker is down) is documented as a limitation in the
+[M4 record](docs/milestones/M4-applications-and-review.md): an application to a job whose
+`job.created` event has not arrived yet is answered `404`, a closure that has not arrived yet does
+not block an application, and an applicant's email is `null` until `user.registered` has arrived.
 
 ## API gateway routing
 
@@ -443,8 +478,10 @@ Jobs also has `OptionalPrincipal` for public endpoints that show more to a signe
 is fine, an invalid token is `401`). **Role and ownership rules are business rules** and are enforced
 in the service layer (`app/services`) of the service that owns the data. For example, only employers
 manage jobs, and only a job's owner may change it; both violations return `403`
-(see [Job postings and search](#job-postings-and-search)). The Applications service keeps the M2
-role guards (`CandidatePrincipal` / `EmployerPrincipal`) for its endpoints, which arrive in M4/M5.
+(see [Job postings and search](#job-postings-and-search)). Likewise, only candidates apply and
+track applications, and only a job's owner sees and reviews its applications
+(see [Applications and review](#applications-and-review)). Since M4 the Applications service no
+longer has the M2 role-guard dependencies; its rules live in its service layer as well.
 
 **Keys.** Both keys are base64-encoded raw 32-byte Ed25519 keys, and they must form a pair. The
 Identity service refuses to start without a valid `JWT_PRIVATE_KEY`; Jobs and Applications refuse to
@@ -509,7 +546,7 @@ Identity service (`{"detail": ...}`; `422` lists only location, message and type
 values). Fixed messages: `403` "Only employer accounts can manage job postings." or "You can only change
 your own job postings."; `404` "Job not found.".
 
-**Job object** (timestamps are ISO 8601 in UTC with an offset):
+**Job object** (timestamps are ISO 8601 in UTC, written with the `Z` suffix):
 
 ```json
 {
@@ -518,7 +555,7 @@ your own job postings."; `404` "Job not found.".
   "description": "Build and operate the services behind our platform…",
   "location": "Berlin, Germany", "work_mode": "Hybrid", "employment_type": "Full-time",
   "status": "Published",
-  "created_at": "2026-12-23T09:30:00+00:00", "updated_at": "2026-12-23T09:30:00+00:00"
+  "created_at": "2026-12-23T09:30:00Z", "updated_at": "2026-12-23T09:30:00Z"
 }
 ```
 
@@ -599,6 +636,94 @@ curl -s http://localhost:8000/api/employer/jobs -H "Authorization: Bearer $TOKEN
 (`SELECT … FOR UPDATE`), so concurrent changes are applied one after the other and `version`
 increases by exactly one per change.
 
+## Applications and review
+
+The Applications service owns applications. Candidates apply for **published** jobs, once per job,
+and see their own applications; the employer who owns a job sees its applications and sets their
+status. Jobs and accounts are known to this service only through its read models (see
+[Eventual consistency](#eventual-consistency)). Applications are never deleted.
+
+### Endpoints
+
+| Method | Path                            | Auth                 | Success                                                         | Errors |
+| ------ | ------------------------------- | -------------------- | --------------------------------------------------------------- | ------ |
+| POST   | `/api/jobs/{id}/applications`   | Bearer, Candidate    | `201` the new application (`status: "Submitted"`)               | `401`; `403` not a candidate; `404` unknown job; `409` already applied (`code: "duplicate_application"`) or job closed (`code: "job_closed"`); `422` invalid fields or id |
+| GET    | `/api/me/applications`          | Bearer, Candidate    | `200` page of the caller's applications with `job_title`, newest first | `401`; `403` not a candidate; `422` invalid pagination or `job_id` |
+| GET    | `/api/jobs/{id}/applications`   | Bearer, job owner    | `200` page of the job's applications with `candidate_email`, newest first | `401`; `403` not an employer, or another employer's job; `404` unknown job; `422` |
+| PATCH  | `/api/applications/{id}/status` | Bearer, job owner    | `200` the updated application                                   | `401`; `403` not an employer (candidates included), or another employer's job; `404` unknown application; `422` invalid status or id |
+
+Every endpoint returns `503` if the Applications database is unavailable. Errors use the common
+format (`{"detail": ...}`; `422` lists only location, message and type, never the submitted values).
+Fixed messages: `403` "Only candidate accounts can apply for jobs and track applications.", "Only
+employer accounts can review applications." or "You can only review applications to your own job
+postings."; `404` "Job not found." or "Application not found."; `409` "You have already applied for
+this job." or "This job is closed and no longer accepts applications." The two `409` bodies also
+carry a machine-readable `code`.
+
+**Application object** (timestamps are ISO 8601 in UTC with the `Z` suffix; `created_at` is the
+submission time):
+
+```json
+{
+  "id": 31, "job_id": 7, "candidate_id": 1,
+  "cover_letter": "I have built recruitment tools for five years...",
+  "resume_url": "https://example.com/cv/ada.pdf",
+  "status": "Submitted",
+  "created_at": "2026-12-23T10:00:00Z", "updated_at": "2026-12-23T10:00:00Z"
+}
+```
+
+- Candidate listing items add `job_title`, `company_name` and `job_status` (`Published`/`Closed`).
+- Employer listing items add `candidate_email`. It is `null` only while the candidate's
+  `user.registered` event has not reached the service yet.
+- Both lists use the page object of the job lists (`items`, `page`, `page_size`, `total`) with the
+  same `page`/`page_size` rules (default 10, any positive size up to 2,147,483,647), ordered by
+  `created_at` descending, then `id` descending.
+- `GET /api/me/applications?job_id={id}` returns only the caller's application to that job (or an
+  empty page). The job page uses it to show an existing application instead of the form.
+
+**Fields of a submission:**
+
+| Field          | Rule |
+| -------------- | ---- |
+| `cover_letter` | Required; 20–1,000 characters after trimming surrounding whitespace; no NUL characters. |
+| `resume_url`   | Optional; omitted or `null` means none. Otherwise an absolute `http://` or `https://` URL with a host, at most 2,048 characters, without spaces or control characters. It is stored as entered (after trimming). An empty string is invalid. |
+
+**Behaviour.**
+
+- *Published jobs only.* The job must be known and `Published` in the job read model; otherwise
+  `404` (unknown) or `409` (closed). The snapshot row is read `FOR SHARE`, so a `job.closed` being
+  applied at the same moment waits for the submission (or the submission waits for it).
+- *One application per job and candidate.* Checked before inserting, and enforced by the unique
+  constraint `(job_id, candidate_id)`. A concurrent duplicate that passes the check is rejected by
+  the constraint and also answered `409`. Applying again to a job that has meanwhile closed reports
+  the existing application (`duplicate_application`).
+- *Roles from the token, ownership from the read model.* The candidate is the token's subject; the
+  job owner is the job snapshot's `employer_id`. Checks run in the service layer.
+- *Retention.* Closing a job only updates its snapshot. Its applications stay stored, remain in both
+  listings (the candidate sees `job_status: "Closed"`) and can still be reviewed. A closed job that is
+  published again accepts applications again.
+- *Status updates.* Any of `Submitted`, `Reviewed`, `Rejected` can be set, in any order. Setting the
+  current status changes nothing (`updated_at` is kept). The row is locked during the update.
+
+```sh
+C_TOKEN=...   # candidate access token;  E_TOKEN=...   # token of the job's employer
+curl -s -X POST http://localhost:8000/api/jobs/1/applications -H "Authorization: Bearer $C_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"cover_letter": "I have built recruitment tools for five years.", "resume_url": null}'
+# {"id":1,"job_id":1,"candidate_id":3,...,"status":"Submitted",...}
+
+curl -s http://localhost:8000/api/me/applications -H "Authorization: Bearer $C_TOKEN"
+# {"items":[{"id":1,...,"job_title":"Backend Engineer","company_name":"Acme Corp","job_status":"Published"}],...}
+
+curl -s http://localhost:8000/api/jobs/1/applications -H "Authorization: Bearer $E_TOKEN"
+# {"items":[{"id":1,...,"candidate_email":"ada@example.com"}],"page":1,"page_size":10,"total":1}
+
+curl -s -X PATCH http://localhost:8000/api/applications/1/status -H "Authorization: Bearer $E_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"status": "Reviewed"}'
+# {"id":1,...,"status":"Reviewed",...}
+```
+
 ## Frontend
 
 - **M1 scope.** The application shell (header, skip link, main landmark, footer), the home route
@@ -640,7 +765,28 @@ increases by exactly one per change.
     and offers the form only to its owner.
   - The header has a main navigation: *Find jobs*, plus *My jobs* for employers. Current pages are
     marked with `aria-current`.
-  - No *Apply* button is shown yet: applications arrive in M4.
+- **M4 scope.**
+  - *Job details* gains an application panel beside the overview. Guests see *Sign in to apply*
+    (returning to the job afterwards) and *Create an account*. Candidates see the application form:
+    a cover letter with a character counter and an optional résumé link, validated like the API
+    (20–1,000 characters; an absolute `http(s)` address). After submitting, the panel shows
+    "Application submitted", the date and the status, and focus moves to it. If the candidate has
+    already applied, the panel shows that application instead of the form. A `409` is explained
+    ("You’ve already applied" or "This job is no longer accepting applications"). Other employers see
+    that only candidates can apply; the owning employer gets *View applicants* next to *Edit job*.
+  - *Your applications* (`/applications`, candidates only; *My applications* in the header) lists
+    each application with the job title (linked while the job is open), company, application date,
+    last update and a status badge (icon + text + colour: *Submitted*, *Reviewed*, *Rejected*).
+    Applications to closed jobs stay listed with a note. The cover letter and résumé link can be
+    expanded. The list has loading, empty (*Browse jobs*), error (*Try again*) and past-the-end
+    states, a live count and pagination that moves focus to the list heading.
+  - *Applicants* (`/employer/jobs/:id/applications`, the job's employer only; *Applicants* on each
+    job card of *Your job postings* and *View applicants* on the job page) shows the job, its status
+    and a notice when it is closed, then each application: the candidate's email (a `mailto:` link,
+    or an explanation while it is not available yet), dates, the full cover letter, the résumé link
+    (opens in a new tab and says so) and a status control (*Application status* select + *Save
+    status*) with a confirmation or an error message. The page loads the job first and offers the
+    list only to its owner; it has the same list states and pagination as the other dashboards.
 - **Structure.** `src/api` (HTTP client and typed API functions), `src/types` (shared types),
   `src/features/<feature>` (feature components and hooks; `features/auth` holds the session
   provider, guard, forms and account navigation), `src/components/ui` and `src/components/form`
@@ -648,7 +794,11 @@ increases by exactly one per change.
   mapping), `src/hooks` (`useResource`: loading data for a key, aborting superseded requests,
   retry), `src/components/layout`, `src/pages`, `src/app` (routes), `src/styles` (design tokens
   and global styles), `src/utils`. `features/jobs` holds the job cards, search form, results, job
-  form, status badge, validation and URL/navigation helpers.
+  form, status badge, validation and URL/navigation helpers. `features/applications` holds the
+  application form and panel, the application and applicant cards, the status badge and control,
+  the résumé link and the application validation. Shared list behaviour (loading, error, empty,
+  past-the-end states and pagination) lives in `components/ui/PaginatedList`, and titled page
+  sections in `components/ui/Panel`.
 - **Styling.** CSS Modules co-located with components, plus a single design-token file
   (`src/styles/tokens.css`) for colours, typography, spacing, radii and shadows. No CSS framework or
   component library is used, which keeps dependencies minimal. System fonts are used, so no external
@@ -698,15 +848,15 @@ npm run build      # includes the TypeScript type-check (tsc -b)
 docker compose --env-file .env.example config --quiet
 ```
 
-What the automated tests cover (M1–M3):
+What the automated tests cover (M1–M4):
 
 | Component    | Coverage                                                                                         |
 | ------------ | ------------------------------------------------------------------------------------------------ |
-| identity     | health 200/503, settings and secret handling, outbox relay (ordering, partial failure, retry loop), publisher (persistent messages, mandatory routing, unroutable/connection errors), migrations (offline PostgreSQL DDL), case-insensitive unique email, role check. **M2:** registration (201 for both roles, Argon2id hash stored, `user.registered` outbox event, duplicate email case-insensitively → 409 including a simulated concurrent race, 14 invalid inputs → 422 without echoing values, malformed JSON, DB down → 503); login (token + `expires_in` + user, case-insensitive/trimmed email, wrong password / unknown email → identical 401); `/me` (200, missing/malformed/Basic/expired/foreign-key/wrong-issuer/wrong-audience token and deleted account → 401 with `WWW-Authenticate`, token reuse after client-side logout); token claims, expiry and leeway, tampering, `none`/HS256 algorithm confusion, invalid claims; password hashing; key configuration and generator; the `.env.example` key pair matches |
-| jobs         | the same infrastructure tests, plus job defaults (`Published`, version 1) and enum constraints. **M2:** local token verification (valid token for each role, missing/malformed/expired/foreign/invalid-claim tokens → 401), public-key configuration. **M3:** creation (201, defaults, trimming, ignored `status`, `job.created` outbox payload; every field limit and enum → 422 at and beyond the boundaries; NUL characters; missing fields; values not echoed); anonymous/invalid token → 401, candidate → 403; details (published for everyone, closed → 404 except for the owner, invalid ids → 422, invalid token → 401); updates (partial, version and `updated_at`, `job.updated`/`job.closed` payloads, reopening, no-op without event, `null`/invalid values → 422, candidate/other employer → 403 with the job unchanged, unknown job → 404); search (published only, title-or-company and location case-insensitive, exact enums, combined filters, `%`/`_` literal, blank parameters ignored, newest first, 23 jobs over 3 pages without gaps or duplicates, any positive page size up to 2³¹−1, past the end, 13 invalid parameter cases → 422); employer listing (own published and closed jobs only, pagination, 401/403/422); deletion → 405; database down → 503 |
-| applications | health, settings, migrations, unique `(job_id, candidate_id)`, event processing (read-model projection, duplicate delivery, out-of-order versions, unknown events, invalid payloads, rollback on failure), consumer acknowledgement policy (ack / dead-letter / requeue), queue topology. **M2:** the same token-verification and role-guard tests as jobs |
-| gateway      | (unchanged in M3; already covers the job paths) routing of every SRS endpoint, request/response forwarding (including `Authorization`), hop-by-hop header filtering, redirect `Location` rewriting, 404/503/504, `401` + `WWW-Authenticate` passed through, health aggregation (all up, database down, service unreachable, malformed payload) |
-| frontend     | health API parsing, status panel loading/success/degraded/error/retry states, routing and landmarks, skip link, not-found navigation, button behaviour, axe-core checks of rendered pages, WCAG contrast of design tokens. **M2:** HTTP client and auth API (status mapping, no server details shown), session store (expiry, malformed/unavailable storage), client validation, redirect safety (no open redirects), session provider (restore + `/me` confirmation, 401 → session ended, offline tolerance, expiry timer, cross-tab sync, sign-out), sign-in and registration flows (validation, focus management, 401/409/422/network errors, pending state, auto sign-in, password toggle), protected account page (redirect and return, retry, rejected token), logout (storage cleared, header updated, pages protected again), role guard (403 view), axe-core checks of the new pages and states. **M3:** jobs API client (query building, response parsing, status and field-name mapping, headers), pagination helpers and component, text excerpts, job validation (boundaries, trimming, code points), URL criteria and safe back links, `useResource` (key changes, aborts, retry); job search (listing, search and filters → URL and request, page reset, Back/Forward, invalid and over-long URL values, pagination with focus, empty/no-results/past-the-end/error states, focus kept after *Try again* and *Clear search*, rejected criteria, opening a job and returning); job details (full description, overview, 404, malformed id, retry, owner actions for a closed job, none for candidates or other employers, rejected token → anonymous reload); employer dashboard (guest redirect, candidate 403 view, list with badges, close with confirmation and focus, cancel, publish again, failed change, rejected token, pagination, empty, retry); post/edit forms (role guard, guidance, client validation and focus, request body, success notice shown once, server 422/403, prefill, status change, other employer's job, unknown job); main navigation per role; status page; axe-core checks of every new page and state |
+| identity     | **M4:** relay flush (publishes without waiting for the poll, returns at once while stopped or backing off, gives up after its timeout and publishes later, does not wait again for the same stuck cycle), registration flushes after commit and not for a rejected duplicate. Earlier: health 200/503, settings and secret handling, outbox relay (ordering, partial failure, retry loop), publisher (persistent messages, mandatory routing, unroutable/connection errors), migrations (offline PostgreSQL DDL), case-insensitive unique email, role check. **M2:** registration (201 for both roles, Argon2id hash stored, `user.registered` outbox event, duplicate email case-insensitively → 409 including a simulated concurrent race, 14 invalid inputs → 422 without echoing values, malformed JSON, DB down → 503); login (token + `expires_in` + user, case-insensitive/trimmed email, wrong password / unknown email → identical 401); `/me` (200, missing/malformed/Basic/expired/foreign-key/wrong-issuer/wrong-audience token and deleted account → 401 with `WWW-Authenticate`, token reuse after client-side logout); token claims, expiry and leeway, tampering, `none`/HS256 algorithm confusion, invalid claims; password hashing; key configuration and generator; the `.env.example` key pair matches |
+| jobs         | **M4:** the same relay-flush tests; creation and changes flush after commit, no-op updates do not. Earlier: the same infrastructure tests, plus job defaults (`Published`, version 1) and enum constraints. **M2:** local token verification (valid token for each role, missing/malformed/expired/foreign/invalid-claim tokens → 401), public-key configuration. **M3:** creation (201, defaults, trimming, ignored `status`, `job.created` outbox payload; every field limit and enum → 422 at and beyond the boundaries; NUL characters; missing fields; values not echoed); anonymous/invalid token → 401, candidate → 403; details (published for everyone, closed → 404 except for the owner, invalid ids → 422, invalid token → 401); updates (partial, version and `updated_at`, `job.updated`/`job.closed` payloads, reopening, no-op without event, `null`/invalid values → 422, candidate/other employer → 403 with the job unchanged, unknown job → 404); search (published only, title-or-company and location case-insensitive, exact enums, combined filters, `%`/`_` literal, blank parameters ignored, newest first, 23 jobs over 3 pages without gaps or duplicates, any positive page size up to 2³¹−1, past the end, 13 invalid parameter cases → 422); employer listing (own published and closed jobs only, pagination, 401/403/422); deletion → 405; database down → 503 |
+| applications | health, settings, migrations, unique `(job_id, candidate_id)`, event processing (read-model projection, duplicate delivery, out-of-order versions, unknown events, invalid payloads, rollback on failure), consumer acknowledgement policy (ack / dead-letter / requeue), queue topology. **M2:** the same token-verification tests as jobs. **M4:** submission (201 with trimmed values, stored row, optional/`null` résumé link, boundary lengths, URLs stored as entered; 21 invalid payloads → 422 without echoing values; invalid job ids → 422; employer → 403; anonymous/invalid token → 401; unknown job → 404; closed job → 409 `job_closed`; duplicate → 409 `duplicate_application` with one row, including a simulated concurrent race rejected by the unique constraint; reopened job accepts again); candidate listing (own only, newest first, `job_title`/`company_name`/`job_status`, `job_id` lookup, pagination without gaps, invalid parameters → 422, employer → 403, follows `job.updated`); retention after `job.closed` (both listings and review still work); applicant listing (owner only, emails, `null` email until `user.registered`, pagination, empty, other employer/candidate → 403, unknown job → 404); status updates (all transitions, no-op keeps `updated_at`, candidate/other employer → 403 with status unchanged, unknown → 404, invalid status/id → 422, candidate sees the new status); delete/put → 404/405; database down → 503; read-model catch-up (submission waits for a `job.closed` delivery in progress and then returns 409; bounded timeout); delivery tracker; the consumer applies deliveries one at a time in arrival order and reports them while they wait or run, but not while a failed one waits for redelivery |
+| gateway      | (unchanged since M2; already covers the job and application paths) routing of every SRS endpoint, request/response forwarding (including `Authorization`), hop-by-hop header filtering, redirect `Location` rewriting, 404/503/504, `401` + `WWW-Authenticate` passed through, health aggregation (all up, database down, service unreachable, malformed payload) |
+| frontend     | health API parsing, status panel loading/success/degraded/error/retry states, routing and landmarks, skip link, not-found navigation, button behaviour, axe-core checks of rendered pages, WCAG contrast of design tokens. **M2:** HTTP client and auth API (status mapping, no server details shown), session store (expiry, malformed/unavailable storage), client validation, redirect safety (no open redirects), session provider (restore + `/me` confirmation, 401 → session ended, offline tolerance, expiry timer, cross-tab sync, sign-out), sign-in and registration flows (validation, focus management, 401/409/422/network errors, pending state, auto sign-in, password toggle), protected account page (redirect and return, retry, rejected token), logout (storage cleared, header updated, pages protected again), role guard (403 view), axe-core checks of the new pages and states. **M3:** jobs API client (query building, response parsing, status and field-name mapping, headers), pagination helpers and component, text excerpts, job validation (boundaries, trimming, code points), URL criteria and safe back links, `useResource` (key changes, aborts, retry); job search (listing, search and filters → URL and request, page reset, Back/Forward, invalid and over-long URL values, pagination with focus, empty/no-results/past-the-end/error states, focus kept after *Try again* and *Clear search*, rejected criteria, opening a job and returning); job details (full description, overview, 404, malformed id, retry, owner actions for a closed job, none for candidates or other employers, rejected token → anonymous reload); employer dashboard (guest redirect, candidate 403 view, list with badges, close with confirmation and focus, cancel, publish again, failed change, rejected token, pagination, empty, retry); post/edit forms (role guard, guidance, client validation and focus, request body, success notice shown once, server 422/403, prefill, status change, other employer's job, unknown job); main navigation per role; status page; axe-core checks of every new page and state. **M4:** applications API client (request bodies and headers, both `409` conflicts, `422` field mapping, `403`/`404`/`401` messages, response validation), application validation (lengths in code points, trimming, URL rules), back links from the new pages; job details (guest prompt with return, other employer's note, owner's *View applicants*, client validation and focus, submission and success focus, existing application, both conflicts, server 422 on a field, lookup retry, rejected token); *Your applications* (list with status badges and dates, closed job without link, expandable letter and résumé link, back link from the job page, empty, pagination with focus, retry, rejected token); *Applicants* (emails, letters, résumé links, missing email, status update with request body and confirmation, unchanged status not sent, failed update, rejected token, closed job, empty, pagination without reloading the job, other employer's job, unknown job, retry); employer job card *Applicants* link; route guards and navigation for both roles; axe-core checks of the form (with errors), existing application, both dashboards and the empty state |
 
 ### Frontend smoke-test procedure (manual, repeatable)
 
@@ -796,6 +946,43 @@ created as in step 8:
     Next", the header navigation wraps to its own row on narrow screens, and nothing overflows
     horizontally.
 
+Applications and review (M4). Use *E1*'s published job *Backend Engineer*, the candidate *C* and a
+second candidate *C2*:
+
+26. As a guest, open *Backend Engineer*. The panel *Apply for this job* offers **Sign in to apply**.
+    Choose it and sign in as *C*: you return to the job page, and the panel shows the application form.
+27. Submit the empty form: "Write a cover letter." appears and focus moves to *Cover letter*. Type
+    `Too short`: the message changes to "Use 20 to 1,000 characters for the cover letter." and the
+    counter reads "9 / 1,000 characters". Type `example.com/cv` as *Résumé link*: "Enter a complete
+    web address starting with https:// or http://, or leave the field empty."
+28. Write a cover letter of two lines, enter `https://example.com/cv.pdf` and choose **Submit
+    application**. The panel shows "Application submitted", the date and a **Submitted** badge, and
+    focus is on *Your application*. Reload the page: the panel shows the application, not the form.
+29. Choose **View your applications** (or *My applications* in the header). The application is
+    listed with job title, company, date and *Submitted*. Expand *Your cover letter and résumé link*:
+    the line breaks are kept, and *View résumé* opens a new tab.
+30. Duplicates and roles: `curl -X POST .../api/jobs/<id>/applications` with *C*'s token and a valid
+    body returns `409` with `"code":"duplicate_application"`; with *E2*'s token it returns `403`.
+31. Sign in as *E1*. On *My jobs*, choose **Applicants** on *Backend Engineer*. *C*'s email (a mail
+    link), the cover letter, *View résumé* and the status *Submitted* are shown. Choose *Reviewed* and
+    **Save status**: "Status changed to Reviewed." appears and the badge changes. Sign in as *C*:
+    *Your applications* shows *Reviewed*.
+32. Closing keeps applications: as *E1*, close *Backend Engineer*. Its *Applicants* page shows "This
+    job is closed" and still lists *C*'s application; set it to *Rejected*. As *C2*, the job is no
+    longer in the search results, and `curl -X POST .../api/jobs/<id>/applications` returns `409`
+    with `"code":"job_closed"`. As *C*, *Your applications* still lists the application (without a
+    link), with the note "This job has been closed" and the status *Rejected*.
+33. Ownership: as *E2*, `/employer/jobs/<id>/applications` shows "You can’t view these applicants",
+    and with *E2*'s token `curl .../api/jobs/<id>/applications` and
+    `curl -X PATCH .../api/applications/<application id>/status -d '{"status":"Reviewed"}'` return
+    `403`; with *C*'s token the `PATCH` returns `403` too. As *C*, `/employer/jobs/<id>/applications`
+    shows "This page isn’t available to your account"; as *E1*, `/applications` shows the same.
+34. Persistence: run `docker compose restart applications` (or `docker compose down` and
+    `docker compose up -d --wait`). The application and its status are still listed.
+35. Repeat steps 26–31 at 320, 375, 768 and 1280 px and with the keyboard only. On narrow screens
+    the application panel follows the description, the status select and *Save status* wrap, long
+    emails wrap, and nothing overflows horizontally.
+
 ## Technical decisions
 
 | Decision | Rationale |
@@ -828,6 +1015,19 @@ created as in step 8:
 | **Search criteria in the URL** (frontend) | Searches can be bookmarked and shared, Back/Forward work, and the URL uses the API's parameter names. Invalid values in a hand-edited URL are ignored instead of producing a `422`. |
 | **One data-loading hook (`useResource`)** | All pages load data the same way: superseded requests are aborted, the loading state is derived from the request key (no synchronous state updates in effects, as the React 19 lint rules require), and every error state offers a retry. No data-fetching library is needed. |
 | **Native `<select>` for work mode and employment type** | Built-in keyboard, screen-reader and mobile support with no extra dependency; styled to match the other fields. |
+| **Prompt outbox flush after commit** (Identity, Jobs) | Shrinks the replication window that a client can observe (close a job, then apply at once) without synchronous calls between services: the request waits, bounded, until the relay has handed its event to the broker. Waking the single relay loop instead of publishing from the request keeps commit order and the outbox's guarantees. See [Eventual consistency](#eventual-consistency). |
+| **Read-model catch-up before deciding** (Applications) | Deliveries already received are applied before a request reads `job_snapshots` or `user_snapshots`. It costs nothing when idle and is bounded otherwise, so a slow or failing consumer never blocks requests for long. |
+| **Events applied one at a time** (Applications consumer) | The client library hands every delivery to its own task; applying them in arrival order keeps events about the same job from racing (for example both inserting its snapshot, after which one would be retried 5 s later). The throughput of one transaction per event is ample here; a failed delivery waits for its retry outside the lock. |
+| **Job snapshot read `FOR SHARE` on submission** | Serialises a submission with a concurrent `job.closed` in the same database: an application is accepted only while the job is published there. |
+| **Duplicate check + unique constraint, both `409`** | The check gives a clear answer; the constraint is the guarantee under concurrency. A repeat application to a job that has since closed reports the existing application, which is more useful to the candidate than "closed". |
+| **`code` in the two `409` bodies** | The SRS uses `409` for both duplicate and closed-job submissions; a stable code lets the frontend explain each case without parsing messages. Additional fields are permitted by the shared API contract. |
+| **Optional `job_id` filter on `GET /api/me/applications`** | The job page must know whether the candidate has already applied, without loading every application. The filter is additive: without it the endpoint behaves exactly as the SRS describes. |
+| **Status changes unrestricted; closed jobs can still be reviewed** | The SRS lists the three statuses without a workflow and requires applications to be kept after closing; reviewing them is the reason to keep them. Setting the current status is a no-op. |
+| **Applicant email by outer join, `null` until replicated** | An application never disappears from the employer's list because an account event is late; the email appears as soon as `user.registered` is applied. |
+| **Role checks in the service layer** (Applications) | As in Jobs. The M2 role-guard dependencies (`require_role`) were removed: the service layer is the single place for role and ownership rules. |
+| **Résumé link validated strictly and stored as entered** | `http(s)` with a host and no spaces or control characters, so the link is safe to render; storing the submitted text (not a normalised URL) shows the candidate exactly what they entered. The frontend renders only `http(s)` addresses as links, with `rel="noopener noreferrer"`. |
+| **Shared list and panel components** (frontend) | The three dashboards share `PaginatedList` (states and pagination) and the list-page styles; job details uses `Panel` for its sections. This keeps behaviour and appearance consistent and removes duplicated list code. |
+| **Applications publishes no events** | No other service needs application data in SRS v1.0; adding events without consumers would be unused complexity. |
 | **TypeScript 6.0 and ESLint 9** (not the newest majors) | `typescript-eslint` supports TypeScript < 6.1, and `eslint-plugin-jsx-a11y` does not yet support ESLint 10. npm warns that ESLint 9 is deprecated; this is expected. |
 
 ## Stopping, logs and resetting data

@@ -123,9 +123,38 @@ describe('application routes', () => {
     expect(await screen.findByRole('link', { name: 'Backend Engineer' })).toBeInTheDocument();
   });
 
-  it('hides the job management link from guests and candidates', async () => {
+  it('shows candidates their applications dashboard instead of job management', async () => {
     storeSession(CANDIDATE);
-    mockApi({ 'GET /api/auth/me': () => jsonResponse(200, CANDIDATE), 'GET /api/jobs': jobs });
+    mockApi({
+      'GET /api/auth/me': () => jsonResponse(200, CANDIDATE),
+      'GET /api/jobs': jobs,
+      'GET /api/me/applications': () =>
+        jsonResponse(200, { items: [], page: 1, page_size: 10, total: 0 }),
+    });
+    const user = userEvent.setup();
+    const { router } = renderRoute('/');
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Find jobs', 'My applications']);
+    await screen.findByRole('link', { name: 'Backend Engineer' });
+    await user.click(within(nav).getByRole('link', { name: 'My applications' }));
+
+    expect(router.state.location.pathname).toBe('/applications');
+    expect(within(nav).getByRole('link', { name: 'My applications' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(
+      await screen.findByRole('heading', { name: 'You haven’t applied for any jobs yet' }),
+    ).toBeInTheDocument();
+  });
+
+  it('shows guests only the public navigation', async () => {
+    mockApi({ 'GET /api/jobs': jobs });
     renderRoute('/');
     const nav = screen.getByRole('navigation', { name: 'Main' });
 
@@ -136,4 +165,39 @@ describe('application routes', () => {
     ).toEqual(['Find jobs']);
     await screen.findByRole('link', { name: 'Backend Engineer' });
   });
+
+  it.each([
+    ['/applications', 'Candidate', EMPLOYER],
+    ['/employer/jobs/7/applications', 'Employer', CANDIDATE],
+  ] as const)('shows %s only to %s accounts', async (path, allowed, account) => {
+    storeSession(account);
+    const fetchMock = mockApi({ 'GET /api/auth/me': () => jsonResponse(200, account) });
+    renderRoute(path);
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'This page isn’t available to your account',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(new RegExp(`only available to ${allowed.toLowerCase()} accounts`)),
+    ).toBeVisible();
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(1); // only the session check, no data requests
+    });
+  });
+
+  it.each(['/applications', '/employer/jobs/7/applications'])(
+    'sends guests from %s to the sign-in page',
+    async (path) => {
+      mockApi({});
+      const { router } = renderRoute(path);
+
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/login');
+      });
+      expect(router.state.location.state).toEqual({ from: path });
+    },
+  );
 });

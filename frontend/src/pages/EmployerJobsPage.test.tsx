@@ -67,6 +67,9 @@ describe('employer job dashboard', () => {
       within(card('Backend Engineer')).getByRole('link', { name: 'Edit Backend Engineer' }),
     ).toHaveAttribute('href', '/employer/jobs/7/edit');
     expect(
+      within(card('Data Analyst')).getByRole('link', { name: 'Applicants for Data Analyst' }),
+    ).toHaveAttribute('href', '/employer/jobs/3/applications');
+    expect(
       within(card('Data Analyst')).getByRole('button', { name: 'Publish again: Data Analyst' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Post a job' })).toHaveAttribute(

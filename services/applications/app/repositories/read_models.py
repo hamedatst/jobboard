@@ -1,5 +1,6 @@
 """Data access for the job and user read models."""
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import JobSnapshot, UserSnapshot
@@ -12,6 +13,14 @@ class JobSnapshotRepository:
 
     async def get_for_update(self, job_id: int) -> JobSnapshot | None:
         return await self._session.get(JobSnapshot, job_id, with_for_update=True)
+
+    async def get(self, job_id: int, *, for_share: bool = False) -> JobSnapshot | None:
+        """Load a job snapshot; ``for_share`` blocks concurrent snapshot updates until the
+        transaction ends (``SELECT ... FOR SHARE``)."""
+        statement = select(JobSnapshot).where(JobSnapshot.job_id == job_id)
+        if for_share:
+            statement = statement.with_for_update(read=True)
+        return (await self._session.scalars(statement)).one_or_none()
 
     def add(self, data: JobSnapshotData) -> JobSnapshot:
         snapshot = JobSnapshot(job_id=data.job_id)

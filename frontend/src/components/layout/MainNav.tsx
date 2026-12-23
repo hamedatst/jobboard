@@ -1,6 +1,8 @@
 import { NavLink } from 'react-router';
 
+import { MY_APPLICATIONS_PATH } from '../../features/applications/applicationNavigation';
 import { useAuth } from '../../features/auth/useAuth';
+import { EMPLOYER_JOBS_PATH } from '../../features/jobs/jobNavigation';
 import { cx } from '../../utils/classNames';
 import styles from './MainNav.module.css';
 
@@ -8,7 +10,7 @@ function linkClass({ isActive }: { isActive: boolean }): string {
   return cx(styles.link, isActive && styles.active);
 }
 
-/** Primary navigation; employers also get their job management dashboard. */
+/** Primary navigation, with the signed-in user's dashboard (applications or jobs). */
 export function MainNav() {
   const { user } = useAuth();
   return (
@@ -19,9 +21,16 @@ export function MainNav() {
             Find jobs
           </NavLink>
         </li>
+        {user?.role === 'Candidate' && (
+          <li>
+            <NavLink to={MY_APPLICATIONS_PATH} className={linkClass}>
+              My applications
+            </NavLink>
+          </li>
+        )}
         {user?.role === 'Employer' && (
           <li>
-            <NavLink to="/employer/jobs" className={linkClass}>
+            <NavLink to={EMPLOYER_JOBS_PATH} className={linkClass}>
               My jobs
             </NavLink>
           </li>

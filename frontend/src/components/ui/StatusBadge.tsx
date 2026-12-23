@@ -1,15 +1,16 @@
 import type { ComponentType } from 'react';
 
 import { cx } from '../../utils/classNames';
-import { CheckCircleIcon, HelpCircleIcon, XCircleIcon } from './icons';
+import { CheckCircleIcon, HelpCircleIcon, InfoCircleIcon, XCircleIcon } from './icons';
 import styles from './StatusBadge.module.css';
 
-export type StatusTone = 'positive' | 'negative' | 'neutral';
+export type StatusTone = 'positive' | 'negative' | 'neutral' | 'info';
 
 const ICONS = {
   positive: CheckCircleIcon,
   negative: XCircleIcon,
   neutral: HelpCircleIcon,
+  info: InfoCircleIcon,
 } satisfies Record<StatusTone, unknown>;
 
 interface StatusBadgeProps {

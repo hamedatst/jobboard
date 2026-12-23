@@ -7,10 +7,10 @@ import {
   type JobDetails,
   type JobSearch,
   type JobStatus,
-  type Page,
   WORK_MODES,
   type WorkMode,
 } from '../types/jobs';
+import type { Page } from '../types/pagination';
 import { isRecord } from '../utils/isRecord';
 import { SESSION_INVALID_MESSAGE } from './authApi';
 import {
@@ -20,6 +20,7 @@ import {
   apiRequest,
   invalidFieldsOf,
 } from './httpClient';
+import { isOneOf, isTimestamp, parsePage } from './parse';
 
 export const JOB_NOT_FOUND_MESSAGE = 'This job doesn’t exist or is no longer available.';
 export const NOT_EMPLOYER_MESSAGE = 'Only employer accounts can manage job postings.';
@@ -175,35 +176,6 @@ export function isJobStatus(value: unknown): value is JobStatus {
   return isOneOf(JOB_STATUSES, value);
 }
 
-function isOneOf<T extends string>(options: readonly T[], value: unknown): value is T {
-  return options.includes(value as T);
-}
-
-function isTimestamp(value: unknown): value is string {
-  return typeof value === 'string' && !Number.isNaN(Date.parse(value));
-}
-
-function parsePage(value: unknown): Page<Job> | null {
-  if (
-    !isRecord(value) ||
-    !Array.isArray(value.items) ||
-    typeof value.page !== 'number' ||
-    typeof value.page_size !== 'number' ||
-    typeof value.total !== 'number'
-  ) {
-    return null;
-  }
-  const items: Job[] = [];
-  for (const item of value.items) {
-    const job = parseJob(item);
-    if (!job) {
-      return null;
-    }
-    items.push(job);
-  }
-  return { items, page: value.page, pageSize: value.page_size, total: value.total };
-}
-
 function toApiFields(changes: JobChanges): Record<string, string> {
   const body: Record<string, string> = {};
   for (const [apiName, name] of Object.entries(FIELD_NAMES)) {
@@ -227,7 +199,7 @@ function expectPage(response: ApiResponse): Page<Job> {
   if (response.status !== 200) {
     throw failure(response);
   }
-  const page = parsePage(response.body);
+  const page = parsePage(response.body, parseJob);
   if (!page) {
     throw new ApiError(SERVER_ERROR_MESSAGE, response.status);
   }

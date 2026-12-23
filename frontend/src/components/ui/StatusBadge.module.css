@@ -29,3 +29,8 @@
   background: var(--color-neutral-bg);
   color: var(--color-neutral-text);
 }
+
+.info {
+  background: var(--color-info-bg);
+  color: var(--color-info-text);
+}

@@ -17,6 +17,7 @@ from app.events.broker import (
 from app.events.contracts import InvalidEventPayloadError
 from app.events.envelope import EventEnvelope
 from app.events.processor import ProcessingOutcome
+from app.events.progress import DeliveryTracker
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +33,12 @@ class RabbitMQEventConsumer:
     * malformed messages or invalid payloads are rejected to the dead-letter queue;
     * transient failures (for example, the database being unavailable) are negatively
       acknowledged after a delay and re-delivered, so no event is lost during an outage.
+
+    Deliveries are applied one at a time, in the order they arrive (the client library runs
+    each delivery as its own task): events about the same job therefore do not race each
+    other, for example both inserting the job's snapshot. Deliveries waiting or being
+    processed are reported to the optional :class:`DeliveryTracker`; a failed delivery
+    waiting for its redelivery is not.
     """
 
     def __init__(
@@ -43,6 +50,7 @@ class RabbitMQEventConsumer:
         prefetch_count: int = 10,
         retry_delay: float = 5.0,
         reconnect_delay: float = 5.0,
+        tracker: DeliveryTracker | None = None,
     ) -> None:
         self._settings = settings
         self._topology = topology
@@ -50,6 +58,8 @@ class RabbitMQEventConsumer:
         self._prefetch_count = prefetch_count
         self._retry_delay = retry_delay
         self._reconnect_delay = reconnect_delay
+        self._tracker = tracker
+        self._processing = asyncio.Lock()  # FIFO: deliveries are applied in arrival order
 
     async def handle_message(self, message: AbstractIncomingMessage) -> None:
         try:
@@ -60,7 +70,7 @@ class RabbitMQEventConsumer:
             return
 
         try:
-            outcome = await self._processor.process(envelope)
+            outcome = await self._process(envelope)
         except InvalidEventPayloadError:
             logger.error(
                 "Dead-lettering %s %s: invalid payload", envelope.event_type, envelope.event_id
@@ -80,6 +90,18 @@ class RabbitMQEventConsumer:
 
         logger.info("Event %s %s: %s", envelope.event_type, envelope.event_id, outcome.value)
         await message.ack()
+
+    async def _process(self, envelope: EventEnvelope) -> ProcessingOutcome:
+        """Apply the event after earlier deliveries, reporting it to the tracker meanwhile.
+
+        Only waiting and processing are tracked: a delivery that failed cannot change the read
+        models any more, so requests do not wait for its retry delay and redelivery.
+        """
+        if self._tracker is None:
+            async with self._processing:
+                return await self._processor.process(envelope)
+        async with self._tracker.track(), self._processing:
+            return await self._processor.process(envelope)
 
     async def run(self) -> None:
         """Consume until cancelled; reconnect whenever the broker is unreachable."""

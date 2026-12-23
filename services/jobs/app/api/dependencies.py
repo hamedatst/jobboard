@@ -30,7 +30,8 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
 def get_job_service(
     request: Request, session: Annotated[AsyncSession, Depends(get_session)]
 ) -> JobService:
-    return JobService(session, producer=request.app.state.settings.service_name)
+    state = request.app.state
+    return JobService(session, producer=state.settings.service_name, flusher=state.outbox_relay)
 
 
 bearer_scheme = HTTPBearer(

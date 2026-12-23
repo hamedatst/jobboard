@@ -51,6 +51,8 @@ class Settings(BaseSettings):
     events_exchange: str = "jobboard.events"
     outbox_poll_interval_seconds: float = Field(default=1.0, gt=0)
     outbox_batch_size: int = Field(default=100, ge=1, le=1000)
+    # How long a request waits for its event to reach the broker (0 disables the wait).
+    outbox_flush_timeout_seconds: float = Field(default=2.0, ge=0, le=30)
 
     # Access tokens: EdDSA (Ed25519) JWTs; see the README section "Access tokens".
     jwt_private_key: SecretStr | None = None

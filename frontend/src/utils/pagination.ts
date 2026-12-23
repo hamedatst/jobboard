@@ -53,3 +53,22 @@ export function pageRange(
   const first = (page - 1) * pageSize + 1;
   return { first, last: first + itemCount - 1 };
 }
+
+/** Status line of a list page, e.g. "3 job postings." or "Showing 11–20 of 23 applicants." */
+export function listSummary(
+  {
+    items,
+    page,
+    pageSize,
+    total,
+  }: { items: readonly unknown[]; page: number; pageSize: number; total: number },
+  singular: string,
+  plural: string,
+): string {
+  const noun = total === 1 ? singular : plural;
+  if (items.length === 0 || items.length === total) {
+    return `${total} ${noun}.`;
+  }
+  const { first, last } = pageRange(page, pageSize, items.length);
+  return `Showing ${first}–${last} of ${total} ${noun}.`;
+}

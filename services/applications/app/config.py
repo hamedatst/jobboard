@@ -53,6 +53,8 @@ class Settings(BaseSettings):
     dead_letter_queue: str = "applications.events.dlq"
     consumer_prefetch_count: int = Field(default=10, ge=1)
     consumer_retry_delay_seconds: float = Field(default=5.0, gt=0)
+    # How long a request waits for events received just before it to reach the read models.
+    read_model_wait_seconds: float = Field(default=2.0, gt=0, le=30)
 
     # Access-token verification with the Identity service's public key; see the README
     # section "Access tokens". The key is not secret, but it is required.

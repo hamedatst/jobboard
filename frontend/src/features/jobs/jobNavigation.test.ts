@@ -44,6 +44,15 @@ describe('readBackLink', () => {
       { from: '/employer/jobs?page=2' },
       { to: '/employer/jobs?page=2', label: 'Back to your jobs' },
     ],
+    [
+      { from: '/applications?page=3' },
+      { to: '/applications?page=3', label: 'Back to your applications' },
+    ],
+    [
+      { from: '/employer/jobs/7/applications' },
+      { to: '/employer/jobs/7/applications', label: 'Back to applicants' },
+    ],
+    [{ from: '/employer/jobs/7/applicationsx' }, { to: '/', label: 'Browse all jobs' }],
     [{ from: 'https://evil.example/' }, { to: '/', label: 'Browse all jobs' }],
     [{ from: '//evil.example/' }, { to: '/', label: 'Browse all jobs' }],
     [null, { to: '/', label: 'Browse all jobs' }],

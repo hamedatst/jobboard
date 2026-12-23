@@ -1,15 +1,16 @@
 """FastAPI dependency providers wiring the API layer to the service layer."""
 
-from collections.abc import Callable
+from collections.abc import AsyncIterator
 from typing import Annotated
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
-from app.domain import Role
 from app.repositories.database_health import DatabaseHealthRepository
 from app.security.tokens import AccessTokenVerifier, InvalidAccessTokenError, Principal
+from app.services.applications import ApplicationService
 from app.services.health import HealthService
 
 
@@ -21,6 +22,17 @@ def get_health_service(request: Request) -> HealthService:
     return HealthService(settings.service_name, probe)
 
 
+async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
+    async with request.app.state.session_factory() as session:
+        yield session
+
+
+def get_application_service(
+    request: Request, session: Annotated[AsyncSession, Depends(get_session)]
+) -> ApplicationService:
+    return ApplicationService(session, read_models=request.app.state.delivery_tracker)
+
+
 bearer_scheme = HTTPBearer(
     auto_error=False, description="Access token issued by POST /api/auth/login"
 )
@@ -30,15 +42,14 @@ class AuthenticationRequiredError(Exception):
     """The request has no valid access token (HTTP 401)."""
 
 
-class PermissionDeniedError(Exception):
-    """The caller is authenticated but their role may not perform the operation (HTTP 403)."""
-
-
 def get_current_principal(
     request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
 ) -> Principal:
-    """Authenticate the caller from ``Authorization: Bearer <token>`` (verified locally)."""
+    """Authenticate the caller from ``Authorization: Bearer <token>`` (verified locally).
+
+    Role and ownership rules are enforced by the service layer.
+    """
     if credentials is None:
         raise AuthenticationRequiredError
     verifier: AccessTokenVerifier = request.app.state.token_verifier
@@ -49,18 +60,4 @@ def get_current_principal(
 
 
 CurrentPrincipal = Annotated[Principal, Depends(get_current_principal)]
-
-
-def require_role(role: Role) -> Callable[[Principal], Principal]:
-    """Dependency factory: authenticate the caller and require ``role`` (else HTTP 403)."""
-
-    def dependency(principal: CurrentPrincipal) -> Principal:
-        if principal.role is not role:
-            raise PermissionDeniedError
-        return principal
-
-    return dependency
-
-
-CandidatePrincipal = Annotated[Principal, Depends(require_role(Role.CANDIDATE))]
-EmployerPrincipal = Annotated[Principal, Depends(require_role(Role.EMPLOYER))]
+ApplicationServiceDep = Annotated[ApplicationService, Depends(get_application_service)]

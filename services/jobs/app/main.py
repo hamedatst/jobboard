@@ -42,6 +42,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         workers = BackgroundWorkers()
         publisher: RabbitMQPublisher | None = None
+        relay: OutboxRelay | None = None
         if settings.events_enabled:
             publisher = RabbitMQPublisher(settings.broker_connection(), settings.events_exchange)
             relay = OutboxRelay(
@@ -50,8 +51,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 producer=settings.service_name,
                 batch_size=settings.outbox_batch_size,
                 poll_interval=settings.outbox_poll_interval_seconds,
+                flush_timeout=settings.outbox_flush_timeout_seconds,
             )
             workers.start(relay.run(), name="outbox-relay")
+        app.state.outbox_relay = relay
         try:
             yield
         finally:

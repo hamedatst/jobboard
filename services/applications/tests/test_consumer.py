@@ -1,3 +1,5 @@
+import asyncio
+import contextlib
 from unittest.mock import AsyncMock, MagicMock
 
 import aio_pika
@@ -8,6 +10,7 @@ from app.events.consumer import RabbitMQEventConsumer
 from app.events.contracts import CONSUMED_EVENT_TYPES, InvalidEventPayloadError
 from app.events.envelope import EventEnvelope
 from app.events.processor import ProcessingOutcome
+from app.events.progress import DeliveryTracker
 
 BROKER = BrokerConnectionSettings(host="broker", port=5672, user="jobboard", password="secret")
 TOPOLOGY = ConsumerTopology(
@@ -118,3 +121,77 @@ async def test_topology_declares_durable_queue_bound_to_consumed_events() -> Non
     bound_keys = [call.kwargs["routing_key"] for call in queue.bind.await_args_list]
     assert bound_keys == list(CONSUMED_EVENT_TYPES)
     dead_letter_queue.bind.assert_awaited_once_with(dead_letter_exchange)
+
+
+async def test_deliveries_in_progress_are_reported_to_the_tracker() -> None:
+    release = asyncio.Event()
+
+    class SlowProcessor(StubProcessor):
+        async def process(self, envelope: EventEnvelope) -> ProcessingOutcome:
+            await release.wait()
+            return await super().process(envelope)
+
+    tracker = DeliveryTracker(timeout=5)
+    consumer = RabbitMQEventConsumer(
+        BROKER, TOPOLOGY, SlowProcessor(ProcessingOutcome.APPLIED), retry_delay=0, tracker=tracker
+    )
+    message = valid_message()
+    handling = asyncio.create_task(consumer.handle_message(message))  # type: ignore[arg-type]
+    await asyncio.sleep(0)
+
+    waiter = asyncio.create_task(tracker.catch_up())
+    await asyncio.sleep(0.02)
+    assert not waiter.done()
+
+    release.set()
+    assert await waiter is True
+    await handling
+    assert message.acked
+
+
+async def test_failed_deliveries_waiting_for_redelivery_are_not_tracked() -> None:
+    tracker = DeliveryTracker(timeout=0.5)
+    processor = StubProcessor(RuntimeError("database unavailable"))
+    consumer = RabbitMQEventConsumer(BROKER, TOPOLOGY, processor, retry_delay=60, tracker=tracker)
+    message = valid_message()
+    handling = asyncio.create_task(consumer.handle_message(message))  # type: ignore[arg-type]
+    try:
+        await asyncio.sleep(0)
+        assert processor.received  # the attempt failed; the consumer waits before the nack
+
+        async with asyncio.timeout(0.25):  # well below the tracker's timeout
+            assert await tracker.catch_up() is True
+        assert message.nacked_with_requeue is None
+    finally:
+        handling.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await handling
+
+
+async def test_deliveries_are_applied_one_at_a_time_in_arrival_order() -> None:
+    release_first = asyncio.Event()
+    events: list[str] = []
+
+    class OrderedProcessor(StubProcessor):
+        async def process(self, envelope: EventEnvelope) -> ProcessingOutcome:
+            events.append(f"start {envelope.event_type}")
+            if envelope.event_type == "job.created":
+                await release_first.wait()
+            events.append(f"end {envelope.event_type}")
+            return await super().process(envelope)
+
+    consumer = consumer_for(OrderedProcessor(ProcessingOutcome.APPLIED))
+    created, closed = (
+        FakeMessage(EventEnvelope.new(event_type, {"job_id": 1}, producer="jobs").to_bytes())
+        for event_type in ("job.created", "job.closed")
+    )
+    first = asyncio.create_task(consumer.handle_message(created))  # type: ignore[arg-type]
+    second = asyncio.create_task(consumer.handle_message(closed))  # type: ignore[arg-type]
+    await asyncio.sleep(0.02)
+    assert events == ["start job.created"]  # the later delivery waits for the earlier one
+
+    release_first.set()
+    await asyncio.gather(first, second)
+    assert events == ["start job.created", "end job.created", "start job.closed", "end job.closed"]
+    assert created.acked
+    assert closed.acked

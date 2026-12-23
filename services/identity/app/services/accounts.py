@@ -1,6 +1,7 @@
 """Account use cases: registration, login and current-user lookup."""
 
 from dataclasses import dataclass
+from typing import Protocol
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,6 +27,12 @@ class AccountNotFoundError(Exception):
     """A valid token refers to an account that does not exist."""
 
 
+class EventFlusher(Protocol):
+    """Publishes committed outbox events without waiting for the next poll (the outbox relay)."""
+
+    async def flush(self) -> bool: ...
+
+
 @dataclass(frozen=True)
 class LoginResult:
     user: User
@@ -40,6 +47,7 @@ class AccountService:
         issuer: AccessTokenIssuer,
         *,
         producer: str,
+        flusher: EventFlusher | None = None,
     ) -> None:
         self._session = session
         self._users = UserRepository(session)
@@ -47,9 +55,14 @@ class AccountService:
         self._hasher = hasher
         self._issuer = issuer
         self._producer = producer
+        self._flusher = flusher
 
     async def register(self, *, email: str, password: str, role: Role) -> User:
-        """Create an account and publish ``user.registered`` in the same transaction."""
+        """Create an account and record ``user.registered`` in the same transaction.
+
+        After the commit the event is handed to the relay, so that other services normally
+        know the account before the response is sent.
+        """
         password_hash = await self._hasher.hash(password)
         try:
             async with self._session.begin():
@@ -63,6 +76,8 @@ class AccountService:
                 )
         except IntegrityError as exc:  # a concurrent registration won the race
             raise EmailAlreadyRegisteredError from exc
+        if self._flusher is not None:
+            await self._flusher.flush()  # best effort: the relay retries on its own otherwise
         return user
 
     async def login(self, *, email: str, password: str) -> LoginResult:

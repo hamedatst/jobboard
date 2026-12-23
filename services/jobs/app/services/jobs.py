@@ -1,12 +1,14 @@
 """Job use cases: creation, editing and closing, employer listing, public browsing and search.
 
 Permissions are enforced here: only employers manage jobs, and only the owner of a job may
-change it. Every change is recorded with its event in the same transaction (outbox).
+change it. Every change is recorded with its event in the same transaction (outbox); after
+the commit the event is handed to the relay so that it normally reaches the broker before
+the response is sent.
 """
 
 from collections.abc import Callable, Mapping
 from datetime import datetime
-from typing import Any
+from typing import Any, Protocol
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -35,6 +37,12 @@ class NotJobOwnerError(Exception):
     """The job belongs to another employer."""
 
 
+class EventFlusher(Protocol):
+    """Publishes committed outbox events without waiting for the next poll (the outbox relay)."""
+
+    async def flush(self) -> bool: ...
+
+
 class JobService:
     def __init__(
         self,
@@ -42,12 +50,14 @@ class JobService:
         *,
         producer: str,
         clock: Callable[[], datetime] = utc_now,
+        flusher: EventFlusher | None = None,
     ) -> None:
         self._session = session
         self._jobs = JobRepository(session)
         self._outbox = OutboxRepository(session)
         self._producer = producer
         self._clock = clock
+        self._flusher = flusher
 
     async def create(self, actor: Principal, fields: JobFields) -> Job:
         """Publish a new job owned by ``actor`` (new jobs are always published)."""
@@ -70,6 +80,7 @@ class JobService:
                 )
             )
             self._outbox.add(job_event(JOB_CREATED, job, producer=self._producer))
+        await self._publish_promptly()
         return job
 
     async def update(self, actor: Principal, job_id: int, changes: Mapping[str, Any]) -> Job:
@@ -103,6 +114,7 @@ class JobService:
             job.updated_at = self._clock()
             event_type = JOB_CLOSED if closing else JOB_UPDATED
             self._outbox.add(job_event(event_type, job, producer=self._producer))
+        await self._publish_promptly()
         return job
 
     async def get_visible(self, job_id: int, viewer: Principal | None) -> Job:
@@ -120,6 +132,11 @@ class JobService:
     async def list_own(self, actor: Principal, page: PageRequest) -> Page[Job]:
         _require_employer(actor)
         return await self._jobs.list_by_employer(actor.user_id, page)
+
+    async def _publish_promptly(self) -> None:
+        """Best effort: if the relay cannot publish now, it retries on its own later."""
+        if self._flusher is not None:
+            await self._flusher.flush()
 
 
 def _require_employer(actor: Principal) -> None:

@@ -3,6 +3,12 @@ import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { describe, expect, it } from 'vitest';
 
+import {
+  apiApplicant,
+  apiCandidateApplication,
+  applicationPage,
+  pageBody,
+} from './applicationFixtures';
 import { CANDIDATE, EMPLOYER, healthy, storeSession, unauthorized } from './authFixtures';
 import {
   DEGRADED_PLATFORM,
@@ -60,7 +66,7 @@ describe('accessibility (axe-core)', () => {
     expect(await axeViolations()).toEqual([]);
   });
 
-  it('job details page has no detectable violations', async () => {
+  it('job details page (with the guest sign-in prompt) has no detectable violations', async () => {
     mockApi({ 'GET /api/jobs/7': () => jsonResponse(200, apiJob()) });
     renderRoute('/jobs/7');
     await screen.findByRole('heading', { level: 1, name: 'Backend Engineer' });
@@ -177,6 +183,84 @@ describe('accessibility (axe-core)', () => {
     mockApi({ 'GET /api/auth/me': unauthorized, 'GET /api/health': healthy });
     renderRoute('/status');
     await screen.findByText('Your session has ended');
+
+    expect(await axeViolations()).toEqual([]);
+  });
+
+  it('job details with the application form and its errors have no detectable violations', async () => {
+    storeSession(CANDIDATE);
+    mockApi({
+      'GET /api/auth/me': () => jsonResponse(200, CANDIDATE),
+      'GET /api/jobs/7': () => jsonResponse(200, apiJob()),
+      'GET /api/me/applications': applicationPage([]),
+    });
+    const user = userEvent.setup();
+    renderRoute('/jobs/7');
+    await user.click(await screen.findByRole('button', { name: 'Submit application' }));
+    await screen.findByText('Write a cover letter.');
+
+    expect(await axeViolations()).toEqual([]);
+  });
+
+  it('job details with an existing application have no detectable violations', async () => {
+    storeSession(CANDIDATE);
+    mockApi({
+      'GET /api/auth/me': () => jsonResponse(200, CANDIDATE),
+      'GET /api/jobs/7': () => jsonResponse(200, apiJob()),
+      'GET /api/me/applications': applicationPage([apiCandidateApplication()]),
+    });
+    renderRoute('/jobs/7');
+    await screen.findByRole('region', { name: 'Your application' });
+
+    expect(await axeViolations()).toEqual([]);
+  });
+
+  it('candidate applications dashboard has no detectable violations', async () => {
+    storeSession(CANDIDATE);
+    mockApi({
+      'GET /api/auth/me': () => jsonResponse(200, CANDIDATE),
+      'GET /api/me/applications': () =>
+        jsonResponse(
+          200,
+          pageBody(
+            [
+              apiCandidateApplication({ status: 'Reviewed' }),
+              apiCandidateApplication({ id: 30, job_status: 'Closed', status: 'Rejected' }),
+            ],
+            { total: 12 },
+          ),
+        ),
+    });
+    renderRoute('/applications');
+    await screen.findByText('Showing 1–2 of 12 applications.');
+
+    expect(await axeViolations()).toEqual([]);
+  });
+
+  it('employer applicants page has no detectable violations', async () => {
+    storeSession(EMPLOYER);
+    mockApi({
+      'GET /api/auth/me': signedInEmployer,
+      'GET /api/jobs/7': () => jsonResponse(200, apiJob({ status: 'Closed' })),
+      'GET /api/jobs/7/applications': applicationPage([
+        apiApplicant(),
+        apiApplicant({ id: 32, candidate_email: null, resume_url: null, status: 'Rejected' }),
+      ]),
+    });
+    renderRoute('/employer/jobs/7/applications');
+    await screen.findByText('2 applicants.');
+
+    expect(await axeViolations()).toEqual([]);
+  });
+
+  it('empty candidate dashboard has no detectable violations', async () => {
+    storeSession(CANDIDATE);
+    mockApi({
+      'GET /api/auth/me': () => jsonResponse(200, CANDIDATE),
+      'GET /api/me/applications': applicationPage([]),
+    });
+    renderRoute('/applications');
+    await screen.findByRole('heading', { name: 'You haven’t applied for any jobs yet' });
 
     expect(await axeViolations()).toEqual([]);
   });

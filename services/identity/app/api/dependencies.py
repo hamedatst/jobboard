@@ -38,7 +38,11 @@ def get_account_service(
 ) -> AccountService:
     state = request.app.state
     return AccountService(
-        session, state.password_hasher, state.token_issuer, producer=state.settings.service_name
+        session,
+        state.password_hasher,
+        state.token_issuer,
+        producer=state.settings.service_name,
+        flusher=state.outbox_relay,
     )
 
 

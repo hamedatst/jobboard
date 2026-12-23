@@ -6,13 +6,13 @@ import { errorMessage } from '../../api/httpClient';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { ButtonLink } from '../../components/ui/ButtonLink';
-import { PencilIcon } from '../../components/ui/icons';
+import { FormattedDate } from '../../components/ui/FormattedDate';
+import { PencilIcon, UsersIcon } from '../../components/ui/icons';
 import type { Job, JobStatus } from '../../types/jobs';
 import styles from './EmployerJobCard.module.css';
-import { JobDate } from './JobDate';
 import { JobFacts } from './JobFacts';
 import { JobStatusBadge } from './JobStatusBadge';
-import { type JobNavigationState, editJobPath, jobPath } from './jobNavigation';
+import { type JobNavigationState, editJobPath, jobApplicantsPath, jobPath } from './jobNavigation';
 
 interface EmployerJobCardProps {
   job: Job;
@@ -92,16 +92,25 @@ export function EmployerJobCard({ job, from, onStatusChange }: EmployerJobCardPr
       <JobFacts job={job} />
       <p className={styles.dates}>
         <span>
-          Posted <JobDate value={job.createdAt} />
+          Posted <FormattedDate value={job.createdAt} />
         </span>
         {job.updatedAt !== job.createdAt && (
           <span>
-            Updated <JobDate value={job.updatedAt} />
+            Updated <FormattedDate value={job.updatedAt} />
           </span>
         )}
       </p>
 
       <div className={styles.actions}>
+        <ButtonLink
+          to={jobApplicantsPath(job.id)}
+          variant="secondary"
+          size="small"
+          aria-label={`Applicants for ${job.title}`}
+        >
+          <UsersIcon className={styles.icon} />
+          Applicants
+        </ButtonLink>
         <ButtonLink
           to={editJobPath(job.id)}
           variant="secondary"

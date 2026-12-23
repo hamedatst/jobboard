@@ -1,4 +1,5 @@
 import { isRecord } from '../../utils/isRecord';
+import { MY_APPLICATIONS_PATH } from '../applications/applicationNavigation';
 
 /** Confirmation shown on the employer dashboard after saving a job. */
 export interface JobNotice {
@@ -23,6 +24,13 @@ export function editJobPath(id: number): string {
   return `${EMPLOYER_JOBS_PATH}/${id}/edit`;
 }
 
+/** The applicants list of one of the employer's jobs. */
+export function jobApplicantsPath(id: number): string {
+  return `${EMPLOYER_JOBS_PATH}/${id}/applications`;
+}
+
+const APPLICANTS_PATH = /^\/employer\/jobs\/\d+\/applications(?:\?.*)?$/;
+
 /** Reads a notice from untrusted history state. */
 export function readJobNotice(state: unknown): JobNotice | null {
   if (!isRecord(state) || !isRecord(state.notice)) {
@@ -44,6 +52,12 @@ export function readBackLink(state: unknown): { to: string; label: string } {
     }
     if (from === '/' || from.startsWith('/?')) {
       return { to: from, label: 'Back to search results' };
+    }
+    if (from === MY_APPLICATIONS_PATH || from.startsWith(`${MY_APPLICATIONS_PATH}?`)) {
+      return { to: from, label: 'Back to your applications' };
+    }
+    if (APPLICANTS_PATH.test(from)) {
+      return { to: from, label: 'Back to applicants' };
     }
   }
   return { to: '/', label: 'Browse all jobs' };

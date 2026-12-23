@@ -7,17 +7,20 @@ import { BackLink } from '../components/ui/BackLink';
 import { Button } from '../components/ui/Button';
 import { ButtonLink } from '../components/ui/ButtonLink';
 import { EmptyState } from '../components/ui/EmptyState';
+import { FormattedDate } from '../components/ui/FormattedDate';
 import { LoadingIndicator } from '../components/ui/LoadingIndicator';
-import { AlertTriangleIcon, BuildingIcon, PencilIcon } from '../components/ui/icons';
+import { Panel } from '../components/ui/Panel';
+import { AlertTriangleIcon, BuildingIcon, PencilIcon, UsersIcon } from '../components/ui/icons';
+import { ApplyPanel } from '../features/applications/ApplyPanel';
 import { useAccessToken } from '../features/auth/useAccessToken';
 import { useAuth } from '../features/auth/useAuth';
-import { JobDate } from '../features/jobs/JobDate';
 import { JobFacts } from '../features/jobs/JobFacts';
 import { JobStatusBadge } from '../features/jobs/JobStatusBadge';
 import { JobUnavailable } from '../features/jobs/JobUnavailable';
 import {
   EMPLOYER_JOBS_PATH,
   editJobPath,
+  jobApplicantsPath,
   parseJobId,
   readBackLink,
 } from '../features/jobs/jobNavigation';
@@ -111,61 +114,62 @@ function JobDetails({ job, isOwner, backLink }: JobDetailsProps) {
       )}
 
       <div className={styles.columns}>
-        <section className={styles.card} aria-labelledby="job-description-title">
-          <h2 id="job-description-title" className={styles.cardTitle}>
-            About the role
-          </h2>
+        <Panel title="About the role">
           <p className={styles.description}>{job.description}</p>
-        </section>
+        </Panel>
 
-        <section className={styles.card} aria-labelledby="job-overview-title">
-          <h2 id="job-overview-title" className={styles.cardTitle}>
-            Overview
-          </h2>
-          <dl className={styles.overview}>
-            <div>
-              <dt>Company</dt>
-              <dd>{job.companyName}</dd>
-            </div>
-            <div>
-              <dt>Location</dt>
-              <dd>{job.location}</dd>
-            </div>
-            <div>
-              <dt>Work mode</dt>
-              <dd>{job.workMode}</dd>
-            </div>
-            <div>
-              <dt>Employment type</dt>
-              <dd>{job.employmentType}</dd>
-            </div>
-            <div>
-              <dt>Posted</dt>
-              <dd>
-                <JobDate value={job.createdAt} />
-              </dd>
-            </div>
-            {isOwner && (
+        <div className={styles.sidebar}>
+          <Panel title="Overview">
+            <dl className={styles.overview}>
               <div>
-                <dt>Status</dt>
+                <dt>Company</dt>
+                <dd>{job.companyName}</dd>
+              </div>
+              <div>
+                <dt>Location</dt>
+                <dd>{job.location}</dd>
+              </div>
+              <div>
+                <dt>Work mode</dt>
+                <dd>{job.workMode}</dd>
+              </div>
+              <div>
+                <dt>Employment type</dt>
+                <dd>{job.employmentType}</dd>
+              </div>
+              <div>
+                <dt>Posted</dt>
                 <dd>
-                  <JobStatusBadge status={job.status} />
+                  <FormattedDate value={job.createdAt} />
                 </dd>
               </div>
+              {isOwner && (
+                <div>
+                  <dt>Status</dt>
+                  <dd>
+                    <JobStatusBadge status={job.status} />
+                  </dd>
+                </div>
+              )}
+            </dl>
+            {isOwner && (
+              <div className={styles.ownerActions}>
+                <ButtonLink to={editJobPath(job.id)}>
+                  <PencilIcon className={styles.actionIcon} />
+                  Edit job
+                </ButtonLink>
+                <ButtonLink to={jobApplicantsPath(job.id)} variant="secondary">
+                  <UsersIcon className={styles.actionIcon} />
+                  View applicants
+                </ButtonLink>
+                <ButtonLink to={EMPLOYER_JOBS_PATH} variant="secondary">
+                  Manage your jobs
+                </ButtonLink>
+              </div>
             )}
-          </dl>
-          {isOwner && (
-            <div className={styles.ownerActions}>
-              <ButtonLink to={editJobPath(job.id)}>
-                <PencilIcon className={styles.actionIcon} />
-                Edit job
-              </ButtonLink>
-              <ButtonLink to={EMPLOYER_JOBS_PATH} variant="secondary">
-                Manage your jobs
-              </ButtonLink>
-            </div>
-          )}
-        </section>
+          </Panel>
+          {!isOwner && <ApplyPanel job={job} />}
+        </div>
       </div>
     </article>
   );
