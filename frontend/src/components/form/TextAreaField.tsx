@@ -19,7 +19,8 @@ interface TextAreaFieldProps extends Omit<
   ref?: Ref<HTMLTextAreaElement>;
 }
 
-const numberFormat = new Intl.NumberFormat();
+// Pinned to English like every other message, so the counter reads "5,000" in any browser locale.
+const numberFormat = new Intl.NumberFormat('en');
 
 /**
  * Labelled multi-line input with an optional hint, character counter and accessible error.

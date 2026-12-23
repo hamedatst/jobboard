@@ -1,6 +1,8 @@
 #!/usr/bin/env sh
 # Runs every automated check that does not need running containers:
 #   * Python services and gateway: ruff (lint + format), mypy (strict), pytest
+#   * System tests: architecture, configuration, container and documentation checks, the
+#     cross-service event contract, and tests of the end-to-end smoke test (same tools)
 #   * Frontend: ESLint, Prettier, Vitest, TypeScript + production build
 #   * Docker Compose: static configuration validation (when Docker Compose is installed)
 #
@@ -13,7 +15,7 @@ set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 PYTHON=${PYTHON:-python3.12}
 VENV_DIR=${VENV_DIR:-"$ROOT/.venv"}
-PY_COMPONENTS="services/identity services/jobs services/applications gateway"
+PY_COMPONENTS="services/identity services/jobs services/applications gateway system-tests"
 
 step() { printf '\n==> %s\n' "$1"; }
 

@@ -5,7 +5,9 @@ the **microservices** architectural style defined in
 [`docs/architecture-microservices.md`](docs/architecture-microservices.md) against the
 requirements in [`docs/SRS.md`](docs/SRS.md) (SRS v1.0).
 
-> **Milestone status — M4 (applications and review).**
+> **Milestone status — M5 (integrated functional evaluation).** All SRS functional
+> requirements are implemented (M1–M4); M5 verifies the complete system against the SRS and the
+> architecture and finalises the tests and documentation.
 >
 > - **M1:** the complete system starts with Docker Compose: frontend, API gateway, the three
 >   business services with their own PostgreSQL databases, the message broker, migrations, the event
@@ -22,10 +24,18 @@ requirements in [`docs/SRS.md`](docs/SRS.md) (SRS v1.0).
 >   *Reviewed* or *Rejected*. Applications are kept when a job is closed. The frontend adds the
 >   application form on *Job details*, *Your applications* and the per-job *Applicants* page.
 >
+> - **M5:** system-level checks of the architecture, configuration, container builds,
+>   documentation and the cross-service event contract (`system-tests/`); an automated
+>   [end-to-end smoke test](#end-to-end-smoke-test-automated) of the evaluation scenarios, including
+>   restarts and database outages; outage-recovery and restart tests in every service; the
+>   complete SRS traceability and the consolidated limitations in the M5 record.
+>
 > Verification records and known limitations:
 > [`M1`](docs/milestones/M1-local-startup.md), [`M2`](docs/milestones/M2-accounts-and-access.md),
 > [`M3`](docs/milestones/M3-job-postings-and-search.md),
-> [`M4`](docs/milestones/M4-applications-and-review.md).
+> [`M4`](docs/milestones/M4-applications-and-review.md),
+> [`M5`](docs/milestones/M5-integrated-functional-evaluation.md) (final SRS and architecture
+> compliance record).
 
 ## Contents
 
@@ -132,7 +142,8 @@ All dependency versions are pinned (`requirements*.txt`, `package-lock.json`).
 ├── scripts/run-checks.sh       # all static checks and automated tests
 ├── docs/
 │   ├── SRS.md, architecture-microservices.md
-│   └── milestones/            # verification record per milestone (M1–M3)
+│   └── milestones/            # verification record per milestone (M1–M5)
+├── system-tests/               # system-level checks and the end-to-end smoke test (smoke_test.py)
 ├── gateway/                    # API gateway (FastAPI)
 ├── services/
 │   ├── identity/               # Identity service (FastAPI + identity-db)
@@ -141,14 +152,19 @@ All dependency versions are pinned (`requirements*.txt`, `package-lock.json`).
 └── frontend/                   # React + TypeScript app, nginx config, Dockerfile
 ```
 
-Each Python component contains `app/`, `tests/`, `Dockerfile`, `requirements.txt` (runtime),
-`requirements-dev.txt` (tests and tooling) and `pyproject.toml` (tool configuration). Business
-services additionally contain `alembic.ini`, `migrations/` and `docker-entrypoint.sh`.
+The gateway and each business service contain `app/`, `tests/`, `Dockerfile`, `requirements.txt`
+(runtime), `requirements-dev.txt` (tests and tooling) and `pyproject.toml` (tool configuration).
+Business services additionally contain `alembic.ini`, `migrations/` and `docker-entrypoint.sh`.
+`system-tests/` is not deployed: it holds `smoke_test.py` (run against the started system),
+`tests/` (system-level checks run by `scripts/run-checks.sh`), `requirements-dev.txt` and
+`pyproject.toml`.
 
 ## Prerequisites
 
 - Docker Engine 24+ (or Docker Desktop) with the Compose v2 plugin (`docker compose`).
 - Free host ports `3000` (frontend) and `8000` (gateway); both are configurable.
+- For the [end-to-end smoke test](#end-to-end-smoke-test-automated): Python 3.10 or newer on the
+  host (standard library only).
 - Only for running checks outside Docker: Python 3.12 and Node.js ≥ 22.12 with npm.
 
 ## Configuration
@@ -820,7 +836,8 @@ curl -s -X PATCH http://localhost:8000/api/applications/1/status -H "Authorizati
 ## Testing and static checks
 
 Run everything that does not require containers with one command (creates `.venv/`, needs
-Python 3.12 and Node.js):
+Python 3.12 and Node.js; installs the pinned dependencies, then lints, type-checks, tests and
+builds every component and validates the Compose file):
 
 ```sh
 scripts/run-checks.sh
@@ -829,7 +846,8 @@ scripts/run-checks.sh
 Or per component:
 
 ```sh
-# Python services and gateway (repeat for services/jobs, services/applications, gateway)
+# Python services, gateway and system tests (repeat for services/jobs, services/applications,
+# gateway and system-tests)
 cd services/identity
 python3.12 -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
@@ -848,27 +866,86 @@ npm run build      # includes the TypeScript type-check (tsc -b)
 docker compose --env-file .env.example config --quiet
 ```
 
-What the automated tests cover (M1–M4):
+What the automated tests cover (M1–M5):
 
 | Component    | Coverage                                                                                         |
 | ------------ | ------------------------------------------------------------------------------------------------ |
-| identity     | **M4:** relay flush (publishes without waiting for the poll, returns at once while stopped or backing off, gives up after its timeout and publishes later, does not wait again for the same stuck cycle), registration flushes after commit and not for a rejected duplicate. Earlier: health 200/503, settings and secret handling, outbox relay (ordering, partial failure, retry loop), publisher (persistent messages, mandatory routing, unroutable/connection errors), migrations (offline PostgreSQL DDL), case-insensitive unique email, role check. **M2:** registration (201 for both roles, Argon2id hash stored, `user.registered` outbox event, duplicate email case-insensitively → 409 including a simulated concurrent race, 14 invalid inputs → 422 without echoing values, malformed JSON, DB down → 503); login (token + `expires_in` + user, case-insensitive/trimmed email, wrong password / unknown email → identical 401); `/me` (200, missing/malformed/Basic/expired/foreign-key/wrong-issuer/wrong-audience token and deleted account → 401 with `WWW-Authenticate`, token reuse after client-side logout); token claims, expiry and leeway, tampering, `none`/HS256 algorithm confusion, invalid claims; password hashing; key configuration and generator; the `.env.example` key pair matches |
-| jobs         | **M4:** the same relay-flush tests; creation and changes flush after commit, no-op updates do not. Earlier: the same infrastructure tests, plus job defaults (`Published`, version 1) and enum constraints. **M2:** local token verification (valid token for each role, missing/malformed/expired/foreign/invalid-claim tokens → 401), public-key configuration. **M3:** creation (201, defaults, trimming, ignored `status`, `job.created` outbox payload; every field limit and enum → 422 at and beyond the boundaries; NUL characters; missing fields; values not echoed); anonymous/invalid token → 401, candidate → 403; details (published for everyone, closed → 404 except for the owner, invalid ids → 422, invalid token → 401); updates (partial, version and `updated_at`, `job.updated`/`job.closed` payloads, reopening, no-op without event, `null`/invalid values → 422, candidate/other employer → 403 with the job unchanged, unknown job → 404); search (published only, title-or-company and location case-insensitive, exact enums, combined filters, `%`/`_` literal, blank parameters ignored, newest first, 23 jobs over 3 pages without gaps or duplicates, any positive page size up to 2³¹−1, past the end, 13 invalid parameter cases → 422); employer listing (own published and closed jobs only, pagination, 401/403/422); deletion → 405; database down → 503 |
-| applications | health, settings, migrations, unique `(job_id, candidate_id)`, event processing (read-model projection, duplicate delivery, out-of-order versions, unknown events, invalid payloads, rollback on failure), consumer acknowledgement policy (ack / dead-letter / requeue), queue topology. **M2:** the same token-verification tests as jobs. **M4:** submission (201 with trimmed values, stored row, optional/`null` résumé link, boundary lengths, URLs stored as entered; 21 invalid payloads → 422 without echoing values; invalid job ids → 422; employer → 403; anonymous/invalid token → 401; unknown job → 404; closed job → 409 `job_closed`; duplicate → 409 `duplicate_application` with one row, including a simulated concurrent race rejected by the unique constraint; reopened job accepts again); candidate listing (own only, newest first, `job_title`/`company_name`/`job_status`, `job_id` lookup, pagination without gaps, invalid parameters → 422, employer → 403, follows `job.updated`); retention after `job.closed` (both listings and review still work); applicant listing (owner only, emails, `null` email until `user.registered`, pagination, empty, other employer/candidate → 403, unknown job → 404); status updates (all transitions, no-op keeps `updated_at`, candidate/other employer → 403 with status unchanged, unknown → 404, invalid status/id → 422, candidate sees the new status); delete/put → 404/405; database down → 503; read-model catch-up (submission waits for a `job.closed` delivery in progress and then returns 409; bounded timeout); delivery tracker; the consumer applies deliveries one at a time in arrival order and reports them while they wait or run, but not while a failed one waits for redelivery |
+| identity     | **M5:** a database outage and recovery without a restart (health, registration, login and `/me` answer `503` meanwhile, also when connecting fails with an `OSError` such as an unresolvable host or a refused connection; nothing is lost and the failed requests change nothing), accounts and tokens survive a restart. **M4:** relay flush (publishes without waiting for the poll, returns at once while stopped or backing off, gives up after its timeout and publishes later, does not wait again for the same stuck cycle), registration flushes after commit and not for a rejected duplicate. Earlier: health 200/503, settings and secret handling, outbox relay (ordering, partial failure, retry loop), publisher (persistent messages, mandatory routing, unroutable/connection errors), migrations (offline PostgreSQL DDL), case-insensitive unique email, role check. **M2:** registration (201 for both roles, Argon2id hash stored, `user.registered` outbox event, duplicate email case-insensitively → 409 including a simulated concurrent race, 14 invalid inputs → 422 without echoing values, malformed JSON, DB down → 503); login (token + `expires_in` + user, case-insensitive/trimmed email, wrong password / unknown email → identical 401); `/me` (200, missing/malformed/Basic/expired/foreign-key/wrong-issuer/wrong-audience token and deleted account → 401 with `WWW-Authenticate`, token reuse after client-side logout); token claims, expiry and leeway, tampering, `none`/HS256 algorithm confusion, invalid claims; password hashing; key configuration and generator; the `.env.example` key pair matches |
+| jobs         | **M5:** a database outage and recovery without a restart (health, search, details, creation, update and listing answer `503` meanwhile, also for an `OSError` while connecting; the update attempted during the outage has no effect), jobs survive a restart. **M4:** the same relay-flush tests; creation and changes flush after commit, no-op updates do not. Earlier: the same infrastructure tests, plus job defaults (`Published`, version 1) and enum constraints. **M2:** local token verification (valid token for each role, missing/malformed/expired/foreign/invalid-claim tokens → 401), public-key configuration. **M3:** creation (201, defaults, trimming, ignored `status`, `job.created` outbox payload; every field limit and enum → 422 at and beyond the boundaries; NUL characters; missing fields; values not echoed); anonymous/invalid token → 401, candidate → 403; details (published for everyone, closed → 404 except for the owner, invalid ids → 422, invalid token → 401); updates (partial, version and `updated_at`, `job.updated`/`job.closed` payloads, reopening, no-op without event, `null`/invalid values → 422, candidate/other employer → 403 with the job unchanged, unknown job → 404); search (published only, title-or-company and location case-insensitive, exact enums, combined filters, `%`/`_` literal, blank parameters ignored, newest first, 23 jobs over 3 pages without gaps or duplicates, any positive page size up to 2³¹−1, past the end, 13 invalid parameter cases → 422); employer listing (own published and closed jobs only, pagination, 401/403/422); deletion → 405; database down → 503 |
+| applications | **M5:** a database outage and recovery without a restart (health, submission, both listings and status updates answer `503` meanwhile, also for an `OSError` while connecting; nothing is lost and a failed submission stores nothing), events that fail during the outage are applied when redelivered, applications and statuses survive a restart. Earlier: health, settings, migrations, unique `(job_id, candidate_id)`, event processing (read-model projection, duplicate delivery, out-of-order versions, unknown events, invalid payloads, rollback on failure), consumer acknowledgement policy (ack / dead-letter / requeue), queue topology. **M2:** the same token-verification tests as jobs. **M4:** submission (201 with trimmed values, stored row, optional/`null` résumé link, boundary lengths, URLs stored as entered; 21 invalid payloads → 422 without echoing values; invalid job ids → 422; employer → 403; anonymous/invalid token → 401; unknown job → 404; closed job → 409 `job_closed`; duplicate → 409 `duplicate_application` with one row, including a simulated concurrent race rejected by the unique constraint; reopened job accepts again); candidate listing (own only, newest first, `job_title`/`company_name`/`job_status`, `job_id` lookup, pagination without gaps, invalid parameters → 422, employer → 403, follows `job.updated`); retention after `job.closed` (both listings and review still work); applicant listing (owner only, emails, `null` email until `user.registered`, pagination, empty, other employer/candidate → 403, unknown job → 404); status updates (all transitions, no-op keeps `updated_at`, candidate/other employer → 403 with status unchanged, unknown → 404, invalid status/id → 422, candidate sees the new status); delete/put → 404/405; database down → 503; read-model catch-up (submission waits for a `job.closed` delivery in progress and then returns 409; bounded timeout); delivery tracker; the consumer applies deliveries one at a time in arrival order and reports them while they wait or run, but not while a failed one waits for redelivery |
+| system-tests | **M5.** *Architecture* (§4–§7, §10): no HTTP client and no address of another component in the business services, no other service's database named, own migrations, read models instead of foreign tables, the layered packages, no database access in route modules, a service layer independent of HTTP and the broker, repositories independent of upper layers, events only through the outbox, local token verification with a pinned algorithm, no role or ownership rule in route modules, a gateway without data access, a frontend that calls only its own origin, nginx forwarding only `/api`. *Compose*: the nine required services and no others, one database per service on a private network, separate credentials, named volumes, only the frontend and the gateway published, health checks and health-based start order, secrets without defaults, a complete `.env.example`. *Containers*: every copied file present and not excluded by `.dockerignore`, versioned image tags (no `latest`) and exactly pinned dependencies, unprivileged users, migrations before start, Compose health checks that call each service's real health route on its server port. *Documentation*: links and anchors, required sections, every SRS endpoint, configuration variable, event and Compose service documented, scripts executable, the check script covers every component. *Event contract*: Identity's registration and Jobs' create/update/close, run through their real APIs, produce messages that Applications validates, applies (a redelivery is ignored) and enforces (closed job → `409`, ownership → `200`/`403`). *Smoke test*: passes against an in-memory stand-in of the documented API (also with delayed event replication, which exercises its waits), uses the configured URLs, detects a violated requirement and a crashed service during an outage, drives Docker Compose as documented with a timeout, always restarts a stopped database, reports an unreachable system and a failing Compose command |
 | gateway      | (unchanged since M2; already covers the job and application paths) routing of every SRS endpoint, request/response forwarding (including `Authorization`), hop-by-hop header filtering, redirect `Location` rewriting, 404/503/504, `401` + `WWW-Authenticate` passed through, health aggregation (all up, database down, service unreachable, malformed payload) |
 | frontend     | health API parsing, status panel loading/success/degraded/error/retry states, routing and landmarks, skip link, not-found navigation, button behaviour, axe-core checks of rendered pages, WCAG contrast of design tokens. **M2:** HTTP client and auth API (status mapping, no server details shown), session store (expiry, malformed/unavailable storage), client validation, redirect safety (no open redirects), session provider (restore + `/me` confirmation, 401 → session ended, offline tolerance, expiry timer, cross-tab sync, sign-out), sign-in and registration flows (validation, focus management, 401/409/422/network errors, pending state, auto sign-in, password toggle), protected account page (redirect and return, retry, rejected token), logout (storage cleared, header updated, pages protected again), role guard (403 view), axe-core checks of the new pages and states. **M3:** jobs API client (query building, response parsing, status and field-name mapping, headers), pagination helpers and component, text excerpts, job validation (boundaries, trimming, code points), URL criteria and safe back links, `useResource` (key changes, aborts, retry); job search (listing, search and filters → URL and request, page reset, Back/Forward, invalid and over-long URL values, pagination with focus, empty/no-results/past-the-end/error states, focus kept after *Try again* and *Clear search*, rejected criteria, opening a job and returning); job details (full description, overview, 404, malformed id, retry, owner actions for a closed job, none for candidates or other employers, rejected token → anonymous reload); employer dashboard (guest redirect, candidate 403 view, list with badges, close with confirmation and focus, cancel, publish again, failed change, rejected token, pagination, empty, retry); post/edit forms (role guard, guidance, client validation and focus, request body, success notice shown once, server 422/403, prefill, status change, other employer's job, unknown job); main navigation per role; status page; axe-core checks of every new page and state. **M4:** applications API client (request bodies and headers, both `409` conflicts, `422` field mapping, `403`/`404`/`401` messages, response validation), application validation (lengths in code points, trimming, URL rules), back links from the new pages; job details (guest prompt with return, other employer's note, owner's *View applicants*, client validation and focus, submission and success focus, existing application, both conflicts, server 422 on a field, lookup retry, rejected token); *Your applications* (list with status badges and dates, closed job without link, expandable letter and résumé link, back link from the job page, empty, pagination with focus, retry, rejected token); *Applicants* (emails, letters, résumé links, missing email, status update with request body and confirmation, unchanged status not sent, failed update, rejected token, closed job, empty, pagination without reloading the job, other employer's job, unknown job, retry); employer job card *Applicants* link; route guards and navigation for both roles; axe-core checks of the form (with errors), existing application, both dashboards and the empty state |
 
+### End-to-end smoke test (automated)
+
+`system-tests/smoke_test.py` checks the running system end to end, mainly through the gateway, with
+the SRS evaluation scenarios. It also checks that the frontend serves the application and forwards
+`/api`. It needs only Python 3.10 or newer (standard library) on the host. Each run creates its own
+accounts (`…@example.com`) and jobs (with a unique run tag in their titles), so it can be repeated
+against the same data; it deletes nothing.
+
+```sh
+docker compose up -d --wait
+python3 system-tests/smoke_test.py               # about 100 API checks, a few seconds
+python3 system-tests/smoke_test.py --restart     # + persistence across a restart of the backend containers
+python3 system-tests/smoke_test.py --recreate    # + persistence when all containers are recreated
+python3 system-tests/smoke_test.py --outage      # + each database stopped and started: 503, recovery, no data loss
+```
+
+Options: `--gateway-url` (default `http://localhost:8000`), `--frontend-url` (default
+`http://localhost:3000`), `--compose` (default `docker compose`) and `--wait` (how long to wait for a
+healthy system, default 120 s). `--restart` (`docker compose restart gateway identity jobs
+applications`), `--recreate` (`docker compose up -d --force-recreate --wait`) and `--outage`
+(`docker compose stop`/`start` of each database in turn) run Docker Compose in the current
+directory, so start them from the repository root. A stopped database is always started again,
+even when a check fails. Each Compose command is stopped after `--wait` + 180 s, and a failing,
+timed-out or missing `docker` command ends the run with a `FAILED` line like a failed check.
+
+Events reach the Applications service asynchronously (normally within milliseconds). Where a check
+depends on one, the smoke test waits for its effect instead of assuming it: an application to a
+new job is repeated while it is answered `404` (the job is not yet known there), and the `409` for
+a closed job is expected only after the candidate's list shows the job as `Closed`. These waits
+last at most 45 s, because after an outage the outbox relay may back off for up to 30 s. The
+applicant's email is awaited for up to 15 s.
+
+Every check prints `ok` or `FAIL`. The run stops at the first failure, because later checks build
+on earlier data, and prints `FAILED after N passed checks: <check>: <details>` with exit status 1.
+A passing run ends with `All N checks passed.` and exit status 0.
+
+| Section | Checks |
+| ------- | ------ |
+| Platform | `GET /api/health` → 200 with every service and database; the frontend serves the app, client-side routes and `/api` forwarding |
+| Registration and authentication | two employers and two candidates register (201, user objects without passwords); duplicate email in other letter case → 409; short password, unknown role, invalid email → 422; login returns a token; wrong password → 401; `/api/auth/me` → 200, without or with an invalid token → 401 |
+| Job management and permissions | an employer publishes three jobs (201, `Published`, owner, timestamps with timezone); candidate → 403; anonymous → 401; invalid jobs → 422; public details; unknown job → 404; another employer / a candidate / anonymous cannot modify the job (403/403/401) and it is unchanged; the owner edits it (200); invalid edit → 422; the employer listing holds exactly the employer's jobs; candidate → 403 |
+| Public search | as a guest: newest first with `items`, `page`, `page_size` (default 10) and `total`; case-insensitive title and company search; location, work mode and employment type filters; all filters combined; no match; two pages without gaps or duplicates; invalid parameters → 422 |
+| Applications and review | a candidate applies (201, `Submitted`); duplicate → 409 `duplicate_application`; employers → 403; anonymous → 401; invalid cover letter or résumé URL → 422; unknown job → 404; the résumé link is optional; candidates see job title, date and status of their own applications only; the owner sees email, cover letter and résumé link; another employer / a candidate → 403; status changes by a candidate / another employer → 403, invalid status → 422, unknown application → 404; the owner marks the application *Reviewed* (200) and the candidate sees it |
+| Closing jobs | a closed job leaves the search, its details are 404 for others, it stays in the employer's listing; closing a job with applications reaches the Applications service and keeps the applications in both listings; another candidate's application then returns 409 `job_closed` |
+| `--restart`, `--recreate` | the system is healthy again; every account signs in again; the application with its status, the employer's jobs and the public jobs are still stored |
+| `--outage` | for `identity-db`, `jobs-db` and `applications-db` in turn: health 503, the service still answers and reports its database as `unavailable` (a crashed service would be reported as `unknown` and fail), the other services stay operational, the service's requests 503, health 200 once the database is back, requests succeed; then a new job is published and applied for (events flow again) and earlier data is intact |
+
+The browser workflows, responsive layouts and accessibility are covered by the manual procedure
+below.
+
 ### Frontend smoke-test procedure (manual, repeatable)
 
-With the system running (`docker compose up -d --wait`):
+With the system running (`docker compose up -d --wait`). Run the steps in order: later steps reuse
+the accounts and jobs created earlier. The job counts in steps 19 and 21 assume an empty jobs
+database, and jobs cannot be deleted, so if earlier runs (including the automated smoke test above)
+left jobs behind, start from fresh volumes first: `docker compose down -v`, then
+`docker compose up -d --wait`. For the `curl` checks, take a token from the `access_token` of a
+`POST /api/auth/login` response (see [Accounts and access](#accounts-and-access)) and send bodies with
+`-H 'Content-Type: application/json'`; without that header the API answers `422` before it checks
+roles or ownership.
 
 1. Open http://localhost:3000 and choose **Platform status** in the footer (since M3 the home page
    is the job search). The *System status* page shows a *Platform status* panel reporting **All
    services are operational**, with three cards (Accounts, Jobs, Applications) showing "Operational"
    and "Database: Connected".
 2. Press <kbd>Tab</kbd> once: a "Skip to main content" link appears. Press <kbd>Enter</kbd>; focus
-   moves to the main content. Continue tabbing: the header links and the *Check again* button show a
-   visible focus ring.
+   moves to the main content. Continue with <kbd>Tab</kbd>: the *Check again* button and then the
+   footer link *Platform status* show a visible focus ring. Go back with
+   <kbd>Shift</kbd>+<kbd>Tab</kbd> past the main content: the header links show one too.
 3. Run `docker compose stop jobs-db`, then activate *Check again*. The panel shows **Some services are
    unavailable**, and the Jobs card reads "Unavailable" / "Database: Unavailable".
 4. Run `docker compose start jobs-db`, wait a few seconds, then activate *Check again*. All services are
@@ -888,7 +965,8 @@ Accounts and access (M2). Use a fresh email address each time, e.g. `ada+1@examp
    **Candidate** (click the card, or use the arrow keys), and submit. The button reads "Creating
    account…". You are signed in and taken to the home page, and the header shows your email (on narrow
    screens only the role), a *Candidate* badge and **Sign out**.
-9. Open the header account link (*Your account*). The page shows your email, the account type and
+9. Open the header account link (it shows your email and role; screen readers announce it as *Your
+   account*). The page shows your email, the account type and
    "Signed in until" (one hour from now with the default lifetime).
 10. Reload the page: you stay signed in. Open a second tab on http://localhost:3000/account.
 11. Choose **Sign out** in the first tab. The sign-in page appears with "You’ve signed out", and the
@@ -896,12 +974,14 @@ Accounts and access (M2). Use a fresh email address each time, e.g. `ada+1@examp
     In the browser's developer tools, *Application → Local Storage* no longer contains `jobboard.session`.
 12. Open http://localhost:3000/account: you are redirected to sign in. Enter a wrong password: the
     alert "Incorrect email or password." appears. Sign in correctly: you return to *Your account*.
-13. Register again with the same email in different letter case (e.g. `ADA+1@Example.com`): the
-    email field reports "An account with this email address already exists."
+13. Choose **Sign out**, then **Create account**, and register again with the same email in
+    different letter case (e.g. `ADA+1@Example.com`): the email field reports "An account with this
+    email address already exists." (A signed-in user who opens `/register` is sent back instead.)
 14. Expiry (optional): set `ACCESS_TOKEN_TTL_MINUTES=1` in `.env`, run `docker compose up -d identity`,
     sign in and wait one minute. The notice "Your session has ended" appears, and *Your account*
     redirects to sign in. Restore the value afterwards.
-15. Repeat steps 7–12 at 320 px and 375 px widths and with the keyboard only (<kbd>Tab</kbd>,
+15. Sign out and repeat steps 7–12 with a fresh email at 320 px and 375 px widths and with the
+    keyboard only (<kbd>Tab</kbd>,
     <kbd>Shift</kbd>+<kbd>Tab</kbd>, arrow keys, <kbd>Enter</kbd>/<kbd>Space</kbd>). Every control
     is reachable and shows a focus ring, and nothing overflows horizontally.
 
@@ -919,8 +999,9 @@ created as in step 8:
 19. Sign out and open the home page as a guest. Both jobs are listed, newest first ("2 jobs found.").
     Search `ENGINEER`: only *Backend Engineer* remains, and the URL contains `?q=ENGINEER`. Search
     `acme` (company name): the job is found. Clear the keyword, set *Location* `lisbon` and *Work
-    mode* **Remote**: only *Data Analyst*. Choose **Employment type** *Internship*: "No jobs match
-    your search" with **Clear search**. Use the browser's Back button: the previous criteria and
+    mode* **Remote**, and choose **Search jobs** (filters apply when the form is submitted): only
+    *Data Analyst*. Set **Employment type** *Internship* and search again: "No jobs match your
+    search" with **Clear search**. Use the browser's Back button: the previous criteria and
     results return.
 20. Open *Backend Engineer*. The full description shows its paragraphs; the overview lists company,
     location, work mode, employment type and posting date; there is no *Edit job*. **Back to search
@@ -934,26 +1015,29 @@ created as in step 8:
     changes to **Closed**. As a guest, the job is no longer in the search results, and its address
     (`/jobs/<id>`) shows "This job isn’t available". As *E1*, the same address shows the job with
     "This job is closed". Choose **Publish again** on the dashboard: the job is searchable again.
-23. As *E1*, choose **Edit** on a job, change the title and the status, and save: "Changes saved"
+23. As *E1*, choose **Edit** on *Data Analyst* (not *Backend Engineer*, which later steps use),
+    change the title to *Senior Data Analyst* and the status to *Closed*, and save: "Changes saved"
     appears and the new title is shown. Clear the title and save: "Enter a job title." appears.
-24. Ownership and roles: sign in as *E2* and open `/employer/jobs/<id of E1's job>/edit`: "You can’t
-    edit this job". Sign in as *C*: the header has no *My jobs*, and `/employer/jobs` and
+24. Ownership and roles: sign in as *E2* and open `/employer/jobs/<id of Backend Engineer>/edit`:
+    "You can’t edit this job". Sign in as *C*: the header has no *My jobs*, and `/employer/jobs` and
     `/employer/jobs/new` show "This page isn’t available to your account". With *E2*'s and *C*'s
-    tokens, `curl -X PATCH .../api/jobs/<id>` returns `403`, and `curl -X POST .../api/jobs` as *C*
-    returns `403`.
-25. Repeat steps 19–23 at 320, 375, 768 and 1280 px: the search form stacks into one or two
-    columns, the cards form one or two columns, pagination collapses to "Previous · Page n of m ·
-    Next", the header navigation wraps to its own row on narrow screens, and nothing overflows
-    horizontally.
+    tokens, `curl -X PATCH .../api/jobs/<id of Backend Engineer>` with a valid JSON body (e.g.
+    `-d '{"title":"Renamed"}'`) returns `403`, and `curl -X POST .../api/jobs` with a valid job body
+    as *C* returns `403`.
+25. Revisit the pages from steps 19–23 (search, job details, dashboard and job form; the counts now
+    differ) at 320, 375, 768 and 1280 px: the search form has one column below 640 px, two at
+    768 px and a single row at 1280 px; the cards form one or two columns; pagination collapses to
+    "Previous · Page n of m · Next"; the header navigation wraps to its own row on narrow screens;
+    and nothing overflows horizontally.
 
 Applications and review (M4). Use *E1*'s published job *Backend Engineer*, the candidate *C* and a
-second candidate *C2*:
+second candidate *C2* (created as in step 8):
 
 26. As a guest, open *Backend Engineer*. The panel *Apply for this job* offers **Sign in to apply**.
     Choose it and sign in as *C*: you return to the job page, and the panel shows the application form.
 27. Submit the empty form: "Write a cover letter." appears and focus moves to *Cover letter*. Type
     `Too short`: the message changes to "Use 20 to 1,000 characters for the cover letter." and the
-    counter reads "9 / 1,000 characters". Type `example.com/cv` as *Résumé link*: "Enter a complete
+    counter reads "9 / 1,000 characters". Type `example.com/cv` as *Résumé link (optional)*: "Enter a complete
     web address starting with https:// or http://, or leave the field empty."
 28. Write a cover letter of two lines, enter `https://example.com/cv.pdf` and choose **Submit
     application**. The panel shows "Application submitted", the date and a **Submitted** badge, and
@@ -962,24 +1046,33 @@ second candidate *C2*:
     listed with job title, company, date and *Submitted*. Expand *Your cover letter and résumé link*:
     the line breaks are kept, and *View résumé* opens a new tab.
 30. Duplicates and roles: `curl -X POST .../api/jobs/<id>/applications` with *C*'s token and a valid
-    body returns `409` with `"code":"duplicate_application"`; with *E2*'s token it returns `403`.
+    JSON body (as in [Applications and review](#applications-and-review)) returns `409` with
+    `"code":"duplicate_application"`; with *E2*'s token it returns `403`.
 31. Sign in as *E1*. On *My jobs*, choose **Applicants** on *Backend Engineer*. *C*'s email (a mail
     link), the cover letter, *View résumé* and the status *Submitted* are shown. Choose *Reviewed* and
     **Save status**: "Status changed to Reviewed." appears and the badge changes. Sign in as *C*:
     *Your applications* shows *Reviewed*.
 32. Closing keeps applications: as *E1*, close *Backend Engineer*. Its *Applicants* page shows "This
     job is closed" and still lists *C*'s application; set it to *Rejected*. As *C2*, the job is no
-    longer in the search results, and `curl -X POST .../api/jobs/<id>/applications` returns `409`
-    with `"code":"job_closed"`. As *C*, *Your applications* still lists the application (without a
-    link), with the note "This job has been closed" and the status *Rejected*.
-33. Ownership: as *E2*, `/employer/jobs/<id>/applications` shows "You can’t view these applicants",
-    and with *E2*'s token `curl .../api/jobs/<id>/applications` and
-    `curl -X PATCH .../api/applications/<application id>/status -d '{"status":"Reviewed"}'` return
-    `403`; with *C*'s token the `PATCH` returns `403` too. As *C*, `/employer/jobs/<id>/applications`
-    shows "This page isn’t available to your account"; as *E1*, `/applications` shows the same.
-34. Persistence: run `docker compose restart applications` (or `docker compose down` and
-    `docker compose up -d --wait`). The application and its status are still listed.
-35. Repeat steps 26–31 at 320, 375, 768 and 1280 px and with the keyboard only. On narrow screens
+    longer in the search results, and `curl -X POST .../api/jobs/<id>/applications` with a valid
+    JSON body returns `409` with `"code":"job_closed"`. As *C*, *Your applications* still lists the
+    application (without a link), with the note "This job has been closed" and the status
+    *Rejected*.
+33. Ownership: as *E2*, `/employer/jobs/<id of Backend Engineer>/applications` shows "This job isn’t
+    available" (a closed job is hidden from everyone except its owner), and for one of *E1*'s
+    published jobs from step 21 it shows "You can’t view these applicants". With *E2*'s token,
+    `curl .../api/jobs/<id of Backend Engineer>/applications` and
+    `curl -X PATCH .../api/applications/<application id>/status -H 'Content-Type: application/json' -d '{"status":"Reviewed"}'`
+    return `403`; with *C*'s token the `PATCH` returns `403` too. As *C*,
+    `/employer/jobs/<id>/applications` shows "This page isn’t available to your account"; as *E1*,
+    `/applications` shows the same.
+34. Persistence: run `docker compose down` and `docker compose up -d --wait` (without `-v`), then
+    reload the browser tabs. Sign in again if the session has expired. As *C*, *Your applications*
+    still lists the application with the status *Rejected*. As *E1*, *My jobs* still lists every job
+    with its status. Both accounts sign in with their passwords.
+35. At 320, 375, 768 and 1280 px and with the keyboard only, repeat steps 26–29 as *C2* on one of
+    *E1*'s published jobs from step 21 (*Backend Engineer* is closed now), then step 31 as *E1* on
+    that job's applicants. On narrow screens
     the application panel follows the description, the status select and *Save status* wrap, long
     emails wrap, and nothing overflows horizontally.
 

@@ -1,3 +1,4 @@
+import sqlite3
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -7,6 +8,7 @@ import pytest
 from argon2 import PasswordHasher as Argon2Hasher
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi import FastAPI
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -70,3 +72,34 @@ async def client(settings: Settings, engine: AsyncEngine) -> AsyncIterator[httpx
     app = create_app(settings, password_hasher=fast_password_hasher())
     async with running_client(app) as client:
         yield client
+
+
+class DatabaseOutage:
+    """Makes an engine's database unreachable, as a stopped or restarting server would.
+
+    While the outage lasts, pooled connections are gone and every new connection attempt fails
+    (by default with the driver's ``OperationalError``). Afterwards connections succeed again.
+    The database itself is untouched, so it still holds every committed row once the outage is
+    over.
+    """
+
+    def __init__(self, engine: AsyncEngine) -> None:
+        self._engine = engine
+        self._error: Exception | None = None
+        event.listen(engine.sync_engine, "do_connect", self._connect)
+
+    def _connect(self, *_: object) -> None:
+        if self._error is not None:
+            raise self._error
+
+    async def begin(self, error: Exception | None = None) -> None:
+        """Start the outage; new connections fail with ``error`` (default: the driver's error).
+
+        A stopped container can also surface as an ``OSError`` (e.g. ``socket.gaierror`` when its
+        host name no longer resolves), which SQLAlchemy passes through without wrapping it.
+        """
+        self._error = error or sqlite3.OperationalError("unable to open database file")
+        await self._engine.dispose()  # existing connections are lost, as in a server restart
+
+    def end(self) -> None:
+        self._error = None
