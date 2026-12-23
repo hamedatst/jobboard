@@ -1,4 +1,4 @@
-"""Authentication and role checks applied by this service to protected endpoints."""
+"""Local access-token verification (role and ownership rules: see test_jobs_api.py)."""
 
 from collections.abc import AsyncIterator
 from datetime import timedelta
@@ -8,7 +8,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi import APIRouter
 
-from app.api.dependencies import CandidatePrincipal, CurrentPrincipal, EmployerPrincipal
+from app.api.dependencies import CurrentPrincipal, OptionalPrincipal
 from app.config import Settings
 from app.domain import Role
 from app.main import create_app
@@ -18,19 +18,14 @@ from tests.conftest import issue_token, running_client
 probe = APIRouter(prefix="/probe")
 
 
-@probe.get("/any")
-async def any_role(principal: CurrentPrincipal) -> dict[str, object]:
+@probe.get("/required")
+async def required(principal: CurrentPrincipal) -> dict[str, object]:
     return {"user_id": principal.user_id, "role": principal.role}
 
 
-@probe.get("/candidate")
-async def candidate_only(principal: CandidatePrincipal) -> dict[str, object]:
-    return {"user_id": principal.user_id}
-
-
-@probe.get("/employer")
-async def employer_only(principal: EmployerPrincipal) -> dict[str, object]:
-    return {"user_id": principal.user_id}
+@probe.get("/optional")
+async def optional(principal: OptionalPrincipal) -> dict[str, object]:
+    return {"user_id": principal.user_id if principal else None}
 
 
 @pytest.fixture
@@ -53,14 +48,14 @@ def assert_unauthenticated(response: httpx.Response) -> None:
 
 @pytest.mark.parametrize("role", list(Role))
 async def test_valid_token_identifies_the_caller(client: httpx.AsyncClient, role: Role) -> None:
-    response = await client.get("/probe/any", headers=bearer(issue_token(17, role)))
+    response = await client.get("/probe/required", headers=bearer(issue_token(17, role)))
 
     assert response.status_code == 200
     assert response.json() == {"user_id": 17, "role": role.value}
 
 
 async def test_missing_token_is_rejected(client: httpx.AsyncClient) -> None:
-    assert_unauthenticated(await client.get("/probe/any"))
+    assert_unauthenticated(await client.get("/probe/required"))
 
 
 @pytest.mark.parametrize(
@@ -69,7 +64,9 @@ async def test_missing_token_is_rejected(client: httpx.AsyncClient) -> None:
 async def test_malformed_authorization_is_rejected(
     client: httpx.AsyncClient, authorization: str
 ) -> None:
-    assert_unauthenticated(await client.get("/probe/any", headers={"Authorization": authorization}))
+    response = await client.get("/probe/required", headers={"Authorization": authorization})
+
+    assert_unauthenticated(response)
 
 
 @pytest.mark.parametrize(
@@ -85,25 +82,22 @@ async def test_malformed_authorization_is_rejected(
     ids=["expired", "foreign-key", "issuer", "audience", "role", "subject"],
 )
 async def test_invalid_tokens_are_rejected(client: httpx.AsyncClient, token: str) -> None:
-    assert_unauthenticated(await client.get("/probe/any", headers=bearer(token)))
+    assert_unauthenticated(await client.get("/probe/required", headers=bearer(token)))
 
 
-@pytest.mark.parametrize(
-    ("path", "allowed", "denied"),
-    [
-        ("/probe/candidate", Role.CANDIDATE, Role.EMPLOYER),
-        ("/probe/employer", Role.EMPLOYER, Role.CANDIDATE),
-    ],
-)
-async def test_role_restricted_endpoints(
-    client: httpx.AsyncClient, path: str, allowed: Role, denied: Role
+async def test_optional_authentication_allows_anonymous_callers(
+    client: httpx.AsyncClient,
 ) -> None:
-    granted = await client.get(path, headers=bearer(issue_token(5, allowed)))
-    refused = await client.get(path, headers=bearer(issue_token(6, denied)))
-    anonymous = await client.get(path)
+    anonymous = await client.get("/probe/optional")
+    identified = await client.get("/probe/optional", headers=bearer(issue_token(5, Role.EMPLOYER)))
 
-    assert granted.status_code == 200
-    assert granted.json() == {"user_id": 5}
-    assert refused.status_code == 403
-    assert refused.json() == {"detail": "Your account role does not allow this action."}
-    assert_unauthenticated(anonymous)
+    assert anonymous.json() == {"user_id": None}
+    assert identified.json() == {"user_id": 5}
+
+
+async def test_optional_authentication_still_rejects_invalid_tokens(
+    client: httpx.AsyncClient,
+) -> None:
+    expired = issue_token(5, Role.EMPLOYER, lifetime=-timedelta(minutes=1))
+
+    assert_unauthenticated(await client.get("/probe/optional", headers=bearer(expired)))

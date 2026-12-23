@@ -1,12 +1,11 @@
 import { Outlet, ScrollRestoration } from 'react-router';
 
 import { SessionEndedNotice } from '../../features/auth/SessionEndedNotice';
+import { MAIN_CONTENT_ID } from '../../utils/focus';
 import styles from './AppLayout.module.css';
 import { SiteFooter } from './SiteFooter';
 import { SiteHeader } from './SiteHeader';
 import { SkipLink } from './SkipLink';
-
-export const MAIN_CONTENT_ID = 'main-content';
 
 /** Page shell shared by every route: skip link, header, main landmark and footer. */
 export function AppLayout() {

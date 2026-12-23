@@ -112,3 +112,8 @@ async function readJsonBody(response: Response): Promise<unknown> {
     return null;
   }
 }
+
+/** A message about a failed request that is safe to show to users. */
+export function errorMessage(error: unknown): string {
+  return error instanceof ApiError ? error.message : SERVER_ERROR_MESSAGE;
+}

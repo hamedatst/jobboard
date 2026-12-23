@@ -14,3 +14,10 @@ const dateTimeFormatter = new Intl.DateTimeFormat(undefined, {
 export function formatDateTime(date: Date): string {
   return dateTimeFormatter.format(date);
 }
+
+const dateFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+
+/** Formats a timestamp as a localized date, e.g. "4 May 2026". */
+export function formatDate(date: Date): string {
+  return dateFormatter.format(date);
+}

@@ -189,3 +189,32 @@
     align-content: start;
   }
 }
+
+/* Native select with a custom arrow, keeping the platform's accessible behaviour. */
+.select {
+  padding-right: var(--space-10);
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234a5568' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right var(--space-3) center;
+  background-repeat: no-repeat;
+  background-size: 1.125rem;
+  cursor: pointer;
+}
+
+.textarea {
+  min-height: 12rem;
+  resize: vertical;
+  line-height: var(--line-height-base);
+}
+
+.counter {
+  align-self: flex-end;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.counterOver {
+  color: var(--color-danger-text);
+  font-weight: var(--font-weight-semibold);
+}

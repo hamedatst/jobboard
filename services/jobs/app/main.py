@@ -11,6 +11,7 @@ from fastapi import FastAPI
 
 from app.api.errors import install_error_handlers
 from app.api.health import router as health_router
+from app.api.jobs import employer_router, jobs_router
 from app.config import Settings
 from app.db.session import create_engine, create_session_factory
 from app.events.publisher import RabbitMQPublisher
@@ -62,4 +63,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="JobBoard Jobs Service", version="1.0.0", lifespan=lifespan)
     install_error_handlers(app)
     app.include_router(health_router)
+    app.include_router(jobs_router)
+    app.include_router(employer_router)
     return app

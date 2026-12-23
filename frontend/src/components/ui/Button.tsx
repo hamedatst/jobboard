@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, MouseEvent } from 'react';
+import type { ButtonHTMLAttributes, MouseEvent, Ref } from 'react';
 
 import { cx } from '../../utils/classNames';
 import styles from './Button.module.css';
@@ -14,6 +14,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   isLoading?: boolean;
   /** Label shown while loading, e.g. "Saving…". */
   loadingText?: string;
+  ref?: Ref<HTMLButtonElement>;
 }
 
 export function Button({

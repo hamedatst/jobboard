@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 
 import { AccountNav } from '../../features/auth/AccountNav';
 import { BriefcaseIcon } from '../ui/icons';
+import { MainNav } from './MainNav';
 import styles from './SiteHeader.module.css';
 
 export function SiteHeader() {
@@ -14,6 +15,7 @@ export function SiteHeader() {
           </span>
           <span className={styles.brandName}>JobBoard</span>
         </Link>
+        <MainNav />
         <AccountNav />
       </div>
     </header>

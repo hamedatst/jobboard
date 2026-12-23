@@ -6,8 +6,8 @@ interface EmptyStateProps {
   icon: ReactNode;
   title: string;
   description: string;
-  /** Heading level: `h1` when the state is the whole page, `h2` inside a page. */
-  headingLevel?: 'h1' | 'h2';
+  /** Heading level: `h1` when the state is the whole page, lower inside a page section. */
+  headingLevel?: 'h1' | 'h2' | 'h3';
   action?: ReactNode;
 }
 

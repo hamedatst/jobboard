@@ -2,29 +2,32 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { CANDIDATE, healthy, storeSession, unauthorized } from '../test/authFixtures';
-import { HEALTHY_PLATFORM, jsonResponse, mockApi, mockFetch } from '../test/fetchMocks';
+import { CANDIDATE, EMPLOYER, healthy, storeSession, unauthorized } from '../test/authFixtures';
+import { jsonResponse, mockApi } from '../test/fetchMocks';
+import { apiJob, pageOf } from '../test/jobFixtures';
 import { renderRoute } from '../test/renderRoute';
 
+const jobs = pageOf([apiJob()]);
+
 describe('application routes', () => {
-  it('renders the home page inside the shared layout landmarks', async () => {
-    mockFetch(jsonResponse(200, HEALTHY_PLATFORM));
+  it('renders the job search home page inside the shared layout landmarks', async () => {
+    mockApi({ 'GET /api/jobs': jobs });
     renderRoute('/');
 
     expect(screen.getByRole('banner')).toBeInTheDocument();
     expect(screen.getByRole('main')).toBeInTheDocument();
     expect(screen.getByRole('contentinfo')).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Connecting employers and job seekers' }),
+      screen.getByRole('heading', { level: 1, name: 'Find your next job' }),
     ).toBeInTheDocument();
-    await screen.findByText('All services are operational');
+    expect(await screen.findByRole('link', { name: 'Backend Engineer' })).toBeInTheDocument();
     await waitFor(() => {
       expect(document.title).toBe('JobBoard — Recruitment platform');
     });
   });
 
   it('offers a skip link as the first keyboard stop', async () => {
-    mockFetch(jsonResponse(200, HEALTHY_PLATFORM));
+    mockApi({ 'GET /api/jobs': jobs });
     const user = userEvent.setup();
     renderRoute('/');
 
@@ -34,11 +37,11 @@ describe('application routes', () => {
     expect(skipLink).toHaveFocus();
     expect(skipLink).toHaveAttribute('href', '#main-content');
     expect(screen.getByRole('main')).toHaveAttribute('id', 'main-content');
-    await screen.findByText('All services are operational');
+    await screen.findByRole('link', { name: 'Backend Engineer' });
   });
 
   it('shows a not-found page for unknown paths with a way back home', async () => {
-    mockFetch(jsonResponse(200, HEALTHY_PLATFORM));
+    mockApi({ 'GET /api/jobs': jobs });
     const user = userEvent.setup();
     const { router } = renderRoute('/no-such-page');
 
@@ -50,11 +53,11 @@ describe('application routes', () => {
     await user.click(screen.getByRole('link', { name: 'Go to the home page' }));
 
     expect(router.state.location.pathname).toBe('/');
-    expect(await screen.findByText('All services are operational')).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Backend Engineer' })).toBeInTheDocument();
   });
 
   it('offers sign-in and registration to guests in the header', async () => {
-    mockApi({ 'GET /api/health': healthy });
+    mockApi({ 'GET /api/jobs': jobs });
     const user = userEvent.setup();
     const { router } = renderRoute('/');
     const nav = screen.getByRole('navigation', { name: 'Account' });
@@ -68,7 +71,7 @@ describe('application routes', () => {
 
   it('tells users on public pages that their session ended', async () => {
     storeSession(CANDIDATE);
-    mockApi({ 'GET /api/auth/me': unauthorized, 'GET /api/health': healthy });
+    mockApi({ 'GET /api/auth/me': unauthorized, 'GET /api/jobs': jobs });
     const user = userEvent.setup();
     renderRoute('/');
 
@@ -78,6 +81,59 @@ describe('application routes', () => {
     await user.click(screen.getByRole('button', { name: 'Dismiss' }));
 
     expect(screen.queryByText('Your session has ended')).not.toBeInTheDocument();
-    await screen.findByText('All services are operational');
+    await screen.findByRole('link', { name: 'Backend Engineer' });
+  });
+
+  it('links to the platform status page from the footer', async () => {
+    mockApi({ 'GET /api/jobs': jobs, 'GET /api/health': healthy });
+    const user = userEvent.setup();
+    const { router } = renderRoute('/');
+
+    await user.click(
+      within(screen.getByRole('contentinfo')).getByRole('link', { name: 'Platform status' }),
+    );
+
+    expect(router.state.location.pathname).toBe('/status');
+    expect(screen.getByRole('heading', { level: 1, name: 'System status' })).toBeInTheDocument();
+    expect(await screen.findByText('All services are operational')).toBeInTheDocument();
+  });
+
+  it('shows the job management link in the main navigation to employers only', async () => {
+    storeSession(EMPLOYER);
+    mockApi({
+      'GET /api/auth/me': () => jsonResponse(200, EMPLOYER),
+      'GET /api/jobs': jobs,
+      'GET /api/employer/jobs': pageOf([apiJob()]),
+    });
+    const user = userEvent.setup();
+    const { router } = renderRoute('/');
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+
+    expect(within(nav).getByRole('link', { name: 'Find jobs' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await user.click(within(nav).getByRole('link', { name: 'My jobs' }));
+
+    expect(router.state.location.pathname).toBe('/employer/jobs');
+    expect(within(nav).getByRole('link', { name: 'My jobs' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(await screen.findByRole('link', { name: 'Backend Engineer' })).toBeInTheDocument();
+  });
+
+  it('hides the job management link from guests and candidates', async () => {
+    storeSession(CANDIDATE);
+    mockApi({ 'GET /api/auth/me': () => jsonResponse(200, CANDIDATE), 'GET /api/jobs': jobs });
+    renderRoute('/');
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Find jobs']);
+    await screen.findByRole('link', { name: 'Backend Engineer' });
   });
 });

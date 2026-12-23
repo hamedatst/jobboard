@@ -1,0 +1,7 @@
+/* Shared by the "Post a job" and "Edit job" pages. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  max-width: 52rem;
+}
