@@ -1,3 +1,4 @@
+/* Shared by <Button> and <ButtonLink> so actions look identical everywhere. */
 .button {
   display: inline-flex;
   align-items: center;
@@ -7,18 +8,50 @@
   padding: var(--space-2) var(--space-5);
   border: 1px solid transparent;
   border-radius: var(--radius-md);
-  background-color: var(--color-primary);
-  color: var(--color-on-primary);
   font: inherit;
   font-weight: var(--font-weight-semibold);
   line-height: 1.25;
   text-align: center;
   text-decoration: none;
   cursor: pointer;
-  transition: background-color var(--transition-fast);
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
 }
 
-.button:hover {
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+/* Busy (see Button's isLoading): focusable but not activatable. */
+.button[aria-disabled='true'] {
+  cursor: progress;
+}
+
+.primary {
+  background-color: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.primary:hover:not(:disabled) {
   background-color: var(--color-primary-hover);
   color: var(--color-on-primary);
+}
+
+.secondary {
+  border-color: var(--color-border-strong);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+}
+
+.secondary:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  background-color: var(--color-surface-accent);
+  color: var(--color-primary-hover);
+}
+
+.fullWidth {
+  width: 100%;
 }

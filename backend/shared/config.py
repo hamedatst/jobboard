@@ -1,7 +1,8 @@
 """Application settings read from environment variables.
 
-Secrets (such as the database password) have no default value and must be
-supplied through the environment, e.g. by Docker Compose from the ``.env`` file.
+Secrets (the database password and the access-token signing key) have no
+default value and must be supplied through the environment, e.g. by Docker
+Compose from the ``.env`` file.
 """
 
 from functools import lru_cache
@@ -11,8 +12,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
 
-class Settings(BaseSettings):
-    """Runtime configuration of the backend process."""
+class DatabaseSettings(BaseSettings):
+    """PostgreSQL connection settings (``POSTGRES_*`` variables)."""
 
     model_config = SettingsConfigDict(frozen=True, extra="ignore")
 
@@ -40,7 +41,23 @@ class Settings(BaseSettings):
         )
 
 
+class AccessTokenSettings(BaseSettings):
+    """Signing key and lifetime of the access tokens (``ACCESS_TOKEN_*`` variables)."""
+
+    model_config = SettingsConfigDict(frozen=True, extra="ignore")
+
+    # HMAC-SHA256 key: at least 32 characters (256 bits for random ASCII keys).
+    access_token_secret: SecretStr = Field(min_length=32)
+    access_token_expire_minutes: int = Field(default=60, ge=1, le=1440)
+
+
 @lru_cache
-def get_settings() -> Settings:
-    """Return the process-wide settings, loaded once from the environment."""
-    return Settings()
+def get_database_settings() -> DatabaseSettings:
+    """Return the database settings, loaded once from the environment."""
+    return DatabaseSettings()
+
+
+@lru_cache
+def get_access_token_settings() -> AccessTokenSettings:
+    """Return the access-token settings, loaded once from the environment."""
+    return AccessTokenSettings()

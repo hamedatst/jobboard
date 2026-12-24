@@ -7,6 +7,8 @@ import { renderRoute } from '../test/renderRoute';
 describe('accessibility audit (axe-core)', () => {
   it.each([
     ['home page', '/'],
+    ['login page', '/login'],
+    ['registration page', '/register'],
     ['not-found page', '/no/such/page'],
   ])('reports no violations on the %s', async (_name, path) => {
     renderRoute(path);

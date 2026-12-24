@@ -1,18 +1,23 @@
 """Database connectivity shared by all modules.
 
-Provides the declarative base and naming convention used for every table, the
-engine factory, the request dependency that exposes the engine, and a
-connectivity probe. Module persistence models live inside their own module.
+Provides the declarative base and naming convention used for every table, a
+timezone-aware timestamp column type, the engine factory, the request
+dependencies that expose the engine and a session, and a connectivity probe.
+Module persistence models live inside their own module.
 """
 
 import logging
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from typing import Annotated
 
-from fastapi import Request
-from sqlalchemy import Engine, MetaData, create_engine, text
+from fastapi import Depends, Request
+from sqlalchemy import DateTime, Dialect, Engine, MetaData, create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.orm import DeclarativeBase, Session
+from sqlalchemy.types import TypeDecorator
 
-from shared.config import Settings
+from shared.config import DatabaseSettings
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +37,32 @@ class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
 
 
-def create_database_engine(settings: Settings) -> Engine:
+class UtcDateTime(TypeDecorator[datetime]):
+    """``TIMESTAMP WITH TIME ZONE`` that always yields timezone-aware UTC values.
+
+    API timestamps must carry timezone information; this guarantees it
+    regardless of the database session time zone or driver.
+    """
+
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value: datetime | None, dialect: Dialect) -> datetime | None:
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            raise ValueError("Naive datetimes are not accepted; use timezone-aware values.")
+        return value.astimezone(UTC)
+
+    def process_result_value(self, value: datetime | None, dialect: Dialect) -> datetime | None:
+        if value is None:
+            return None
+        if value.tzinfo is None:  # e.g. SQLite, which has no time zone support
+            return value.replace(tzinfo=UTC)
+        return value.astimezone(UTC)
+
+
+def create_database_engine(settings: DatabaseSettings) -> Engine:
     """Create the PostgreSQL engine.
 
     ``pool_pre_ping`` discards pooled connections that died during a database
@@ -51,6 +81,16 @@ def get_engine(request: Request) -> Engine:
     """FastAPI dependency returning the engine created at application startup."""
     engine: Engine = request.app.state.database_engine
     return engine
+
+
+def get_session(engine: Annotated[Engine, Depends(get_engine)]) -> Iterator[Session]:
+    """FastAPI dependency providing one session (unit of work) per request.
+
+    Services commit explicitly; anything not committed is rolled back when the
+    session closes at the end of the request.
+    """
+    with Session(engine, expire_on_commit=False) as session:
+        yield session
 
 
 def is_database_available(engine: Engine) -> bool:

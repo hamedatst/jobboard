@@ -1,27 +1,54 @@
 """Static checks of the modular monolith boundaries.
 
-See docs/architecture-modular-monolith.md, sections 3 and 4:
+See docs/architecture-modular-monolith.md, sections 3, 4, 5 and 7:
 
 * the modules ``identity``, ``jobs`` and ``applications`` are top-level packages;
 * other modules and the composition root (``app``) import a module only through
-  its public interface ``<module>.public``;
+  its public interface ``<module>.public``, which exposes no persistence models;
 * ``shared`` depends on neither the modules nor the composition root;
 * modules do not depend on the composition root;
-* dependencies between modules contain no cycle.
+* dependencies between modules contain no cycle;
+* every table is owned by exactly one module;
+* each implemented module separates API, service and data-access layers, and
+  its API layer does not access persistence directly.
 """
 
 import ast
+import inspect
 from functools import cache
 from graphlib import CycleError, TopologicalSorter
+from importlib import import_module
 from pathlib import Path
 
 import pytest
+from sqlalchemy.orm import Session
+
+from shared.database import Base
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 MODULES = ("identity", "jobs", "applications")
 COMPOSITION_ROOT = "app"
 SHARED = "shared"
 PUBLIC_INTERFACE = "public"
+
+# Module file conventions (see README, "Backend architecture").
+API_LAYER = ("api", "schemas")
+SERVICE_LAYER = ("service",)
+DATA_ACCESS_LAYER = ("repository", "models")
+REQUIRED_LAYER_FILES = ("public", "api", "service", "repository", "models")
+SQL_CONSTRUCTS = {"select", "insert", "update", "delete", "text"}
+
+# Table ownership from the architecture specification (section 3).
+TABLE_OWNERS = {"users": "identity", "jobs": "jobs", "applications": "applications"}
+
+
+def implemented_modules() -> list[str]:
+    """Modules that contain more than their package marker."""
+    return [
+        module
+        for module in MODULES
+        if any(path.name != "__init__.py" for path in (BACKEND_ROOT / module).glob("*.py"))
+    ]
 
 
 def python_files(package: str) -> list[Path]:
@@ -122,6 +149,73 @@ def test_module_dependencies_are_acyclic() -> None:
         tuple(TopologicalSorter(graph).static_order())
     except CycleError as error:  # pragma: no cover - only reached on violation
         pytest.fail(f"Module dependency cycle detected: {error.args[1]}")
+
+
+@pytest.mark.parametrize("module", implemented_modules())
+def test_implemented_module_follows_the_layer_file_convention(module: str) -> None:
+    missing = [
+        name
+        for name in REQUIRED_LAYER_FILES
+        if not (BACKEND_ROOT / module / f"{name}.py").is_file()
+    ]
+
+    assert missing == []
+
+
+@pytest.mark.parametrize("module", implemented_modules())
+def test_public_interface_exposes_no_persistence_types(module: str) -> None:
+    public = import_module(f"{module}.{PUBLIC_INTERFACE}")
+    exported = {name: getattr(public, name) for name in public.__all__}
+
+    leaked = [
+        name
+        for name, value in exported.items()
+        if inspect.isclass(value) and (issubclass(value, Base) or issubclass(value, Session))
+    ]
+    assert leaked == []
+
+
+def test_each_table_is_owned_by_exactly_one_business_module() -> None:
+    for module in implemented_modules():
+        import_module(f"{module}.models")
+
+    owners: dict[str, set[str]] = {}
+    for mapper in Base.registry.mappers:
+        for table in mapper.tables:
+            owners.setdefault(table.name, set()).add(top_level(mapper.class_.__module__))
+
+    assert owners, "no persistence models found"
+    for table_name, modules in owners.items():
+        expected = {TABLE_OWNERS[table_name]}
+        assert modules == expected, f"table {table_name} is mapped in {sorted(modules)}"
+
+
+@pytest.mark.parametrize("module", implemented_modules())
+def test_api_layer_does_not_access_persistence_directly(module: str) -> None:
+    forbidden_internal = {f"{module}.{name}" for name in DATA_ACCESS_LAYER}
+    violations = [
+        describe(path, target)
+        for layer in API_LAYER
+        if (path := BACKEND_ROOT / module / f"{layer}.py").is_file()
+        for target in import_targets(path)
+        if any(target == f or target.startswith(f"{f}.") for f in forbidden_internal)
+        or (top_level(target) == "sqlalchemy" and target.rsplit(".", 1)[-1] in SQL_CONSTRUCTS)
+    ]
+
+    assert violations == []
+
+
+@pytest.mark.parametrize("module", implemented_modules())
+def test_service_layer_is_independent_of_http(module: str) -> None:
+    violations = [
+        describe(path, target)
+        for layer in SERVICE_LAYER
+        if (path := BACKEND_ROOT / module / f"{layer}.py").is_file()
+        for target in import_targets(path)
+        if top_level(target) in {"fastapi", "starlette"}
+    ]
+
+    assert violations == []
 
 
 def test_import_resolution_covers_supported_import_forms() -> None:

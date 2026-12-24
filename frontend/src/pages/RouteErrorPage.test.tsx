@@ -15,14 +15,19 @@ function renderFailingRoute() {
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
-  return renderRoute('/', [
-    {
-      element: <AppLayout />,
-      children: [
-        { errorElement: <RouteErrorPage />, children: [{ index: true, element: <FailingPage /> }] },
-      ],
-    },
-  ]);
+  return renderRoute('/', {
+    routes: [
+      {
+        element: <AppLayout />,
+        children: [
+          {
+            errorElement: <RouteErrorPage />,
+            children: [{ index: true, element: <FailingPage /> }],
+          },
+        ],
+      },
+    ],
+  });
 }
 
 describe('RouteErrorPage', () => {

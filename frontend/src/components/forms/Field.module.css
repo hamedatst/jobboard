@@ -1,0 +1,167 @@
+/* Shared form field styles: text inputs, password inputs and choice cards. */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.label {
+  padding: 0;
+  color: var(--color-text);
+  font-weight: var(--font-weight-semibold);
+}
+
+.hint {
+  margin-top: calc(-1 * var(--space-1));
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.control {
+  display: flex;
+  align-items: stretch;
+  min-height: var(--control-min-height);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  transition: border-color var(--transition-fast);
+}
+
+.control:focus-within {
+  border-color: var(--color-primary);
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
+/* Thicker red frame (inset shadow, so the layout does not shift); the message
+   and icon below carry the meaning for users who cannot perceive the color. */
+.control.invalid {
+  border-color: var(--color-danger);
+  box-shadow: inset 0 0 0 1px var(--color-danger);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+}
+
+/* The surrounding .control shows the focus ring. */
+.input:focus-visible {
+  outline: none;
+}
+
+.toggle {
+  flex-shrink: 0;
+  min-width: 4rem;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-left: 1px solid var(--color-border);
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  background: transparent;
+  color: var(--color-link);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+
+.toggle:hover {
+  background-color: var(--color-surface-accent);
+  color: var(--color-link-hover);
+}
+
+.toggle:focus-visible {
+  outline-offset: -3px;
+}
+
+.error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--color-danger);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.errorIcon {
+  flex-shrink: 0;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-top: 0.0625rem;
+}
+
+/* Choice cards (radio buttons) */
+
+.fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--space-3);
+}
+
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  cursor: pointer;
+  transition:
+    border-color var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.choice:hover {
+  border-color: var(--color-primary);
+}
+
+.choice:has(.radio:checked) {
+  border-color: var(--color-primary);
+  background-color: var(--color-surface-accent);
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+}
+
+.choice.invalid {
+  border-color: var(--color-danger);
+}
+
+.radio {
+  flex-shrink: 0;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0.1875rem 0 0;
+  accent-color: var(--color-primary);
+}
+
+.choiceText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.choiceLabel {
+  font-weight: var(--font-weight-semibold);
+}
+
+.choiceDescription {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}

@@ -9,6 +9,7 @@ from sqlalchemy.pool import NullPool
 
 from app.main import create_app
 from shared.database import get_engine
+from tests.support import TEST_ACCESS_TOKEN_SECRET
 
 
 class SwitchableConnector:
@@ -78,6 +79,7 @@ def test_health_uses_configured_postgres_engine_and_hides_connection_details(
     monkeypatch.setenv("POSTGRES_USER", "health_probe")
     monkeypatch.setenv("POSTGRES_PASSWORD", "very-secret-password")
     monkeypatch.setenv("DATABASE_CONNECT_TIMEOUT_SECONDS", "1")
+    monkeypatch.setenv("ACCESS_TOKEN_SECRET", TEST_ACCESS_TOKEN_SECRET)
 
     with TestClient(create_app()) as client:
         response = client.get("/api/health")
@@ -88,8 +90,17 @@ def test_health_uses_configured_postgres_engine_and_hides_connection_details(
         assert sensitive not in response.text
 
 
-def test_application_startup_requires_database_password() -> None:
+def test_application_startup_requires_database_password(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ACCESS_TOKEN_SECRET", TEST_ACCESS_TOKEN_SECRET)
+
     with pytest.raises(ValueError, match="postgres_password"), TestClient(create_app()):
+        pass
+
+
+def test_application_startup_requires_access_token_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("POSTGRES_PASSWORD", "test-database-password")
+
+    with pytest.raises(ValueError, match="access_token_secret"), TestClient(create_app()):
         pass
 
 

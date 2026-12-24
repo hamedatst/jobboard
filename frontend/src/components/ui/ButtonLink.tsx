@@ -1,9 +1,10 @@
 import { Link, type LinkProps } from 'react-router';
 
-import { classNames } from '../../utils/classNames';
-import styles from './Button.module.css';
+import { buttonClassName, type ButtonStyleProps } from './buttonStyles';
 
-/** A navigation link styled as the primary call-to-action button. */
-export function ButtonLink({ className, ...linkProps }: LinkProps) {
-  return <Link className={classNames(styles.button, className)} {...linkProps} />;
+type ButtonLinkProps = LinkProps & ButtonStyleProps;
+
+/** A navigation link styled as a button. */
+export function ButtonLink({ variant, fullWidth, className, ...linkProps }: ButtonLinkProps) {
+  return <Link className={buttonClassName({ variant, fullWidth }, className)} {...linkProps} />;
 }
