@@ -3,7 +3,11 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { AuthCard } from '../features/auth/AuthCard';
 import { AccountCreatedError } from '../features/auth/authContext';
 import { RegisterForm } from '../features/auth/RegisterForm';
-import { type AuthNavigationState, readAuthNavigationState } from '../features/auth/redirects';
+import {
+  type AuthNavigationState,
+  forwardReturn,
+  readAuthNavigationState,
+} from '../features/auth/redirects';
 import { useAuth } from '../features/auth/useAuth';
 import type { Registration } from '../types/auth';
 import { pageTitle } from '../utils/pageTitle';
@@ -12,7 +16,8 @@ export function RegisterPage() {
   const { user, register } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const { from } = readAuthNavigationState(location.state);
+  const target = readAuthNavigationState(location.state);
+  const { from, returnState } = target;
 
   // Success signs the user in, which re-renders this page as a redirect to `from`.
   async function handleSubmit(registration: Registration) {
@@ -22,16 +27,17 @@ export function RegisterPage() {
       if (!(error instanceof AccountCreatedError)) {
         throw error;
       }
-      const state: AuthNavigationState = { from, notice: 'account-created' };
+      const state: AuthNavigationState = { ...forwardReturn(target), notice: 'account-created' };
       await navigate('/login', { replace: true, state });
     }
   }
 
   if (user) {
-    return <Navigate to={from} replace />;
+    // The returned-to page gets its own history state back (e.g. its link to the search results).
+    return <Navigate to={from} replace state={returnState} />;
   }
 
-  const loginState: AuthNavigationState = { from };
+  const loginState = forwardReturn(target);
   return (
     <>
       <title>{pageTitle('Create an account')}</title>

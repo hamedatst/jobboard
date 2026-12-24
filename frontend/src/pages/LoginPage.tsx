@@ -3,20 +3,22 @@ import { Link, Navigate, useLocation } from 'react-router';
 import { Alert } from '../components/ui/Alert';
 import { AuthCard } from '../features/auth/AuthCard';
 import { LoginForm } from '../features/auth/LoginForm';
-import { type AuthNavigationState, readAuthNavigationState } from '../features/auth/redirects';
+import { forwardReturn, readAuthNavigationState } from '../features/auth/redirects';
 import { useAuth } from '../features/auth/useAuth';
 import { pageTitle } from '../utils/pageTitle';
 
 export function LoginPage() {
   const { user, signIn, sessionEnd } = useAuth();
   const location = useLocation();
-  const { from, notice } = readAuthNavigationState(location.state);
+  const target = readAuthNavigationState(location.state);
+  const { from, returnState, notice } = target;
 
   if (user) {
-    return <Navigate to={from} replace />;
+    // The returned-to page gets its own history state back (e.g. its link to the search results).
+    return <Navigate to={from} replace state={returnState} />;
   }
 
-  const registerState: AuthNavigationState = { from };
+  const registerState = forwardReturn(target);
   let noticeAlert = null;
   if (notice === 'account-created') {
     noticeAlert = (

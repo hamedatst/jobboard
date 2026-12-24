@@ -32,7 +32,7 @@ therefore split into four layers:
    file, the container builds and the documentation are checked against the specifications; the
    real Identity and Jobs code produces events that the real Applications code consumes. 154 tests.
 3. **Frontend tests** (Vitest + jsdom + axe-core): pages, workflows, states, routing and
-   accessibility rules. 384 tests.
+   accessibility rules. 403 tests (384 before the corrections in section 11).
 4. **Runtime evaluation** (Docker Compose, PostgreSQL, RabbitMQ, browsers): the smoke test and the
    manual procedure. **Deferred to external evaluation** (section 7); prepared and documented here.
 
@@ -97,8 +97,8 @@ section of `smoke_test.py`; "Step" a step of the README's manual frontend proced
 | Page (SRS) | Route | Automated evidence | Runtime check | Status |
 | ---------- | ----- | ------------------ | ------------- | ------ |
 | 1. Public job listings and search | `/` | `JobSearchPage.test.tsx`; axe | Steps 19, 21 | Met; browser deferred |
-| 2. Job details | `/jobs/:id` | `JobDetailsPage.test.tsx`; axe | Steps 20, 26–28 | Met; browser deferred |
-| 3. Registration and login | `/register`, `/login` | `RegisterPage.test.tsx`, `LoginPage.test.tsx`; axe | Steps 7–13 | Met; browser deferred |
+| 2. Job details | `/jobs/:id` | `JobDetailsPage.test.tsx`, `GuestApplicationJourney.test.tsx`; axe | Steps 20, 26–28 | Met after the M5-04 correction (section 11); browser re-check deferred |
+| 3. Registration and login | `/register`, `/login` | `RegisterPage.test.tsx`, `LoginPage.test.tsx`, `PasswordField.test.tsx`, `Field.styles.test.ts`; axe | Steps 7–15 | Met after the M5-24 correction (section 11); browser re-check deferred |
 | 4. Candidate applications dashboard | `/applications` | `MyApplicationsPage.test.tsx`; axe | Steps 29, 31–32 | Met; browser deferred |
 | 5. Employer job management dashboard | `/employer/jobs` | `EmployerJobsPage.test.tsx`; axe | Steps 16, 22 | Met; browser deferred |
 | 6. Create/edit job form | `/employer/jobs/new`, `/employer/jobs/:id/edit` | `JobFormPages.test.tsx`; axe | Steps 17–18, 23 | Met; browser deferred |
@@ -127,7 +127,7 @@ comprehensive evaluation is the scope of M6 (see section 5).
 | NFR-02 Persistence and reliability | Named volumes (`test_databases_and_the_broker_use_named_volumes`); restart tests per service (`test_*_survive_a_restart_of_the_service`); outage tests; transactional outbox and idempotent inbox | Met in-process; Smoke `--restart`/`--recreate`/`--outage` deferred |
 | NFR-03 Security | Argon2id; role and ownership rules in the service layer (`test_role_and_ownership_rules_live_in_the_service_layer`); validation; secrets only from the environment without defaults (`test_secrets_have_no_defaults`); only Identity holds the signing key (`test_only_the_identity_service_holds_the_token_signing_key`) | Met |
 | NFR-04 Reproducibility | Compose file validated; container build inputs checked (`test_containers.py`); clean-copy run of all checks (section 6) | Met statically; `docker compose up --build` deferred |
-| NFR-05 Testability | 962 automated tests (section 8); repeatable manual frontend procedure (35 steps) and automated smoke test | Met |
+| NFR-05 Testability | 981 automated tests (sections 8 and 11); repeatable manual frontend procedure (35 steps) and automated smoke test | Met |
 | NFR-06 Maintainability | Layering checks (`test_architecture.py`); strict typing and linting in every component | Met |
 | NFR-07 Documentation | README sections checked (`test_documentation.py`) | Met |
 | NFR-08 Frontend quality | Per-milestone UI tables; M6 | Partially evaluated; comprehensive evaluation in M6 |
@@ -370,8 +370,127 @@ Functionality and frontend (M3, M4):
 
 ## 10. Unmet criteria
 
-- No functional SRS requirement is known to be unmet.
-- All runtime checks are **deferred to external evaluation** (section 7); their outcome is not known
-  at the end of M5.
+- No functional SRS requirement is known to be unmet after the corrections in section 11.
+- The first external evaluation failed M5-04 and M5-24 (section 11). Both are corrected and covered
+  by new automated tests. Their re-check in a browser is **deferred to external evaluation**.
 - SRS completion criteria 8 (comprehensive UI-01 to UI-13 evaluation) and 9 (final regression after
   frontend improvements) are scheduled for M6 and are therefore open.
+
+## 11. External evaluation (round 1) and corrections
+
+The independent external runner evaluated the M5 state at runtime and in a real browser.
+
+**Passed:**
+
+- the independent M2, M3 and M4 API criteria;
+- database integrity and password storage;
+- the M2–M4 browser workflows;
+- the candidate and employer screens;
+- logout, with private routes protected for both roles;
+- backend restart, database outage and recovery, and container recreation.
+
+**Failed:** two criteria.
+
+### M5-04 Candidate workflow
+
+**Observed:**
+
+1. A guest searched with all four filters, went to page 2 of 2 and opened a job.
+2. From there the guest chose *Sign in to apply*, then *Create an account* on the sign-in page.
+3. Registration succeeded and returned the guest, signed in, to the job with the application form.
+4. The job's back link read "Browse all jobs" and led to the unfiltered first page. The results
+   page and the filters were lost.
+
+**Cause:**
+
+- A job page knows where it was opened from through its history state (`from`, e.g.
+  `/?q=…&page=2`), which drives its *Back to search results* link.
+- The return target handed to the sign-in page kept only the job's address. After signing in or
+  registering, `<Navigate to={from}>` opened the job without that state.
+- In addition, the panel's *Create an account* button passed no return target at all. A guest who
+  registered from there landed on the home page instead of the job.
+
+**Correction (frontend only):**
+
+- `features/auth/redirects.ts`: `returnTo()` also captures the page's `from` (as `returnState`,
+  accepted only as an in-app path). `readAuthNavigationState()` validates it, and
+  `forwardReturn()` carries it between the sign-in and registration pages.
+- `LoginPage` and `RegisterPage` hand the job page back its state when they redirect, also after
+  the "account created, please sign in" fallback.
+- The panel's *Create an account* button now returns to the job too.
+
+**Tests:**
+
+- `pages/GuestApplicationJourney.test.tsx` covers three journeys from page 2 of a four-filter search:
+  - sign in, then create an account from the sign-in page;
+  - create an account from the job page;
+  - sign in with an existing account.
+
+  Each journey ends on the same job with the application form, and its back link restores
+  `?q=…&location=…&work_mode=…&employment_type=…&page=2`, the four field values and the page-2
+  request.
+- These tests fail against the previous code with exactly the observed symptom (no *Back to search
+  results* link), and pass with the correction.
+- `features/auth/redirects.test.ts` covers capturing, validating and forwarding the return state,
+  including unsafe values.
+
+### M5-24 Responsive interface
+
+**Observed:** at 320 px, the layout check reported an overlap between the password input and the
+*Show password* button on the sign-in and registration pages. The other nine screens passed at all
+four widths.
+
+**Cause:** the toggle was positioned absolutely inside the input's box, with padding reserved for it.
+The two elements' boxes therefore always intersected, by design and at every width. The check
+reported 320 px only because it stops at the first failing width.
+
+**Correction:**
+
+- `components/form/PasswordField.tsx` and `Field.module.css`: the input and the toggle now sit side
+  by side in a flex row (`.controlWithAction`). The input shrinks (`min-width: 0`), and the toggle
+  is a separate bordered button (`flex: none`) with its own focus ring and a target of at least
+  44 × 44 px.
+- The accessible name ("Show password"), `aria-pressed` and `aria-controls` are unchanged.
+- The colour pairs used are covered by the existing contrast tests.
+
+**Tests:**
+
+- `components/form/PasswordField.test.tsx`: the toggle's behaviour and its position after the input.
+- `components/form/Field.styles.test.ts`: jsdom computes no layout, so this test checks the
+  stylesheet itself. The toggle must be a flex sibling that is never absolutely positioned, and
+  must meet the minimum target size.
+
+### Documentation
+
+README:
+
+- the *Show* toggle sits beside the input;
+- both ways from the apply panel return to the job, with the way back to the results;
+- the M5 frontend coverage notes;
+- manual step 26 now follows the M5-04 journey (page 2 of a four-filter search, *Sign in to apply*,
+  then *Create an account*, back to the results);
+- step 15 checks the toggle at 320 and 375 px.
+
+### Checks after the corrections
+
+`scripts/run-checks.sh`: **exit 0**.
+
+| Component | Tests |
+| --------- | ----- |
+| Identity | 116 passed |
+| Jobs | 138 passed |
+| Applications | 143 passed |
+| Gateway | 27 passed |
+| System tests | 154 passed |
+| Frontend | 403 passed (34 files) |
+
+- Total: **981**.
+- ruff, mypy, ESLint, Prettier and `tsc` reported no issues. The Vite build succeeded (CSS
+  32.19 kB, 5.99 kB gzip; JS 403.16 kB, 123.54 kB gzip). `docker compose config` is valid.
+- Backend code, Compose files and container files are unchanged by these corrections.
+
+**Deferred to external evaluation:** the re-run of M5-04 and M5-24 in a real browser.
+
+**Limitation:** the layout check (overlap and overflow at 320/375/768/1280 px) cannot be reproduced
+in jsdom. The stylesheet test guards against reintroducing the overlay, but no geometry was
+measured here.

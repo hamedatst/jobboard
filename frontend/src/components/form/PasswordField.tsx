@@ -9,7 +9,7 @@ import { useFieldIds } from './useFieldIds';
 
 type PasswordFieldProps = Omit<TextFieldProps, 'type'>;
 
-/** Password input with a toggle that reveals the typed characters. */
+/** Password input with a toggle beside it that reveals the typed characters. */
 export function PasswordField({
   label,
   value,
@@ -35,7 +35,7 @@ export function PasswordField({
           {hint}
         </p>
       )}
-      <div className={styles.control}>
+      <div className={styles.controlWithAction}>
         <input
           {...inputProps}
           ref={ref}
@@ -45,7 +45,7 @@ export function PasswordField({
           onChange={(event) => {
             onValueChange(event.target.value);
           }}
-          className={cx(styles.input, styles.inputWithAction, error && styles.invalid)}
+          className={cx(styles.input, error && styles.invalid)}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
           autoCapitalize="none"

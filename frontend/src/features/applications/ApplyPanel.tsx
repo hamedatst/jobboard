@@ -54,16 +54,18 @@ export function ApplyPanel({ job }: { job: Job }) {
 
 function GuestPrompt() {
   const location = useLocation();
+  // Both ways back bring the guest to this job, with its link to the search results intact.
+  const back = returnTo(location);
   return (
     <Panel title={APPLY_TITLE}>
       <p className={styles.muted}>
         Sign in with a candidate account to apply. All you need is a short cover letter.
       </p>
       <div className={styles.actions}>
-        <ButtonLink to="/login" state={returnTo(location)}>
+        <ButtonLink to="/login" state={back}>
           Sign in to apply
         </ButtonLink>
-        <ButtonLink to="/register" variant="secondary">
+        <ButtonLink to="/register" state={back} variant="secondary">
           Create an account
         </ButtonLink>
       </div>
