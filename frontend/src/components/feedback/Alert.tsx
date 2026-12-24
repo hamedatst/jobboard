@@ -17,6 +17,11 @@ interface AlertProps {
   children: ReactNode;
   /** Adds a close button. */
   onDismiss?: () => void;
+  /**
+   * Whether the alert is a live region of its own (default). Set to `false`
+   * inside a container that is already a live region.
+   */
+  announce?: boolean;
   className?: string;
   ref?: Ref<HTMLDivElement>;
 }
@@ -26,11 +31,19 @@ interface AlertProps {
  * variants `role="status"`. The meaning is conveyed by an icon and a hidden
  * label in addition to color.
  */
-export function Alert({ variant, children, onDismiss, className, ref }: AlertProps) {
+export function Alert({
+  variant,
+  children,
+  onDismiss,
+  announce = true,
+  className,
+  ref,
+}: AlertProps) {
+  const role = variant === 'error' ? 'alert' : 'status';
   return (
     <div
       ref={ref}
-      role={variant === 'error' ? 'alert' : 'status'}
+      role={announce ? role : undefined}
       tabIndex={-1}
       className={classNames(styles.alert, styles[variant], className)}
     >

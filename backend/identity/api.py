@@ -44,6 +44,19 @@ def authenticate_request(
 
 CurrentUser = Annotated[User, Depends(authenticate_request)]
 
+
+def authenticate_request_if_present(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+    service: IdentityServiceDep,
+) -> User | None:
+    """Resolve an optional bearer token: ``None`` without one, 401 if it is invalid."""
+    if credentials is None:
+        return None
+    return service.authenticate(credentials.credentials)
+
+
+OptionalCurrentUser = Annotated[User | None, Depends(authenticate_request_if_present)]
+
 UNAUTHORIZED_RESPONSE: dict[int | str, dict[str, Any]] = {
     status.HTTP_401_UNAUTHORIZED: {"description": "Not authenticated"},
 }

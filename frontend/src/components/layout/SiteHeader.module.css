@@ -37,3 +37,31 @@
   height: 2rem;
   color: var(--color-primary);
 }
+
+/*
+ * Phones and tablets: brand and account area on the first row, the main
+ * navigation on its own row below. Wide screens: a single row.
+ */
+.mainNav {
+  order: 3;
+  flex: 1 1 100%;
+  min-width: 0;
+  margin-inline: calc(-1 * var(--space-3));
+}
+
+.accountNav {
+  order: 2;
+  min-width: 0;
+}
+
+@media (min-width: 56rem) {
+  .mainNav {
+    order: 2;
+    flex: 1 1 auto;
+    margin-inline: var(--space-4) 0;
+  }
+
+  .accountNav {
+    order: 3;
+  }
+}

@@ -41,6 +41,13 @@ SQL_CONSTRUCTS = {"select", "insert", "update", "delete", "text"}
 # Table ownership from the architecture specification (section 3).
 TABLE_OWNERS = {"users": "identity", "jobs": "jobs", "applications": "applications"}
 
+# Module dependencies documented in the README ("Modules and dependencies").
+DOCUMENTED_DEPENDENCIES: dict[str, set[str]] = {
+    "identity": set(),
+    "jobs": {"identity"},
+    "applications": {"identity", "jobs"},
+}
+
 
 def implemented_modules() -> list[str]:
     """Modules that contain more than their package marker."""
@@ -135,8 +142,8 @@ def test_shared_package_does_not_depend_on_modules_or_composition_root() -> None
     assert violations == []
 
 
-def test_module_dependencies_are_acyclic() -> None:
-    graph = {
+def module_dependencies() -> dict[str, set[str]]:
+    return {
         module: {
             top_level(target)
             for _, target in imports_of(module)
@@ -145,10 +152,21 @@ def test_module_dependencies_are_acyclic() -> None:
         for module in MODULES
     }
 
+
+def test_module_dependencies_are_acyclic() -> None:
+    graph = module_dependencies()
+
     try:
         tuple(TopologicalSorter(graph).static_order())
     except CycleError as error:  # pragma: no cover - only reached on violation
         pytest.fail(f"Module dependency cycle detected: {error.args[1]}")
+
+
+@pytest.mark.parametrize("module", MODULES)
+def test_module_depends_only_on_documented_modules(module: str) -> None:
+    undocumented = module_dependencies()[module] - DOCUMENTED_DEPENDENCIES[module]
+
+    assert undocumented == set(), f"{module} depends on undocumented modules {undocumented}"
 
 
 @pytest.mark.parametrize("module", implemented_modules())

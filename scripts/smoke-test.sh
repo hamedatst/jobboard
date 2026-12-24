@@ -5,8 +5,9 @@
 # Then run:               scripts/smoke-test.sh
 #
 # Override the targets with BACKEND_URL / FRONTEND_URL if you changed the ports.
-# The account checks create two accounts with unique email addresses
-# (smoke-<timestamp>-<n>@example.com) on every run.
+# The account checks create three accounts with unique email addresses
+# (smoke-<timestamp>-<n>@example.com) and the job checks one job posting
+# (closed at the end) on every run.
 set -euo pipefail
 
 BACKEND_URL="${BACKEND_URL:-http://localhost:8000}"
@@ -68,6 +69,11 @@ access_token_from_body() {
   printf '%s' "$body" | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p'
 }
 
+# The "id" of the resource in the response (the first "id" field), or nothing.
+id_from_body() {
+  printf '%s' "$body" | sed -n 's/^{"id":\([0-9]*\),.*/\1/p'
+}
+
 # --- Infrastructure (M1) ------------------------------------------------------
 
 check "Backend health endpoint reports OK" \
@@ -127,6 +133,85 @@ verify "Current user requires a token (401)" 401 '"detail"'
 
 request GET "$api/me" "" "${token}x"
 verify "Current user rejects a tampered token (401)" 401 '"detail"'
+candidate_token="$token"
+
+# --- Job postings and search (M3), through the frontend proxy -------------------
+
+jobs="$FRONTEND_URL/api/jobs"
+other_employer_email="smoke-$run_id-5@example.com"
+job_title="Smoke Engineer $run_id"
+job_search_text="smoke%20engineer%20$run_id"
+job_json="{\"title\":\"$job_title\",\"company_name\":\"Smoke Test Ltd\",\"description\":\"A job posting created by the automated smoke test.\",\"location\":\"Berlin, Germany\",\"work_mode\":\"Remote\",\"employment_type\":\"Full-time\"}"
+
+check "Frontend serves the job search page (SPA route)" "$FRONTEND_URL/jobs" 200 '<div id="root"></div>'
+
+request POST "$api/login" "{\"email\":\"$employer_email\",\"password\":\"$password\"}"
+verify "Employer logs in (200)" 200 '"access_token":"'
+employer_token="$(access_token_from_body)"
+
+request POST "$api/register" \
+  "{\"email\":\"$other_employer_email\",\"password\":\"$password\",\"role\":\"Employer\"}"
+request POST "$api/login" "{\"email\":\"$other_employer_email\",\"password\":\"$password\"}"
+verify "A second employer logs in (200)" 200 '"access_token":"'
+other_employer_token="$(access_token_from_body)"
+
+request POST "$jobs" "$job_json"
+verify "Job creation requires authentication (401)" 401 '"detail"'
+
+request POST "$jobs" "$job_json" "$candidate_token"
+verify "Candidates cannot create jobs (403)" 403 '"detail"'
+
+request POST "$jobs" "${job_json/"$job_title"/AB}" "$employer_token"
+verify "Job creation validates the title length (422)" 422 '"title"'
+
+request POST "$jobs" "$job_json" "$employer_token"
+verify "Employer creates a job, published by default (201)" 201 '"status":"Published"'
+job_id="$(id_from_body)"
+
+request GET "$jobs?q=$(printf '%s' "$job_search_text" | tr '[:lower:]' '[:upper:]')&location=berlin&work_mode=Remote&employment_type=Full-time"
+verify "Search finds the job case-insensitively with all filters (200)" 200 "\"title\":\"$job_title\""
+
+request GET "$jobs?q=$job_search_text&work_mode=On-site"
+verify "Search applies every filter (no On-site match)" 200 '"total":0'
+
+request GET "$jobs"
+verify "Job list is paginated with 10 jobs per page by default" 200 '"page":1,"page_size":10'
+
+request GET "$jobs?page=0"
+verify "Invalid page number is rejected (422)" 422 '"detail"'
+
+request GET "$jobs?page_size=0"
+verify "Invalid page size is rejected (422)" 422 '"detail"'
+
+request GET "$jobs/$job_id"
+verify "Published job details are public (200)" 200 '"description":"A job posting created'
+
+request PATCH "$jobs/$job_id" '{"status":"Closed"}' "$other_employer_token"
+verify "Employers cannot modify other employers' jobs (403)" 403 '"detail"'
+
+request PATCH "$jobs/$job_id" '{"status":"Closed"}' "$candidate_token"
+verify "Candidates cannot modify jobs (403)" 403 '"detail"'
+
+request PATCH "$jobs/$job_id" '{"title":"x"}' "$employer_token"
+verify "Job updates are validated (422)" 422 '"title"'
+
+request PATCH "$jobs/$job_id" '{"location":"Munich, Germany"}' "$employer_token"
+verify "Employer edits their job (200)" 200 '"location":"Munich, Germany"'
+
+request PATCH "$jobs/$job_id" '{"status":"Closed"}' "$employer_token"
+verify "Employer closes their job (200)" 200 '"status":"Closed"'
+
+request GET "$jobs?q=$job_search_text"
+verify "Closed jobs are excluded from public search" 200 '"total":0'
+
+request GET "$jobs/$job_id"
+verify "Closed job details are hidden from the public (404)" 404 '"detail"'
+
+request GET "$FRONTEND_URL/api/employer/jobs" "" "$employer_token"
+verify "Employer job list includes closed jobs (200)" 200 "\"title\":\"$job_title\""
+
+request GET "$FRONTEND_URL/api/employer/jobs" "" "$candidate_token"
+verify "Candidates have no employer job list (403)" 403 '"detail"'
 
 if ((failures > 0)); then
   printf '\n%d smoke check(s) failed.\n' "$failures"

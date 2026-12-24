@@ -25,8 +25,8 @@ interface AuthProviderProps {
 
 /**
  * Owns the authenticated session: restores it from storage at startup, logs
- * in and out, ends it when the access token expires and follows logouts made
- * in other browser tabs.
+ * in and out, ends it when the access token expires or is rejected by the API
+ * and follows logouts made in other browser tabs.
  */
 export function AuthProvider({ children }: AuthProviderProps) {
   const [state, setState] = useState<AuthState>(initialState);
@@ -110,9 +110,19 @@ export function AuthProvider({ children }: AuthProviderProps) {
     endSession(false);
   }, [endSession]);
 
+  const currentToken = state.status === 'authenticated' ? state.accessToken : null;
+  const expireSession = useCallback(
+    (accessToken: string) => {
+      if (accessToken === currentToken) {
+        endSession(true);
+      }
+    },
+    [currentToken, endSession],
+  );
+
   const value = useMemo<AuthContextValue>(
-    () => ({ state, logIn, register: registerAccount, logOut }),
-    [state, logIn, logOut],
+    () => ({ state, logIn, register: registerAccount, logOut, expireSession }),
+    [state, logIn, logOut, expireSession],
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;

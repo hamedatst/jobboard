@@ -5,15 +5,17 @@ It is implemented according to [`docs/SRS.md`](docs/SRS.md) (SRS v1.0) in the
 modular monolith style defined in
 [`docs/architecture-modular-monolith.md`](docs/architecture-modular-monolith.md).
 
-> **Milestone status — M2 (accounts and access).** On top of the M1 stack (Docker
-> Compose, PostgreSQL, migrations, health endpoint, frontend shell), the `identity`
-> module provides registration, login, current-user lookup and access tokens, and the
-> frontend provides the registration and login pages, the account area in the header,
-> client-side logout and a route guard for protected pages. The home page shows the
-> current backend health result ("Service status"). The `jobs` and
-> `applications` modules are scaffolded and follow in later milestones.
+> **Milestone status — M3 (job postings and search).** On top of M1 (Docker Compose,
+> PostgreSQL, migrations, health endpoint, frontend shell with service status) and M2
+> (registration, login, access tokens, logout, route guard), the `jobs` module provides
+> job creation, editing, closing and reopening by employers, the employer's job list, and
+> public job browsing with search, filters, newest-first ordering and pagination. The
+> frontend adds the public job search and job details pages, the employer job
+> management dashboard and the create/edit job form. The `applications` module is
+> scaffolded and follows in M4.
 > Milestone reports: [`M1`](docs/milestones/M1-local-startup.md),
-> [`M2`](docs/milestones/M2-accounts-and-access.md).
+> [`M2`](docs/milestones/M2-accounts-and-access.md),
+> [`M3`](docs/milestones/M3-job-postings-and-search.md).
 
 ## Contents
 
@@ -24,6 +26,7 @@ modular monolith style defined in
 - [Database initialization and persistence](#database-initialization-and-persistence)
 - [Health endpoint](#health-endpoint)
 - [Accounts and authentication](#accounts-and-authentication)
+- [Job postings and search](#job-postings-and-search)
 - [Backend architecture](#backend-architecture)
 - [Frontend](#frontend)
 - [Local development without Docker](#local-development-without-docker)
@@ -49,11 +52,11 @@ modular monolith style defined in
 ├── .env.example              # configuration template (copy to .env)
 ├── backend/
 │   ├── app/                  # composition root: app factory, lifecycle, route registration, health
-│   ├── shared/               # small technical kernel: settings, database, error handling
+│   ├── shared/               # small technical kernel: settings, database, errors, pagination
 │   ├── identity/             # module: users, registration, login, tokens
 │   ├── jobs/                 # module: job postings, search
 │   ├── applications/         # module: job applications, review
-│   ├── migrations/           # Alembic environment and revisions (users table)
+│   ├── migrations/           # Alembic environment and revisions (users, jobs tables)
 │   ├── tests/                # pytest suite
 │   ├── alembic.ini
 │   ├── docker-entrypoint.sh  # applies migrations, then starts uvicorn
@@ -62,13 +65,14 @@ modular monolith style defined in
 │   └── requirements*.txt     # pinned dependencies
 ├── frontend/
 │   ├── src/
-│   │   ├── api/              # HTTP client, response decoding, account endpoints
+│   │   ├── api/              # HTTP client, response decoding, account and job endpoints
 │   │   ├── app/              # router and route table
 │   │   ├── auth/             # session state (AuthProvider), route guard, validation
-│   │   ├── components/       # layout, ui, forms, feedback, status and brand components
-│   │   ├── hooks/            # reusable React hooks (document title, focus, forms)
-│   │   ├── navigation/       # typed router location state (redirect target, notices)
-│   │   ├── pages/            # route-level pages (auth/ for login and registration)
+│   │   ├── components/       # layout, ui, forms, feedback, navigation, lists, jobs, status, brand
+│   │   ├── hooks/            # reusable React hooks (API data, forms, focus, document title)
+│   │   ├── jobs/             # job feature logic: search URL, form validation, options, messages
+│   │   ├── navigation/       # typed router location state, page query parameter
+│   │   ├── pages/            # route-level pages (auth/, jobs/, employer/)
 │   │   ├── styles/           # design tokens and global styles
 │   │   ├── test/             # test setup, fake backend and helpers
 │   │   ├── types/            # shared TypeScript types
@@ -113,6 +117,8 @@ Prerequisites: Docker Engine with the Docker Compose v2 plugin (`docker compose`
    | --- | --- |
    | <http://localhost:8080> | Frontend (nginx; also proxies `/api` to the backend) |
    | <http://localhost:8080/register>, <http://localhost:8080/login> | Registration and login pages |
+   | <http://localhost:8080/jobs> | Public job search (job details at `/jobs/<id>`) |
+   | <http://localhost:8080/employer/jobs> | Employer job management (employer accounts) |
    | <http://localhost:8080/api/health> | Health check through the frontend proxy |
    | <http://localhost:8000/api/health> | Health check directly on the backend |
    | <http://localhost:8000/api/docs> | Interactive OpenAPI documentation |
@@ -187,9 +193,10 @@ Migration history:
 | Revision | Module | Change |
 | --- | --- | --- |
 | `3f9a1c2b7d10` | `identity` | Table `users` (`id`, `email`, `password_hash`, `role` with check constraint `Candidate`/`Employer`, `created_at`) and unique index `uq_users_email_lower` on `lower(email)` (case-insensitive uniqueness). |
+| `7c2e4b9a1f35` | `jobs` | Table `jobs` (`id`, `employer_id` → `users.id`, `title` ≤ 120, `company_name` ≤ 100, `description` ≤ 5000, `location` ≤ 100, `work_mode`, `employment_type`, `status` default `Published`, `created_at`, `updated_at`) with check constraints for the three enumerations and indexes `ix_jobs_status_created_at` (public search order) and `ix_jobs_employer_id_created_at` (employer list). |
 
-The `jobs` and `applications` tables are added by the milestones that implement those
-modules.
+The `applications` table is added by M4. Jobs are never deleted (SRS); the foreign key
+to `users` therefore has no cascading delete.
 
 ## Health endpoint
 
@@ -262,7 +269,8 @@ errors 500, both with generic messages.
 | Restarts | Tokens are stateless and survive backend restarts while `ACCESS_TOKEN_SECRET` is unchanged; changing the secret invalidates all tokens. |
 
 Other modules use the `CurrentUser` dependency from `identity.public` to require an
-authenticated user, and check roles and ownership in their own service layer.
+authenticated user (or `OptionalCurrentUser` where a token is optional), and check roles
+and ownership in their own service layer.
 
 ### Frontend session handling
 
@@ -274,12 +282,81 @@ authenticated user, and check roles and ownership in their own service layer.
   clears the user state; the page confirms "You have been logged out.". Other open tabs
   follow the logout through the `storage` event.
 - **Expiry:** the interface ends the session when the token expires and the login page
-  then explains "Your session has ended. Please log in again.".
+  then explains "Your session has ended. Please log in again.". The same happens when the
+  API rejects the token of a request with 401 (e.g. after the server secret changed):
+  `useAuthorizedRequest` (`src/auth/useAuthorizedRequest.ts`) ends the session, and
+  protected pages lead to the login page.
 - **Route guard:** `RequireAuth` (`src/auth/RequireAuth.tsx`) protects pages: guests are
   redirected to `/login` and returned to the requested page after logging in; accounts
-  with a role that is not allowed see an "Access denied" page. The guard only shapes the
-  interface — the backend authorizes every request. The pages it will protect (dashboards)
-  arrive with later milestones.
+  with a role that is not allowed see an "Access denied" page. The employer pages
+  (`/employer/jobs`, `/employer/jobs/new`, `/employer/jobs/<id>/edit`) are restricted to
+  employers. The guard only shapes the interface — the backend authorizes every request.
+
+## Job postings and search
+
+Implemented by the `jobs` module (`backend/jobs/`).
+
+| Method | Path | Auth | Success | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/jobs` | — | `200` page of published jobs | `422` invalid filter or pagination value |
+| `GET` | `/api/jobs/{id}` | optional Bearer | `200` job | `404` missing, or closed and not owned by the caller; `401` invalid token |
+| `POST` | `/api/jobs` | Bearer, Employer | `201` job | `401`, `403` not an employer, `422` invalid input |
+| `PATCH` | `/api/jobs/{id}` | Bearer, owning Employer | `200` job | `401`, `403` not an employer or not the owner, `404` missing, `422` invalid input |
+| `GET` | `/api/employer/jobs` | Bearer, Employer | `200` page of own jobs (published and closed) | `401`, `403`, `422` invalid pagination value |
+
+```text
+POST /api/jobs   Authorization: Bearer <employer token>
+     {"title": "Backend Developer", "company_name": "Acme", "description": "Build and operate ...",
+      "location": "Berlin, Germany", "work_mode": "Hybrid", "employment_type": "Full-time"}
+→ 201 {"id": 7, "employer_id": 3, "title": "Backend Developer", "company_name": "Acme",
+       "description": "...", "location": "Berlin, Germany", "work_mode": "Hybrid",
+       "employment_type": "Full-time", "status": "Published",
+       "created_at": "2026-12-24T10:00:00Z", "updated_at": "2026-12-24T10:00:00Z"}
+
+PATCH /api/jobs/7   {"status": "Closed"}              → 200 job with "status": "Closed"
+GET   /api/jobs?q=backend&work_mode=Hybrid&page=1&page_size=10
+→ 200 {"items": [ ...jobs ], "page": 1, "page_size": 10, "total": 1}
+```
+
+**Job rules** (backend; the frontend form mirrors them):
+
+- `title` 3–120, `company_name` 2–100, `description` 30–5,000, `location` 2–100
+  characters, counted after removing surrounding whitespace (which is not stored).
+  `work_mode` is `Remote`, `Hybrid` or `On-site`; `employment_type` is `Full-time`,
+  `Part-time` or `Internship` (exact values). The database repeats the length limits and
+  enumerations as column types and check constraints.
+- **Creation** requires the six descriptive fields; `status` defaults to `Published`
+  (it may be given explicitly). `id`, `employer_id` and timestamps are set by the server;
+  such fields in a request body are ignored.
+- **Updates** (`PATCH`) are partial: any subset of the six fields and `status`. An empty
+  body or a `null` value is rejected with 422. Closing (`"status": "Closed"`) and
+  reopening (`"status": "Published"`) are updates; `updated_at` changes on every update.
+  There is no deletion (excluded by the SRS); closing a job never touches applications.
+- **Authorization:** only employers may create jobs, list their jobs and update jobs, and
+  only their own (`403` otherwise; candidates get `403` as well). The role and
+  ownership checks run before the request body is validated, so a forbidden request
+  is answered with 401/403/404 even if its body is invalid.
+- **Visibility:** published jobs are public. A closed job is excluded from the public
+  search and its details return `404` to everyone except its employer, who can still
+  open, edit and reopen it.
+
+**Search and pagination** (`GET /api/jobs`):
+
+| Parameter | Meaning |
+| --- | --- |
+| `q` | Case-insensitive substring of the title **or** the company name (at most 200 characters) |
+| `location` | Case-insensitive substring of the location (at most 200 characters) |
+| `work_mode`, `employment_type` | Exact value (case-sensitive, as in job objects) |
+| `page` | Page number ≥ 1 (default 1) |
+| `page_size` | Records per page, 1–100 (default 10) |
+
+All given conditions must match. Empty parameters (`?q=`) are ignored; `%` and `_` in the
+text are matched literally. Results are ordered by `created_at` descending (newest
+first), with `id` descending as a tie-breaker, so pages neither repeat nor skip records
+while the data is unchanged. Invalid values (e.g. `page=0`, `page_size=101`,
+`work_mode=remote`) return 422. A page after the last one returns an empty `items` list
+with the correct `total`. `GET /api/employer/jobs` uses the same pagination and order.
+The order is fixed by the SRS ("newest first"), so there is no sort parameter.
 
 ## Backend architecture
 
@@ -308,25 +385,70 @@ One FastAPI process, deployed as one unit, organized first by business area.
 - **Data ownership:** a table is read and written only by its owning module; cross-module
   data is obtained through public interfaces. Foreign keys across module tables are the only
   database-level dependency.
-- **Dependencies:** must be acyclic. Planned direction: `applications → jobs`,
-  `applications → identity`, `jobs → identity`. At M2 there are no inter-module
-  dependencies yet; the composition root registers `identity.public.router`.
+- **Dependencies:** must be acyclic. Current: `jobs → identity` (through
+  `identity.public`: the authenticated `User` and its `Role`). Planned for M4:
+  `applications → jobs`, `applications → identity`. `identity` depends on no module. The
+  composition root registers `identity.public.router` and `jobs.public.router`.
 - **Public interface of `identity`** (`identity/public.py`): `User` and `Role` (plain
   data types without credentials), `CurrentUser` (request dependency that authenticates
-  the bearer token and yields the `User`, or responds 401) and `router`.
+  the bearer token and yields the `User`, or responds 401), `OptionalCurrentUser` (the
+  `User`, or `None` without an `Authorization` header; 401 for an invalid token) and
+  `router`.
+- **Public interface of `jobs`** (`jobs/public.py`): `Job` (plain, frozen data type),
+  `JobStatus`, `WorkMode`, `EmploymentType` and `router`. Job lookups for the
+  `applications` module are added to this interface in M4.
+- **Shared pagination** (`shared/pagination.py`): `page`/`page_size` query parameters
+  (validated), the `{items, page, page_size, total}` response shape and a helper that
+  counts and fetches one page of a query. It contains no business rules and is reused by
+  every list endpoint.
 
 These rules are checked automatically by `backend/tests/test_architecture.py`:
 public-interface-only imports, `shared` independent of modules, modules independent of
-the composition root, acyclic module graph, the layer file convention, no persistence
-models or sessions in public interfaces, table ownership per module, no data-access
-imports in the API layer and no web-framework imports in the service layer.
+the composition root, acyclic module graph, only the documented module dependencies
+(above), the layer file convention, no persistence models or sessions in public
+interfaces, table ownership per module, no data-access imports in the API layer and no
+web-framework imports in the service layer.
 
 ## Frontend
 
 - **Structure:** route table in `src/app/routes.tsx`; route-level components in
   `src/pages/`; reusable components grouped by purpose in `src/components/`
-  (`layout`, `ui`, `forms`, `feedback`, `status`, `brand`); hooks in `src/hooks/`;
-  helpers in `src/utils/`; shared types in `src/types/`.
+  (`layout`, `ui`, `forms`, `feedback`, `navigation`, `lists`, `jobs`, `status`,
+  `brand`); hooks in `src/hooks/`; job feature logic in `src/jobs/`; helpers in
+  `src/utils/`; shared types in `src/types/`.
+- **Pages:**
+
+  | Path | Page | Access |
+  | --- | --- | --- |
+  | `/` | Home: introduction, "Browse jobs" (and for employers "Post a job", "Manage my jobs"), service status | everyone |
+  | `/jobs` | Job search: keywords, location, work mode and employment type; result cards; pagination | everyone |
+  | `/jobs/<id>` | Job details: full description, summary; for the owning employer the status and "Edit job" | everyone (closed jobs: owner only) |
+  | `/employer/jobs` | "My jobs": own jobs with status, Edit, Close/Reopen, pagination, "Post a job" | employers |
+  | `/employer/jobs/new` | "Post a job" form | employers |
+  | `/employer/jobs/<id>/edit` | "Edit job" form including the status (close/reopen) | owning employer |
+  | `/login`, `/register` | Login and registration | everyone |
+
+  The header's main navigation offers "Find jobs" to everyone and "My jobs" to
+  employers; the current section is marked with `aria-current`.
+- **Job search:** the search is part of the URL (`/jobs?q=python&work_mode=Remote&page=2`,
+  same parameter names as the API), so searches can be bookmarked, shared and followed
+  with the browser's back and forward buttons; invalid parameters are replaced by their
+  defaults. Filters apply when the form is submitted. Ten results per page (API default);
+  the page links (`Previous`, numbered pages with gaps, `Next`) are real links. The
+  result summary ("Showing 11–20 of 25 jobs.") is a polite live region, and after a new
+  search or page change focus moves to the results heading. While the next page loads,
+  the previous results stay visible (dimmed, `aria-busy`). Empty states distinguish "no
+  jobs published yet", "no jobs match your search" (with "Clear search and filters") and
+  a page number beyond the last page.
+- **Employer dashboard and form:** jobs show their status as a badge with text (not
+  colour alone); Close/Reopen updates the job in place, keeps focus on the button and
+  announces the result in a live region; a failed action shows its error next to the
+  job. The shared `JobForm` groups the fields (role, working conditions, visibility),
+  shows the allowed lengths as hints, counts the description's characters, validates
+  before sending and maps server validation errors to the fields. Editing sends only the
+  changed fields (no request when nothing changed). After saving, the dashboard confirms
+  the action with a notice. The frontend checks ownership only to explain early that a
+  job belongs to another employer; the backend enforces it.
 - **Service status (health workflow):** the home page shows the current result of
   `GET /api/health` in a "Service status" panel: an overall summary ("All systems
   operational", "Database unavailable", "Service unavailable" or "Status unknown"), the
@@ -344,7 +466,10 @@ imports in the API layer and no web-framework imports in the service layer.
   `restoring`/`anonymous`/`authenticated` states, `useAuth` hook, `RequireAuth` guard,
   client-side validation mirroring the backend rules). Form state in the reusable
   `useForm` hook (values, field and form errors, submitting state, focus handling).
-  Pages compose these pieces and contain no fetch calls.
+  API data in the reusable `useApiResource` hook (loads per key, cancels outdated
+  requests with `AbortController`, keeps the previous data while loading, retry and
+  local updates); `useAuthorizedRequest` adds the access token and ends the session on
+  401. Pages compose these pieces and contain no fetch calls.
 - **Forms:** `TextField`, `PasswordField` (show/hide toggle) and `ChoiceGroup` (radio
   cards in a fieldset) render a visible label, optional hint, `aria-invalid` and an error
   message linked with `aria-describedby`; messages combine colour with an icon and text.
@@ -364,8 +489,9 @@ imports in the API layer and no web-framework imports in the service layer.
   reduced-motion support and WCAG AA colour contrast (text pairs ≥ 6:1).
 - **API access:** the frontend calls relative `/api/...` URLs. nginx (container) and the
   Vite dev server (local) proxy them to the backend, so no CORS configuration is needed.
-- **Additional libraries:** `react-router` (routing). No libraries were added for M2
-  (state uses React context, forms and API access are small in-house modules).
+- **Additional libraries:** `react-router` (routing). No libraries were added for M2 or
+  M3 (state uses React context and hooks; forms, data loading and API access are small
+  in-house modules).
   Development only: Vitest, Testing Library, jsdom, `axe-core` (automated accessibility
   audits in tests), ESLint plugins (`typescript-eslint`, `eslint-plugin-jsx-a11y-x`,
   `eslint-plugin-react-hooks`, `eslint-plugin-react-refresh`).
@@ -410,6 +536,14 @@ registration, login, current user, token validation (missing, malformed, expired
 wrong key, wrong issuer, deleted user), client-side-only logout semantics, input
 validation without echoing input, error mapping, database-outage behaviour, settings,
 migrations (including the PostgreSQL DDL, checked offline) and the architecture rules.
+For jobs they cover creation (defaults, every enumeration value, trimming, length
+boundaries, required fields, server-controlled fields), partial updates, closing and
+reopening, `updated_at`, role and ownership checks (also before body validation),
+missing and out-of-range identifiers, the employer list, database constraints, and the
+public search (published only, newest first by creation time, `q` on title or company,
+location and enumeration filters combined, case-insensitivity, literal `%`/`_`, default
+and custom page sizes, no gaps or duplicates across pages, pages beyond the last one,
+invalid parameters) and job-details visibility.
 
 Or in Docker, without a local Python installation:
 
@@ -436,14 +570,19 @@ scripts/check-db-recovery.sh        # health 200 -> 503 (db stopped) -> 200 (db 
 ```
 
 Frontend tests run the real pages, router and API client against an in-memory fake of
-the backend (`src/test/fakeBackend.ts`: health and account endpoints, with a switchable
-database outage), installed as `fetch` before every test so that no test reaches the
-network. They cover the service status (healthy, database unavailable, backend
-unreachable, unexpected response, periodic and manual re-checks), and
-registration and login (success, validation, duplicate email, wrong credentials, server
-and network errors, busy state), session restore, expiry and cross-tab logout, logout,
-the route guard (redirect to login and back, wrong role, login required again after
-logout) and axe-core audits of the pages.
+the backend (`src/test/fakeBackend.ts`: health, account and job endpoints with the API's
+status codes, filters, ordering and pagination, and a switchable database outage),
+installed as `fetch` before every test so that no test reaches the network. They cover
+the service status (healthy, database unavailable, backend unreachable, unexpected
+response, periodic and manual re-checks), and registration and login (success,
+validation, duplicate email, wrong credentials, server and network errors, busy state),
+session restore, expiry and cross-tab logout, logout, the route guard (redirect to login
+and back, wrong role, login required again after logout), the job search (filters, URL
+state, history, pagination, focus, empty and error states), job details (visibility of
+closed jobs, owner actions, not found), the employer dashboard (own jobs, close/reopen,
+errors, pagination, access for guests and candidates, session ending on 401), the
+create and edit forms (validation, server errors, changed fields only, ownership) and
+axe-core audits of the pages.
 
 The repeatable frontend smoke-test procedure (automated and manual steps, including
 keyboard, screen-reader and responsive checks) is described in
@@ -479,12 +618,28 @@ keyboard, screen-reader and responsive checks) is described in
 | Access token in `localStorage`, user fetched via `/api/auth/me` at startup | Sessions survive reloads and tabs. Trade-off: a script injected into the page could read the token; React escapes all rendered content and the app renders no HTML from users. An HttpOnly cookie would require CSRF protection and a cookie-based API contract, which the SRS does not specify (it specifies bearer tokens). |
 | Registration does not log in by itself; the page logs in right after | Keeps the API contract (`register` returns the user, not a token) and the context operations independent. |
 | React context + small `useForm` hook instead of state or form libraries | Two forms and one piece of global state do not justify extra dependencies (UI-11). |
+| Role and ownership checks in `JobService`, invoked from request dependencies | Business rules stay in the service layer; FastAPI resolves dependencies before validating the body, so forbidden requests get 401/403/404 rather than 422. |
+| Closed jobs: 404 for everyone but the owner | Closing removes a job from public view; the response does not reveal that a closed job exists. |
+| Optional authentication on job details; an invalid token gives 401 | Lets the owner open a closed job through the same endpoint; a broken token is reported instead of silently treated as anonymous. |
+| Text search with `ILIKE` (SQLAlchemy `icontains`, wildcards escaped) | Simple, case-insensitive substring search as specified; sufficient at the project's scale (see limitations). |
+| Newest first by `created_at`, then `id`; composite index `(status, created_at, id)` | Deterministic total order (stable pages) and an index that matches the public query. |
+| `page_size` limited to 100; pages beyond the last return an empty page | Bounded response size; out-of-range pages are not an error (the SRS only requires 422 for invalid values). |
+| Partial `PATCH` with `null` and empty bodies rejected | Makes every update explicit and keeps required fields non-null. |
+| Search state in the URL with API parameter names | Shareable, bookmarkable searches and working back/forward navigation. |
+| `useApiResource` hook (`AbortController`, keyed requests) instead of a data-fetching library | Covers the needed cases (cancel outdated requests, keep previous page, retry, local update) without a dependency. |
 
 ## Known limitations
 
-- **Scope at M2:** jobs and applications (and their pages and dashboards) are delivered
-  in later milestones. The route guard is therefore not yet used by a page of the
-  application; its behaviour is verified by automated tests.
+- **Scope at M3:** applications (submission, candidate dashboard, applicant lists and
+  status updates) follow in M4; job pages therefore offer no "Apply" action yet.
+- **Search** uses substring matching (`ILIKE`) without full-text ranking, stemming or
+  typo tolerance; on very large datasets a trigram or full-text index would be needed.
+  Results are always ordered newest first (no other sort orders, as specified).
+- **Pagination** uses `OFFSET`; if jobs are published or closed between two page
+  requests, a record can move between pages (the SRS requires stability only for
+  unchanged data).
+- If the API rejects the access token while an employer fills in a job form, the session
+  ends and the entered data is lost (the login page explains why).
 - **Logout is client-side only** (as specified): a token copied before logout remains
   valid until it expires (default 60 minutes). There is no token revocation.
 - **No login rate limiting or account lockout**; Argon2id makes each guess expensive, but

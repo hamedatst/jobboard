@@ -19,7 +19,8 @@ from sqlalchemy import Engine, create_engine, inspect
 from shared.database import Base
 from tests.support import BACKEND_ROOT, TEST_DATABASE_PASSWORD, alembic_config
 
-MODULE_TABLES = {"users"}
+MODULE_TABLES = {"users", "jobs"}
+MODULE_MODELS = ("identity.models", "jobs.models")
 
 
 def ini_config(output: io.StringIO | None = None) -> Config:
@@ -55,6 +56,27 @@ def test_offline_upgrade_generates_postgresql_schema(monkeypatch: pytest.MonkeyP
     assert "CREATE UNIQUE INDEX uq_users_email_lower ON users (lower(email))" in sql
 
 
+def test_offline_upgrade_generates_the_jobs_table(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("POSTGRES_PASSWORD", TEST_DATABASE_PASSWORD)
+    output = io.StringIO()
+
+    command.upgrade(ini_config(output), "head", sql=True)
+
+    sql = " ".join(output.getvalue().split())
+    assert "CREATE TABLE jobs (" in sql
+    assert "status VARCHAR(20) DEFAULT 'Published' NOT NULL" in sql
+    assert "description VARCHAR(5000) NOT NULL" in sql
+    assert "updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL" in sql
+    assert "CHECK (work_mode IN ('Remote', 'Hybrid', 'On-site'))" in sql
+    assert "CHECK (employment_type IN ('Full-time', 'Part-time', 'Internship'))" in sql
+    assert "CONSTRAINT ck_jobs_status CHECK (status IN ('Published', 'Closed'))" in sql
+    assert (
+        "CONSTRAINT fk_jobs_employer_id_users FOREIGN KEY(employer_id) REFERENCES users (id)" in sql
+    )
+    assert "CREATE INDEX ix_jobs_status_created_at ON jobs (status, created_at, id)" in sql
+    assert "CREATE INDEX ix_jobs_employer_id_created_at ON jobs (employer_id, created_at)" in sql
+
+
 def test_migrations_upgrade_and_downgrade_cleanly(empty_engine: Engine) -> None:
     with empty_engine.begin() as connection:
         command.upgrade(alembic_config(connection), "head")
@@ -74,7 +96,8 @@ def test_migrations_upgrade_and_downgrade_cleanly(empty_engine: Engine) -> None:
 @pytest.mark.filterwarnings("ignore:.*expression-based index")
 def test_models_match_migrations(empty_engine: Engine) -> None:
     """Fails when a model changes without a corresponding migration."""
-    import_module("identity.models")
+    for module in MODULE_MODELS:
+        import_module(module)
     with empty_engine.begin() as connection:
         command.upgrade(alembic_config(connection), "head")
         context = MigrationContext.configure(connection, opts={"compare_type": True})

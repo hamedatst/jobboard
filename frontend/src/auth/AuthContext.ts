@@ -18,6 +18,11 @@ export interface AuthContextValue {
   register: (registration: Registration) => Promise<User>;
   /** Discards the access token and the user state (client-side logout). */
   logOut: () => void;
+  /**
+   * Ends the session because the API rejected `accessToken` (HTTP 401), if it
+   * is still the current token; the login page then explains what happened.
+   */
+  expireSession: (accessToken: string) => void;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);

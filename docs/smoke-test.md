@@ -18,9 +18,11 @@ docker compose ps                 # db, backend and frontend must be "healthy"
 scripts/smoke-test.sh
 ```
 
-Expected output: fifteen `PASS` lines and `All smoke checks passed.` (exit code 0).
-The account checks create two new accounts with unique addresses
-(`smoke-<timestamp>-<n>@example.com`) on every run, so the script can be repeated.
+Expected output: 37 `PASS` lines and `All smoke checks passed.` (exit code 0).
+The account checks create three new accounts with unique addresses
+(`smoke-<timestamp>-<n>@example.com`) and the job checks one job posting titled
+`Smoke Engineer <timestamp>-<pid>` (closed again at the end) on every run, so the script
+can be repeated.
 
 | Check | Request | Expected |
 | --- | --- | --- |
@@ -39,6 +41,23 @@ The account checks create two new accounts with unique addresses
 | Current user | `GET :8080/api/auth/me` with the token | 200, the registered email |
 | No token | `GET :8080/api/auth/me` | 401 |
 | Tampered token | `GET :8080/api/auth/me` with a modified token | 401 |
+| Job search page | `GET :8080/jobs` | 200, application HTML |
+| Employer and second employer log in | `POST :8080/api/auth/login` | 200, `access_token` |
+| Create job without token | `POST :8080/api/jobs` | 401 |
+| Create job as candidate | `POST :8080/api/jobs` | 403 |
+| Create job with a 2-character title | `POST :8080/api/jobs` | 422, error on `title` |
+| Create job as employer | `POST :8080/api/jobs` | 201, `"status":"Published"` |
+| Search (upper-case text, location, work mode, employment type) | `GET :8080/api/jobs?q=…&location=berlin&work_mode=Remote&employment_type=Full-time` | 200, the new job |
+| Search with a non-matching filter | `GET :8080/api/jobs?q=…&work_mode=On-site` | 200, `"total":0` |
+| Default pagination | `GET :8080/api/jobs` | 200, `"page":1,"page_size":10` |
+| Invalid page / page size | `GET :8080/api/jobs?page=0`, `?page_size=0` | 422 |
+| Job details | `GET :8080/api/jobs/<id>` | 200, full description |
+| Update by another employer / a candidate | `PATCH :8080/api/jobs/<id>` | 403 |
+| Invalid update | `PATCH :8080/api/jobs/<id>` `{"title":"x"}` | 422 |
+| Edit and close by the owner | `PATCH :8080/api/jobs/<id>` | 200, new location; then `"status":"Closed"` |
+| Closed job in search / details | `GET :8080/api/jobs?q=…`, `GET :8080/api/jobs/<id>` | `"total":0`; 404 |
+| Employer job list | `GET :8080/api/employer/jobs` (owner) | 200, includes the closed job |
+| Employer job list as candidate | `GET :8080/api/employer/jobs` | 403 |
 
 ## 3. Database outage and recovery
 
@@ -127,11 +146,42 @@ Use a new address for each run, e.g. `candidate-<date>@example.com`.
 | A16 | Check the login and registration pages and the header (guest and logged in with a long email address) at 320, 375, 768 and 1280 px. | No horizontal page scrolling; the header wraps onto two lines on narrow screens; long addresses are shortened with "…"; buttons remain fully visible. |
 | A17 | With a screen reader (VoiceOver or NVDA), submit the empty registration form and move through the fields. | The email and password fields announce their label, "required", "invalid" and the error message; the role options are announced as "Candidate"/"Employer" radio buttons in the "Account type" group, with their description and the error message. |
 
-Protected pages (candidate and employer dashboards) are introduced in later milestones;
-from then on, opening one as a guest must redirect to the login page with "Please log in
-to continue." and return to that page after logging in, and after logging out the page
-must require a new login. At M2 this behaviour is covered by the automated tests in
-`frontend/src/auth/RequireAuth.test.tsx`.
+### Job postings and search (M3)
+
+Preparation: two employer accounts (E1, E2) and one candidate account (C) from the steps
+above. Use the "Post a job" form (J3) to create at least twelve jobs as E1 with varied
+titles, companies, locations, work modes and employment types (or create them with
+`curl -X POST :8080/api/jobs` and E1's token), so that pagination appears.
+
+| # | Step | Expected result |
+| --- | --- | --- |
+| J1 | As a guest, open the home page and choose "Browse jobs" (or "Find jobs" in the header). | Page "Find jobs" (tab title "Find jobs · JobBoard"); "Latest jobs" with job cards, newest first; summary "Showing 1–10 of N jobs."; "Find jobs" is marked as the current section. |
+| J2 | As a guest, open <http://localhost:8080/employer/jobs>. | Redirected to "Log in" with "Please log in to continue."; after logging in as E1 the "My jobs" page opens. |
+| J3 | As E1 choose "Post a job" and submit the empty form. | Every field shows an error (with icon); focus moves to "Job title"; nothing is created. The description shows a character counter "0 / 5,000". |
+| J4 | Enter a 2-character title and a 20-character description, then correct them; complete the form (choose a work mode and an employment type) and choose "Publish job". | Length messages appear and disappear as the fields are corrected; after publishing, "My jobs" shows "Your job “…” has been published." (focused) and the job at the top with the badge "Published". |
+| J5 | Open "Find jobs" in the header. | The new job is the first result. |
+| J6 | Search for part of the title in a different letter case; then for part of the company name. | The job is found both times; the URL contains `?q=…`; the heading reads "Search results" and receives focus. |
+| J7 | Combine keywords, location, a work mode and an employment type that match; then change one filter so that it does not match. | Matching jobs only; then "No jobs match your search" with "Clear search and filters", which restores all jobs. |
+| J8 | Without filters, use "Next page", a page number and "Previous page". | Ten jobs per page; no job appears on two pages; the current page number is highlighted; focus moves to the results heading; the summary shows the range (e.g. "Showing 11–20 of 25 jobs."). |
+| J9 | Use the browser's back and forward buttons after J6–J8. | The previous searches and pages are shown again, with the form fields matching the URL. |
+| J10 | Open a job from the results. | Job details: title, company, location, work mode, employment type, the complete description with its line breaks, "Job summary" with the posting date; "Back to search results" returns to the same search. No edit actions for guests. |
+| J11 | As E1 open "My jobs" and choose "Edit" on a job; change the title and the work mode; "Save changes". | Form pre-filled including "Status: Published"; after saving, "Your changes to “…” have been saved." and the updated job in the list. |
+| J12 | On "My jobs", choose "Close" on a job. | The button shows "Closing…", then the badge changes to "Closed", the button to "Reopen" (focus stays on it) and the message "“…” is now closed and hidden from the public job search." appears. |
+| J13 | As a guest, search for the closed job and open its URL (`/jobs/<id>`). | Not in the results; the details page shows "Job not found". |
+| J14 | As E1 open the closed job's details. | Shown with "This job is closed. It is hidden from the public job search…", "Status: Closed" and "Edit job". |
+| J15 | As E1 choose "Reopen" on "My jobs" (or set the status to "Published" in the edit form). | The job is published again and appears in the public search. |
+| J16 | Log in as E2: open "My jobs" and `/employer/jobs/<E1 job id>/edit`. | "My jobs" lists none of E1's jobs; the edit URL shows "This is not your job posting". (`PATCH /api/jobs/<id>` with E2's token returns 403.) |
+| J17 | Log in as C: the header shows no "My jobs"; open `/employer/jobs` and `/employer/jobs/new`. | "Access denied" (only available to Employer accounts). C can browse and open published jobs. |
+| J18 | Open `/jobs?page=999`, `/jobs?work_mode=remote&page=abc`, `/jobs/abc`. | "This page is empty" with a link to the last page; the invalid parameters are removed from the URL and all jobs are shown; "Job not found". |
+| J19 | Complete J3–J4, J6–J8 and J12 with the keyboard only. | All controls (search fields, drop-down lists, radio cards, page links, Edit/Close buttons) are reachable in a logical order with a visible focus outline; the whole job card highlights when its title link has focus. |
+| J20 | Check "Find jobs", a job details page, "My jobs" and the job form at 320, 375, 768 and 1280 px, also with a 120-character title and long words in the description. | No horizontal page scrolling or overlapping; the search form stacks into one column on phones, two on tablets and one row on wide screens; the details summary moves below the description on narrow screens; long text wraps. |
+| J21 | With a screen reader, run a search and change the page; close a job on "My jobs". | The result summary ("Showing …") is announced after each search; page links are announced as "Page 2", the current one as "current page"; the status change message is announced. Status badges are read as "Status: Published/Closed". |
+| J22 | While the stack runs, stop the database (`docker compose stop db`) and run a search; start it again and choose "Try again". | An error message ("JobBoard is temporarily unavailable…") with "Try again" instead of results; after the restart the results are shown. |
+
+Protected pages: opening one as a guest must redirect to the login page with "Please
+log in to continue." and return to that page after logging in, and after logging out the
+page must require a new login (J2; automated in `frontend/src/auth/RequireAuth.test.tsx`
+and `frontend/src/pages/employer/EmployerJobsPage.test.tsx`).
 
 Record the date, commit, browser and the result of each step when the procedure is run
 for an evaluation.

@@ -49,3 +49,39 @@ class Accounts:
         """Register a new account with ``role`` and return its bearer headers."""
         self.register(email, role=role)
         return {"Authorization": f"Bearer {self.login(email)}"}
+
+
+def job_payload(**overrides: Any) -> dict[str, Any]:
+    """A valid job creation body; keyword arguments replace fields."""
+    body: dict[str, Any] = {
+        "title": "Backend Developer",
+        "company_name": "Acme Corporation",
+        "description": "Build and operate the APIs behind our recruitment platform.",
+        "location": "Berlin, Germany",
+        "work_mode": "Hybrid",
+        "employment_type": "Full-time",
+    }
+    body.update(overrides)
+    return body
+
+
+@dataclass
+class JobBoard:
+    """Creates and updates jobs through the public API."""
+
+    client: TestClient
+
+    def create(self, headers: dict[str, str], **overrides: Any) -> dict[str, Any]:
+        response = self.client.post("/api/jobs", json=job_payload(**overrides), headers=headers)
+        assert response.status_code == 201, response.text
+        body: dict[str, Any] = response.json()
+        return body
+
+    def update(self, headers: dict[str, str], job_id: int, **changes: Any) -> dict[str, Any]:
+        response = self.client.patch(f"/api/jobs/{job_id}", json=changes, headers=headers)
+        assert response.status_code == 200, response.text
+        body: dict[str, Any] = response.json()
+        return body
+
+    def close(self, headers: dict[str, str], job_id: int) -> dict[str, Any]:
+        return self.update(headers, job_id, status="Closed")

@@ -26,6 +26,11 @@ export class ApiError extends Error {
   }
 }
 
+/** True if `error` is an API error with HTTP status `status`, e.g. 404. */
+export function hasStatus(error: unknown, status: number): boolean {
+  return error instanceof ApiError && error.status === status;
+}
+
 /** A user-facing message for any error thrown while calling the API. */
 export function errorMessage(error: unknown): string {
   return error instanceof ApiError ? error.message : UNEXPECTED_ERROR_MESSAGE;

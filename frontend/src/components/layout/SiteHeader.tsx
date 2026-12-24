@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { BrandMark } from '../brand/BrandMark';
 import { AccountNav } from './AccountNav';
 import { Container } from './Container';
+import { MainNav } from './MainNav';
 import styles from './SiteHeader.module.css';
 
 export function SiteHeader() {
@@ -13,7 +14,12 @@ export function SiteHeader() {
           <BrandMark className={styles.brandMark} />
           <span>JobBoard</span>
         </Link>
-        <AccountNav />
+        <div className={styles.mainNav}>
+          <MainNav />
+        </div>
+        <div className={styles.accountNav}>
+          <AccountNav />
+        </div>
       </Container>
     </header>
   );
