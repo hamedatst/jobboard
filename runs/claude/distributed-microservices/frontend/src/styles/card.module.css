@@ -1,0 +1,81 @@
+/*
+ * Shared card conventions. Components use these classes directly (`cardStyles.card`) or
+ * compose them in their own modules (`composes: surface from '…/card.module.css'`), so
+ * every card, panel and empty state has the same surface, spacing and heading styles.
+ *
+ * The bundler may emit this file after the components' styles, so a composing class must not
+ * redefine these properties with a selector of equal specificity (`:hover` rules are fine).
+ */
+
+/* The raised white surface of cards, panels, forms and empty states. */
+.surface {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+/* A surface that stands out from the page, e.g. the search form and the sign-in card. */
+.raised {
+  box-shadow: var(--shadow-md);
+}
+
+/* A list item card (a job, an application). */
+.card {
+  composes: surface;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-5) var(--space-4);
+}
+
+/* Title block on the left, status badge on the right (below it on narrow screens). */
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.heading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.title {
+  font-size: var(--font-size-lg);
+  overflow-wrap: anywhere;
+}
+
+.title a {
+  color: var(--color-text);
+}
+
+.title a:hover {
+  color: var(--color-primary);
+}
+
+.subtitle {
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+/* "Posted …", "Updated …" and similar metadata. */
+.dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+@media (min-width: 48rem) {
+  .card {
+    padding: var(--space-6);
+  }
+}

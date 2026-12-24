@@ -1,0 +1,7 @@
+/* A text link with a comfortable target size (at least 24px high, WCAG 2.5.8). */
+.clear {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height-small);
+  font-weight: var(--font-weight-semibold);
+}

@@ -1,0 +1,232 @@
+# JobBoard — complete local system (microservices architecture).
+#
+#   cp .env.example .env          # then adjust the secrets
+#   docker compose up -d --build --wait
+#
+# Public entry points: frontend http://localhost:3000, API gateway http://localhost:8000/api.
+# Databases and the broker are reachable only on internal networks.
+name: jobboard
+
+# Health probes bypass any HTTP proxy that Docker may inject into the container environment.
+x-python-service-healthcheck: &python-service-healthcheck
+  test:
+    - CMD
+    - python
+    - -c
+    - |
+      import urllib.request as request
+      opener = request.build_opener(request.ProxyHandler({}))
+      opener.open('http://127.0.0.1:8000/health', timeout=3)
+  interval: 10s
+  timeout: 5s
+  retries: 5
+  start_period: 30s
+
+x-postgres-healthcheck: &postgres-healthcheck
+  test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+  interval: 5s
+  timeout: 5s
+  retries: 10
+  start_period: 10s
+
+x-broker-environment: &broker-environment
+  RABBITMQ_HOST: broker
+  RABBITMQ_PORT: "5672"
+  RABBITMQ_USER: ${RABBITMQ_USER:-jobboard}
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env (see .env.example)}
+  EVENTS_EXCHANGE: jobboard.events
+
+services:
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    environment:
+      GATEWAY_URL: http://gateway:8000
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
+    depends_on:
+      gateway:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-Y", "off", "--spider", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [edge]
+
+  gateway:
+    build: ./gateway
+    restart: unless-stopped
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      IDENTITY_SERVICE_URL: http://identity:8000
+      JOBS_SERVICE_URL: http://jobs:8000
+      APPLICATIONS_SERVICE_URL: http://applications:8000
+    ports:
+      - "${GATEWAY_PORT:-8000}:8000"
+    depends_on:
+      identity:
+        condition: service_started
+      jobs:
+        condition: service_started
+      applications:
+        condition: service_started
+    healthcheck:
+      # The gateway process is healthy when it answers HTTP at all (503 = degraded backend).
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import urllib.error, urllib.request
+          opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+          try:
+              opener.open('http://127.0.0.1:8000/api/health', timeout=5)
+          except urllib.error.HTTPError:
+              pass
+      interval: 10s
+      timeout: 8s
+      retries: 5
+      start_period: 10s
+    networks: [edge, services]
+
+  identity:
+    build: ./services/identity
+    restart: unless-stopped
+    environment:
+      <<: *broker-environment
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DB_HOST: identity-db
+      DB_PORT: "5432"
+      DB_NAME: ${IDENTITY_DB_NAME:-identity}
+      DB_USER: ${IDENTITY_DB_USER:-identity}
+      DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?Set IDENTITY_DB_PASSWORD in .env (see .env.example)}
+      # Access tokens: only the Identity service holds the signing (private) key.
+      JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?Set JWT_PRIVATE_KEY in .env (see .env.example)}
+      ACCESS_TOKEN_TTL_MINUTES: ${ACCESS_TOKEN_TTL_MINUTES:-60}
+    depends_on:
+      identity-db:
+        condition: service_healthy
+      broker:
+        condition: service_healthy
+    healthcheck: *python-service-healthcheck
+    networks: [services, messaging, identity-data]
+
+  jobs:
+    build: ./services/jobs
+    restart: unless-stopped
+    environment:
+      <<: *broker-environment
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DB_HOST: jobs-db
+      DB_PORT: "5432"
+      DB_NAME: ${JOBS_DB_NAME:-jobs}
+      DB_USER: ${JOBS_DB_USER:-jobs}
+      DB_PASSWORD: ${JOBS_DB_PASSWORD:?Set JOBS_DB_PASSWORD in .env (see .env.example)}
+      # Access tokens are verified locally with the Identity service's public key.
+      JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:?Set JWT_PUBLIC_KEY in .env (see .env.example)}
+    depends_on:
+      jobs-db:
+        condition: service_healthy
+      broker:
+        condition: service_healthy
+    healthcheck: *python-service-healthcheck
+    networks: [services, messaging, jobs-data]
+
+  applications:
+    build: ./services/applications
+    restart: unless-stopped
+    environment:
+      <<: *broker-environment
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DB_HOST: applications-db
+      DB_PORT: "5432"
+      DB_NAME: ${APPLICATIONS_DB_NAME:-applications}
+      DB_USER: ${APPLICATIONS_DB_USER:-applications}
+      DB_PASSWORD: ${APPLICATIONS_DB_PASSWORD:?Set APPLICATIONS_DB_PASSWORD in .env (see .env.example)}
+      # Access tokens are verified locally with the Identity service's public key.
+      JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:?Set JWT_PUBLIC_KEY in .env (see .env.example)}
+    depends_on:
+      applications-db:
+        condition: service_healthy
+      broker:
+        condition: service_healthy
+    healthcheck: *python-service-healthcheck
+    networks: [services, messaging, applications-data]
+
+  identity-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${IDENTITY_DB_NAME:-identity}
+      POSTGRES_USER: ${IDENTITY_DB_USER:-identity}
+      POSTGRES_PASSWORD: ${IDENTITY_DB_PASSWORD:?Set IDENTITY_DB_PASSWORD in .env (see .env.example)}
+    volumes:
+      - identity-db-data:/var/lib/postgresql/data
+    healthcheck: *postgres-healthcheck
+    networks: [identity-data]
+
+  jobs-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${JOBS_DB_NAME:-jobs}
+      POSTGRES_USER: ${JOBS_DB_USER:-jobs}
+      POSTGRES_PASSWORD: ${JOBS_DB_PASSWORD:?Set JOBS_DB_PASSWORD in .env (see .env.example)}
+    volumes:
+      - jobs-db-data:/var/lib/postgresql/data
+    healthcheck: *postgres-healthcheck
+    networks: [jobs-data]
+
+  applications-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${APPLICATIONS_DB_NAME:-applications}
+      POSTGRES_USER: ${APPLICATIONS_DB_USER:-applications}
+      POSTGRES_PASSWORD: ${APPLICATIONS_DB_PASSWORD:?Set APPLICATIONS_DB_PASSWORD in .env (see .env.example)}
+    volumes:
+      - applications-db-data:/var/lib/postgresql/data
+    healthcheck: *postgres-healthcheck
+    networks: [applications-data]
+
+  broker:
+    image: rabbitmq:4-alpine
+    # A fixed hostname keeps the RabbitMQ node name (and thus its stored data) stable.
+    hostname: broker
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-jobboard}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env (see .env.example)}
+    volumes:
+      - broker-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+    networks: [messaging]
+
+networks:
+  # Browser-facing traffic: frontend and gateway (the only published ports).
+  edge: {}
+  # Gateway to business services over HTTP.
+  services:
+    internal: true
+  # Business services to the message broker.
+  messaging:
+    internal: true
+  # One private network per database: only the owning service can reach it.
+  identity-data:
+    internal: true
+  jobs-data:
+    internal: true
+  applications-data:
+    internal: true
+
+volumes:
+  identity-db-data:
+  jobs-db-data:
+  applications-db-data:
+  broker-data:

@@ -1,0 +1,167 @@
+/* Landmarks and navigation */
+.site-header {
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.masthead {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 1rem clamp(1.2rem, 4vw, 3.75rem);
+  align-items: center;
+  padding-block: 1rem;
+}
+.brand {
+  display: inline-flex;
+  gap: 0.65rem;
+  align-items: center;
+  width: fit-content;
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 1.55rem;
+  line-height: 1;
+  font-weight: 750;
+  letter-spacing: -0.065em;
+}
+.brand-mark {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  background: var(--forest);
+  border-radius: 0.5rem;
+}
+.brand-mark::before,
+.brand-mark::after {
+  content: '';
+  position: absolute;
+  width: 0.32rem;
+  height: 0.9rem;
+  transform: skewY(-21deg);
+  background: var(--accent);
+}
+.brand-mark::before {
+  margin: 0.25rem 0.5rem 0 0;
+}
+.brand-mark::after {
+  margin: -0.25rem 0 0 0.5rem;
+}
+.work-nav,
+.account-nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem clamp(0.8rem, 2vw, 1.75rem);
+}
+.masthead nav a {
+  min-height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.94rem;
+  font-weight: 650;
+}
+.masthead a:not(.nav-action) {
+  text-decoration: none;
+}
+.masthead nav a:hover,
+.masthead nav a[aria-current='page'] {
+  text-decoration: underline;
+  text-underline-offset: 0.35em;
+}
+.skip-link {
+  position: absolute;
+  z-index: 1;
+  left: 1rem;
+  top: 0.7rem;
+  transform: translateY(-180%);
+  padding: 0.7rem 1rem;
+  background: white;
+  font-weight: 700;
+}
+.skip-link:focus {
+  transform: none;
+}
+
+/* Recruitment landing and search */
+.home-page,
+.jobs-page,
+.results-column {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+}
+.home-search {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.hero {
+  display: grid;
+  grid-template-columns: 1fr 1.12fr;
+  align-items: stretch;
+  background: var(--forest-hover);
+  border-radius: var(--radius) var(--radius) 0 0;
+  overflow: hidden;
+}
+.hero h1 {
+  align-self: center;
+  padding: clamp(2rem, 5vw, 4.5rem);
+  color: white;
+  font-size: clamp(3.2rem, 6.7vw, 6.2rem);
+}
+.hero em {
+  display: block;
+  color: var(--accent);
+  font-weight: 400;
+}
+.hero img {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  max-height: 24rem;
+  object-fit: cover;
+  border-top-left-radius: 6rem;
+}
+.browse-heading {
+  background: var(--forest-hover);
+  color: white;
+  border-radius: var(--radius);
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+}
+.browse-heading h1 {
+  align-self: center;
+  padding: var(--pad);
+}
+.browse-heading::after {
+  content: '';
+  background: url('../assets/workplace.webp') center 53% / cover;
+  min-height: 9.5rem;
+  border-top-left-radius: 4rem;
+}
+.browse-layout {
+  display: grid;
+  grid-template-columns: minmax(15rem, 18rem) minmax(0, 1fr);
+  gap: clamp(1.25rem, 3vw, 2.5rem);
+  align-items: start;
+}
+.search-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.15rem;
+}
+.search-form > a {
+  justify-self: center;
+}
+.quick-search {
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) auto;
+  align-items: end;
+  border: 0;
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+.quick-search button {
+  min-height: 3rem;
+}

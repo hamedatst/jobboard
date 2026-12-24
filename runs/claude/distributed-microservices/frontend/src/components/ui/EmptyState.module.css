@@ -1,0 +1,57 @@
+.emptyState {
+  composes: surface from '../../styles/card.module.css';
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-4);
+  text-align: center;
+}
+
+/* A message that is the whole page sits lower and has a page-sized heading. */
+.page {
+  margin-block: var(--space-8);
+  padding-block: var(--space-10);
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 50%;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.title {
+  font-size: var(--font-size-lg);
+  overflow-wrap: anywhere;
+}
+
+.page .title {
+  font-size: var(--font-size-2xl);
+}
+
+.description {
+  max-width: 100%;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.action {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+@media (min-width: 48rem) {
+  .emptyState {
+    padding-inline: var(--space-6);
+  }
+}

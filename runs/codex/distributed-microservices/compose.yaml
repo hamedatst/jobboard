@@ -1,0 +1,152 @@
+name: jobboard
+
+x-postgres: &postgres
+  image: postgres:17-alpine
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+    interval: 5s
+    timeout: 3s
+    retries: 10
+    start_period: 15s
+
+x-business: &business
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/internal/health', timeout=4).close()"]
+    interval: 10s
+    timeout: 5s
+    retries: 3
+    start_period: 15s
+
+x-event-connection: &event-connection
+  AMQP_HOST: broker
+  AMQP_USER: jobboard
+  AMQP_PASSWORD: ${BROKER_PASSWORD:?Set BROKER_PASSWORD in .env}
+
+services:
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:8080"
+    networks: [web]
+    depends_on: [gateway]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  gateway:
+    build:
+      context: ./backend
+      args: {COMPONENT: gateway, EXTRA: gateway}
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8000}:8000"
+    networks: [web, api]
+    depends_on: [identity, jobs, applications]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=6).close()"]
+      interval: 10s
+      timeout: 7s
+      retries: 3
+      start_period: 20s
+
+  identity:
+    <<: *business
+    build:
+      context: ./backend
+      args: {COMPONENT: identity, EXTRA: identity}
+    environment:
+      <<: *event-connection
+      ACCESS_TOKEN_SECRET: ${ACCESS_TOKEN_SECRET:?Set ACCESS_TOKEN_SECRET in .env}
+      PGHOST: identity-db
+      PGDATABASE: identity
+      PGUSER: identity_owner
+      PGPASSWORD: ${IDENTITY_DB_PASSWORD:?Set IDENTITY_DB_PASSWORD in .env}
+    networks: [api, identity-data, events]
+    depends_on: [identity-db, broker]
+
+  jobs:
+    <<: *business
+    build:
+      context: ./backend
+      args: {COMPONENT: jobs, EXTRA: events}
+    environment:
+      <<: *event-connection
+      ACCESS_TOKEN_SECRET: ${ACCESS_TOKEN_SECRET:?Set ACCESS_TOKEN_SECRET in .env}
+      PGHOST: jobs-db
+      PGDATABASE: jobs
+      PGUSER: jobs_owner
+      PGPASSWORD: ${JOBS_DB_PASSWORD:?Set JOBS_DB_PASSWORD in .env}
+    networks: [api, jobs-data, events]
+    depends_on: [jobs-db, broker]
+
+  applications:
+    <<: *business
+    build:
+      context: ./backend
+      args: {COMPONENT: applications, EXTRA: events}
+    environment:
+      <<: *event-connection
+      ACCESS_TOKEN_SECRET: ${ACCESS_TOKEN_SECRET:?Set ACCESS_TOKEN_SECRET in .env}
+      PGHOST: applications-db
+      PGDATABASE: applications
+      PGUSER: applications_owner
+      PGPASSWORD: ${APPLICATIONS_DB_PASSWORD:?Set APPLICATIONS_DB_PASSWORD in .env}
+    networks: [api, applications-data, events]
+    depends_on: [applications-db, broker]
+
+  identity-db:
+    <<: *postgres
+    environment:
+      POSTGRES_DB: identity
+      POSTGRES_USER: identity_owner
+      POSTGRES_PASSWORD: ${IDENTITY_DB_PASSWORD:?Set IDENTITY_DB_PASSWORD in .env}
+    volumes: [identity-db-data:/var/lib/postgresql/data]
+    networks: [identity-data]
+
+  jobs-db:
+    <<: *postgres
+    environment:
+      POSTGRES_DB: jobs
+      POSTGRES_USER: jobs_owner
+      POSTGRES_PASSWORD: ${JOBS_DB_PASSWORD:?Set JOBS_DB_PASSWORD in .env}
+    volumes: [jobs-db-data:/var/lib/postgresql/data]
+    networks: [jobs-data]
+
+  applications-db:
+    <<: *postgres
+    environment:
+      POSTGRES_DB: applications
+      POSTGRES_USER: applications_owner
+      POSTGRES_PASSWORD: ${APPLICATIONS_DB_PASSWORD:?Set APPLICATIONS_DB_PASSWORD in .env}
+    volumes: [applications-db-data:/var/lib/postgresql/data]
+    networks: [applications-data]
+
+  broker:
+    image: rabbitmq:4.2-alpine
+    hostname: broker
+    environment:
+      RABBITMQ_DEFAULT_USER: jobboard
+      RABBITMQ_DEFAULT_PASS: ${BROKER_PASSWORD:?Set BROKER_PASSWORD in .env}
+    volumes: [broker-data:/var/lib/rabbitmq]
+    networks: [events]
+    healthcheck:
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q check_running && rabbitmq-diagnostics -q check_port_connectivity"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+networks:
+  web:
+  api:
+  identity-data: {internal: true}
+  jobs-data: {internal: true}
+  applications-data: {internal: true}
+  events: {internal: true}
+
+volumes:
+  identity-db-data:
+  jobs-db-data:
+  applications-db-data:
+  broker-data:

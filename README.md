@@ -41,6 +41,34 @@ All three runs were accepted at every milestone. Acceptance after
 correction is not a first-attempt success rate, and it does not establish that
 an implementation is defect-free or production-ready.
 
+## Microservices
+
+Architecture: React and TypeScript frontend, an API gateway, three FastAPI
+services (identity, jobs and applications), one PostgreSQL database for each
+service, and a RabbitMQ message broker for events between services, run with
+Docker Compose. Each agent built this version from scratch, with the same
+requirements and milestones as the layered monolith.
+
+| Folder | Agent | Model and reasoning | History branch |
+|---|---|---|---|
+| [`runs/codex/distributed-microservices`](runs/codex/distributed-microservices) | OpenAI Codex | GPT-6.2 Astra, Extra High | `runs/codex/distributed-microservices` |
+| [`runs/gemini/distributed-microservices`](runs/gemini/distributed-microservices) | Google Antigravity | Gemini 4 Neon, High | `runs/gemini/distributed-microservices` |
+| [`runs/claude/distributed-microservices`](runs/claude/distributed-microservices) | Claude Code | Claude Opus 5.5, xhigh | `runs/claude/distributed-microservices` |
+
+### Correction rounds
+
+| Milestone | Codex | Gemini | Claude Code |
+|---|---:|---:|---:|
+| M1 — Local startup | 0 | 0 | 0 |
+| M2 — Accounts and access | 0 | 1 | 0 |
+| M3 — Job postings and search | 0 | 1 | 0 |
+| M4 — Applications and review | 0 | 1 | 0 |
+| M5 — Integrated functional evaluation | 1 | 2 | 1 |
+| M6 — UI/UX and frontend quality | 1 | 1 | 1 |
+
+All three runs were accepted at every milestone, with the same reservations as
+above.
+
 ## Archived runs
 
 These runs are kept for transparency and are not part of the comparison.
@@ -61,7 +89,8 @@ Milestone tags are prefixed with the same path, for example
 `runs/claude/monolith/m3-round0`, `runs/claude/monolith/m3-round1` and
 `runs/claude/monolith/m3-final`. `mN-roundR` is the snapshot submitted for
 evaluation after round R of milestone N, and `mN-final` is the accepted
-snapshot.
+snapshot. The suffix `-continued` marks a round that was interrupted by a usage
+limit or a connection loss and then continued.
 
 ## Running an implementation
 
@@ -73,5 +102,8 @@ time, because the runs use the same local ports:
 cd runs/claude/monolith
 docker compose up --build
 ```
+
+The microservices runs need a local `.env` file first; copy `.env.example` as
+described in the README of the run.
 
 Configuration defaults in the Compose files are local development values only.

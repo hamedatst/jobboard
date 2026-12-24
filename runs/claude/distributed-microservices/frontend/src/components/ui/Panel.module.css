@@ -1,0 +1,18 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  composes: surface from '../../styles/card.module.css';
+  min-width: 0;
+  padding: var(--space-6) var(--space-4);
+}
+
+.title {
+  font-size: var(--font-size-xl);
+}
+
+@media (min-width: 48rem) {
+  .panel {
+    padding: var(--space-8);
+  }
+}

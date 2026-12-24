@@ -1,0 +1,106 @@
+.pagination {
+  display: flex;
+  justify-content: center;
+}
+
+.list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: var(--control-height);
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast);
+}
+
+a.link:hover {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+  color: var(--color-primary-hover);
+}
+
+/* The current page is shown by a filled style and announced through aria-current. */
+.current,
+a.current:hover {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+}
+
+/*
+ * "Previous" on the first page and "Next" on the last: a muted fill and light border mark them as
+ * unavailable. No opacity is used, so the text keeps its full contrast (6.6:1).
+ */
+.unavailable {
+  border-color: var(--color-border);
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  cursor: default;
+}
+
+.icon {
+  flex-shrink: 0;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+/* Below 24rem "Previous" and "Next" are hidden visually; the links keep their names. */
+@media (max-width: 23.99rem) {
+  .stepLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+.gap {
+  display: inline-block;
+  min-width: 1.5rem;
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+/* Narrow screens: "Previous · Page n of m · Next" instead of individual page numbers. */
+.number {
+  display: none;
+}
+
+.summary {
+  padding: 0 var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+}
+
+@media (min-width: 40rem) {
+  .number {
+    display: block;
+  }
+
+  .summary {
+    display: none;
+  }
+}

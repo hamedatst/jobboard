@@ -1,0 +1,11 @@
+# System-level checks: architecture, configuration, containers, documentation, the cross-service
+# event contract (which runs each service's own code) and tests of smoke_test.py.
+# smoke_test.py itself needs only the Python 3.10+ standard library.
+-r ../services/identity/requirements-dev.txt
+-r ../services/jobs/requirements-dev.txt
+-r ../services/applications/requirements-dev.txt
+PyYAML==6.0.5
+pytest==9.2.0
+ruff==0.17.8
+mypy==2.5.0
+types-PyYAML==6.0.12.20261220

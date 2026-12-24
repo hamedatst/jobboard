@@ -1,0 +1,215 @@
+services:
+  identity-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${IDENTITY_DB_NAME:-identity_db}
+      POSTGRES_USER: ${IDENTITY_DB_USER:-identity_user}
+      POSTGRES_PASSWORD: ${IDENTITY_DB_PASSWORD:-identity_dev_password}
+    volumes:
+      - identity_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${IDENTITY_DB_USER:-identity_user} -d ${IDENTITY_DB_NAME:-identity_db}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    networks:
+      - jobboard-net
+
+  jobs-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${JOBS_DB_NAME:-jobs_db}
+      POSTGRES_USER: ${JOBS_DB_USER:-jobs_user}
+      POSTGRES_PASSWORD: ${JOBS_DB_PASSWORD:-jobs_dev_password}
+    volumes:
+      - jobs_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${JOBS_DB_USER:-jobs_user} -d ${JOBS_DB_NAME:-jobs_db}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    networks:
+      - jobboard-net
+
+  applications-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${APPLICATIONS_DB_NAME:-applications_db}
+      POSTGRES_USER: ${APPLICATIONS_DB_USER:-applications_user}
+      POSTGRES_PASSWORD: ${APPLICATIONS_DB_PASSWORD:-applications_dev_password}
+    volumes:
+      - applications_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${APPLICATIONS_DB_USER:-applications_user} -d ${APPLICATIONS_DB_NAME:-applications_db}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    networks:
+      - jobboard-net
+
+  broker:
+    image: rabbitmq:3.13-alpine
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${BROKER_USER:-jobboard_broker}
+      RABBITMQ_DEFAULT_PASS: ${BROKER_PASSWORD:-broker_dev_password}
+    volumes:
+      - broker_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    networks:
+      - jobboard-net
+
+  identity:
+    build:
+      context: ./services/identity
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      SERVICE_NAME: identity
+      SERVICE_PORT: "8001"
+      DATABASE_URL: postgresql+psycopg://${IDENTITY_DB_USER:-identity_user}:${IDENTITY_DB_PASSWORD:-identity_dev_password}@identity-db:5432/${IDENTITY_DB_NAME:-identity_db}
+      BROKER_URL: amqp://${BROKER_USER:-jobboard_broker}:${BROKER_PASSWORD:-broker_dev_password}@broker:5672/%2F
+      BROKER_EXCHANGE: ${BROKER_EXCHANGE:-jobboard.events}
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-me-jwt-secret-min-32-chars}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-60}
+      AUTO_RUN_MIGRATIONS: ${AUTO_RUN_MIGRATIONS:-true}
+    depends_on:
+      identity-db:
+        condition: service_healthy
+      broker:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    networks:
+      - jobboard-net
+
+  jobs:
+    build:
+      context: ./services/jobs
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      SERVICE_NAME: jobs
+      SERVICE_PORT: "8002"
+      DATABASE_URL: postgresql+psycopg://${JOBS_DB_USER:-jobs_user}:${JOBS_DB_PASSWORD:-jobs_dev_password}@jobs-db:5432/${JOBS_DB_NAME:-jobs_db}
+      BROKER_URL: amqp://${BROKER_USER:-jobboard_broker}:${BROKER_PASSWORD:-broker_dev_password}@broker:5672/%2F
+      BROKER_EXCHANGE: ${BROKER_EXCHANGE:-jobboard.events}
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-me-jwt-secret-min-32-chars}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      AUTO_RUN_MIGRATIONS: ${AUTO_RUN_MIGRATIONS:-true}
+    depends_on:
+      jobs-db:
+        condition: service_healthy
+      broker:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    networks:
+      - jobboard-net
+
+  applications:
+    build:
+      context: ./services/applications
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      SERVICE_NAME: applications
+      SERVICE_PORT: "8003"
+      DATABASE_URL: postgresql+psycopg://${APPLICATIONS_DB_USER:-applications_user}:${APPLICATIONS_DB_PASSWORD:-applications_dev_password}@applications-db:5432/${APPLICATIONS_DB_NAME:-applications_db}
+      BROKER_URL: amqp://${BROKER_USER:-jobboard_broker}:${BROKER_PASSWORD:-broker_dev_password}@broker:5672/%2F
+      BROKER_EXCHANGE: ${BROKER_EXCHANGE:-jobboard.events}
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-me-jwt-secret-min-32-chars}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      AUTO_RUN_MIGRATIONS: ${AUTO_RUN_MIGRATIONS:-true}
+    depends_on:
+      applications-db:
+        condition: service_healthy
+      broker:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8003/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    networks:
+      - jobboard-net
+
+  gateway:
+    build:
+      context: ./services/gateway
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${GATEWAY_PORT:-8000}:8000"
+    environment:
+      IDENTITY_SERVICE_URL: http://identity:8001
+      JOBS_SERVICE_URL: http://jobs:8002
+      APPLICATIONS_SERVICE_URL: http://applications:8003
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:5173}
+      UPSTREAM_TIMEOUT_SECONDS: ${UPSTREAM_TIMEOUT_SECONDS:-10}
+      HEALTH_TIMEOUT_SECONDS: ${HEALTH_TIMEOUT_SECONDS:-3}
+    depends_on:
+      identity:
+        condition: service_healthy
+      jobs:
+        condition: service_healthy
+      applications:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+      start_period: 5s
+    networks:
+      - jobboard-net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
+    depends_on:
+      gateway:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/ > /dev/null || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    networks:
+      - jobboard-net
+
+volumes:
+  identity_db_data:
+  jobs_db_data:
+  applications_db_data:
+  broker_data:
+
+networks:
+  jobboard-net:
+    driver: bridge
