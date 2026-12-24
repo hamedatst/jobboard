@@ -2,6 +2,7 @@ import { vi } from 'vitest';
 
 import { isJsonObject } from '../api/decode';
 import { SESSION_STORAGE_KEY } from '../auth/sessionStore';
+import { APPLICATION_STATUSES, type ApplicationStatus } from '../types/application';
 import {
   EMPLOYMENT_TYPES,
   JOB_STATUSES,
@@ -11,9 +12,10 @@ import {
   type WorkMode,
 } from '../types/job';
 import { ROLES, type Role } from '../types/user';
+import { isHttpUrl } from '../utils/url';
 
 /**
- * In-memory stand-in for the backend (health, account and job endpoints), installed
+ * In-memory stand-in for the backend (health, account, job and application endpoints), installed
  * as the global `fetch`. Responses mirror the real API contract (status codes
  * and bodies), so tests exercise the real API client. The test setup installs
  * a fresh instance before every test, so no test reaches the network.
@@ -28,6 +30,16 @@ export const INVALID_TOKEN_DETAIL = 'Your session is invalid or has expired. Ple
 export const JOB_NOT_FOUND_DETAIL = 'The job posting was not found.';
 export const EMPLOYER_ONLY_DETAIL = 'Only employer accounts can manage job postings.';
 export const NOT_JOB_OWNER_DETAIL = 'You can only manage your own job postings.';
+export const CANDIDATE_ONLY_DETAIL =
+  'Only candidate accounts can apply for jobs and track applications.';
+export const REVIEWER_ONLY_DETAIL = 'Only employer accounts can review applications.';
+export const NOT_APPLICATIONS_OWNER_DETAIL =
+  'You can only review applications for your own job postings.';
+export const APPLICATION_NOT_FOUND_DETAIL = 'The application was not found.';
+export const JOB_CLOSED_DETAIL = 'This job is closed and no longer accepts applications.';
+export const DUPLICATE_APPLICATION_DETAIL = 'You have already applied for this job.';
+export const INVALID_RESUME_URL_DETAIL =
+  'Enter a valid absolute URL starting with http:// or https://.';
 const AUTHENTICATION_REQUIRED_DETAIL = 'Authentication is required. Please log in.';
 const SERVICE_UNAVAILABLE_DETAIL = 'The service is temporarily unavailable. Please try again shortly.';
 
@@ -49,6 +61,17 @@ export interface FakeJob {
   workMode: WorkMode;
   employmentType: EmploymentType;
   status: JobStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FakeApplication {
+  id: number;
+  jobId: number;
+  candidateId: number;
+  coverLetter: string;
+  resumeUrl: string | null;
+  status: ApplicationStatus;
   createdAt: string;
   updatedAt: string;
 }
@@ -93,9 +116,21 @@ const JOB_TEXT_FIELDS = [
 const JOB_SAMPLE_DESCRIPTION =
   'Join our team to design, build and operate reliable services for our customers.';
 
-/** Creation time of the n-th job added by a test: one hour apart, oldest first. */
-function jobTimestamp(sequence: number): string {
-  return new Date(Date.UTC(2026, 11, 1, 9 + sequence)).toISOString().replace('.000Z', 'Z');
+export const SAMPLE_COVER_LETTER =
+  'I have built accessible web applications for five years and would love to join your team.';
+
+/** A timestamp `hours` after `day` December 2026, 09:00 UTC, e.g. `2026-12-01T10:00:00Z`. */
+function timestamp(day: number, hours: number): string {
+  return new Date(Date.UTC(2026, 11, day, 9 + hours)).toISOString().replace('.000Z', 'Z');
+}
+
+/** Records with the newest first; the identifier breaks ties. */
+function newestFirst<T extends { id: number; createdAt: string }>(records: readonly T[]): T[] {
+  return [...records].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id);
+}
+
+function characterCount(value: string): number {
+  return Array.from(value.trim()).length;
 }
 
 function stringField(body: unknown, key: string): string | undefined {
@@ -117,6 +152,7 @@ export class FakeBackend {
   readonly requests: RecordedRequest[] = [];
   private readonly accounts: FakeAccount[] = [];
   private readonly jobs: FakeJob[] = [];
+  private readonly applications: FakeApplication[] = [];
   private readonly tokens = new Map<string, number>();
   private readonly overrides = new Map<string, RouteHandler>();
   private nextTokenNumber = 1;
@@ -144,7 +180,7 @@ export class FakeBackend {
 
   /** Adds a job of `employer`; each job is created one hour after the previous one. */
   addJob(employer: FakeAccount, overrides: Partial<Omit<FakeJob, 'id' | 'employerId'>> = {}): FakeJob {
-    const createdAt = jobTimestamp(this.jobs.length);
+    const createdAt = timestamp(1, this.jobs.length);
     const job: FakeJob = {
       id: this.jobs.length + 1,
       employerId: employer.id,
@@ -166,6 +202,36 @@ export class FakeBackend {
   /** The stored job with `id` (e.g. to check a change made through the interface). */
   job(id: number): FakeJob | undefined {
     return this.jobs.find((job) => job.id === id);
+  }
+
+  /**
+   * Adds an application of `candidate` for `job`; each application is
+   * submitted one hour after the previous one.
+   */
+  addApplication(
+    job: FakeJob,
+    candidate: FakeAccount,
+    overrides: Partial<Omit<FakeApplication, 'id' | 'jobId' | 'candidateId'>> = {},
+  ): FakeApplication {
+    const createdAt = timestamp(10, this.applications.length);
+    const application: FakeApplication = {
+      id: this.applications.length + 1,
+      jobId: job.id,
+      candidateId: candidate.id,
+      coverLetter: SAMPLE_COVER_LETTER,
+      resumeUrl: 'https://example.com/cv.pdf',
+      status: 'Submitted',
+      createdAt,
+      updatedAt: createdAt,
+      ...overrides,
+    };
+    this.applications.push(application);
+    return application;
+  }
+
+  /** The stored application with `id` (e.g. to check a status change). */
+  application(id: number): FakeApplication | undefined {
+    return this.applications.find((application) => application.id === id);
   }
 
   /** A valid access token for `account`, as a successful login returns. */
@@ -226,6 +292,16 @@ export class FakeBackend {
     if (jobId !== undefined) {
       return this.jobRoute(request, Number(jobId));
     }
+    const appliedJobId = /^\/api\/jobs\/(\d+)\/applications$/.exec(request.path)?.[1];
+    if (appliedJobId !== undefined) {
+      return this.jobApplicationsRoute(request, Number(appliedJobId));
+    }
+    const applicationId = /^\/api\/applications\/(\d+)\/status$/.exec(request.path)?.[1];
+    if (applicationId !== undefined) {
+      return request.method === 'PATCH'
+        ? this.updateApplicationStatus(request, Number(applicationId))
+        : jsonResponse(405, { detail: 'Method Not Allowed' });
+    }
     switch (route) {
       case 'POST /api/auth/register':
         return this.register(request);
@@ -239,6 +315,8 @@ export class FakeBackend {
         return this.createJob(request);
       case 'GET /api/employer/jobs':
         return this.employerJobs(request);
+      case 'GET /api/me/applications':
+        return this.myApplications(request);
       default:
         return jsonResponse(404, { detail: 'Not Found' });
     }
@@ -290,13 +368,22 @@ export class FakeBackend {
     return account ?? jsonResponse(401, { detail: INVALID_TOKEN_DETAIL });
   }
 
-  /** The employer account of the request, or the 401/403 response. */
-  private authenticateEmployer(request: RecordedRequest): FakeAccount | Response {
+  /** The account of the request if it has `role`, or the 401/403 response. */
+  private authenticateAs(
+    request: RecordedRequest,
+    role: Role,
+    forbiddenDetail: string,
+  ): FakeAccount | Response {
     const account = this.authenticate(request);
-    if (account instanceof Response || account.role === 'Employer') {
+    if (account instanceof Response || account.role === role) {
       return account;
     }
-    return jsonResponse(403, { detail: EMPLOYER_ONLY_DETAIL });
+    return jsonResponse(403, { detail: forbiddenDetail });
+  }
+
+  /** The employer account of the request, or the 401/403 response. */
+  private authenticateEmployer(request: RecordedRequest): FakeAccount | Response {
+    return this.authenticateAs(request, 'Employer', EMPLOYER_ONLY_DETAIL);
   }
 
   private currentUser(request: RecordedRequest): Response {
@@ -351,8 +438,16 @@ export class FakeBackend {
     );
   }
 
-  /** Newest first, paginated as `page` and `page_size` request (422 if invalid). */
   private jobPage(request: RecordedRequest, jobs: FakeJob[]): Response {
+    return this.page(request, jobs, (job) => this.jobJson(job));
+  }
+
+  /** Newest first, paginated as `page` and `page_size` request (422 if invalid). */
+  private page<T extends { id: number; createdAt: string }>(
+    request: RecordedRequest,
+    records: readonly T[],
+    toJson: (record: T) => unknown,
+  ): Response {
     const page = Number(request.query.get('page') ?? '1');
     const pageSize = Number(request.query.get('page_size') ?? '10');
     if (!Number.isInteger(page) || page < 1) {
@@ -361,12 +456,10 @@ export class FakeBackend {
     if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
       return validationErrorResponse('page_size', 'Input should be between 1 and 100', 'query');
     }
-    const sorted = [...jobs].sort(
-      (a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id,
-    );
+    const sorted = newestFirst(records);
     const start = (page - 1) * pageSize;
     return jsonResponse(200, {
-      items: sorted.slice(start, start + pageSize).map((job) => this.jobJson(job)),
+      items: sorted.slice(start, start + pageSize).map(toJson),
       page,
       page_size: pageSize,
       total: sorted.length,
@@ -479,6 +572,145 @@ export class FakeBackend {
       }
     }
     return undefined;
+  }
+
+  // --- Applications ------------------------------------------------------------
+  // Permission and state checks come before body validation, as in the backend.
+
+  private jobApplicationsRoute(request: RecordedRequest, jobId: number): Response {
+    if (request.method === 'POST') {
+      return this.submitApplication(request, jobId);
+    }
+    if (request.method === 'GET') {
+      return this.jobApplicants(request, jobId);
+    }
+    return jsonResponse(405, { detail: 'Method Not Allowed' });
+  }
+
+  private submitApplication(request: RecordedRequest, jobId: number): Response {
+    const candidate = this.authenticateAs(request, 'Candidate', CANDIDATE_ONLY_DETAIL);
+    if (candidate instanceof Response) {
+      return candidate;
+    }
+    const job = this.job(jobId);
+    if (!job) {
+      return jsonResponse(404, { detail: JOB_NOT_FOUND_DETAIL });
+    }
+    if (job.status === 'Closed') {
+      return jsonResponse(409, { detail: JOB_CLOSED_DETAIL });
+    }
+    if (this.applications.some((item) => item.jobId === jobId && item.candidateId === candidate.id)) {
+      return jsonResponse(409, { detail: DUPLICATE_APPLICATION_DETAIL });
+    }
+    const { body } = request;
+    const coverLetter = stringField(body, 'cover_letter');
+    if (coverLetter === undefined || characterCount(coverLetter) < 20) {
+      return validationErrorResponse('cover_letter', 'String should have at least 20 characters');
+    }
+    if (characterCount(coverLetter) > 1000) {
+      return validationErrorResponse('cover_letter', 'String should have at most 1000 characters');
+    }
+    const resumeUrlValue = isJsonObject(body) ? body.resume_url : undefined;
+    let resumeUrl: string | null = null;
+    if (resumeUrlValue !== undefined && resumeUrlValue !== null) {
+      const url = typeof resumeUrlValue === 'string' ? resumeUrlValue.trim() : '';
+      if (url.length > 2048 || !isHttpUrl(url)) {
+        return validationErrorResponse('resume_url', INVALID_RESUME_URL_DETAIL);
+      }
+      resumeUrl = url;
+    }
+    const application = this.addApplication(job, candidate, {
+      coverLetter: coverLetter.trim(),
+      resumeUrl,
+    });
+    return jsonResponse(201, this.applicationJson(application));
+  }
+
+  private myApplications(request: RecordedRequest): Response {
+    const candidate = this.authenticateAs(request, 'Candidate', CANDIDATE_ONLY_DETAIL);
+    if (candidate instanceof Response) {
+      return candidate;
+    }
+    const jobIdParam = request.query.get('job_id');
+    const jobId = jobIdParam === null ? null : Number(jobIdParam);
+    if (jobId !== null && (!Number.isInteger(jobId) || jobId < 1)) {
+      return validationErrorResponse('job_id', 'Input should be greater than or equal to 1', 'query');
+    }
+    const own = this.applications.filter(
+      (item) => item.candidateId === candidate.id && (jobId === null || item.jobId === jobId),
+    );
+    return this.page(request, own, (application) => {
+      const job = this.job(application.jobId);
+      return {
+        ...this.applicationJson(application),
+        job_title: job?.title,
+        company_name: job?.companyName,
+        job_status: job?.status,
+      };
+    });
+  }
+
+  /** The job of `jobId` if the request's employer owns it, or the 401/403/404 response. */
+  private ownedJob(request: RecordedRequest, jobId: number): FakeJob | Response {
+    const employer = this.authenticateAs(request, 'Employer', REVIEWER_ONLY_DETAIL);
+    if (employer instanceof Response) {
+      return employer;
+    }
+    const job = this.job(jobId);
+    if (!job) {
+      return jsonResponse(404, { detail: JOB_NOT_FOUND_DETAIL });
+    }
+    return job.employerId === employer.id
+      ? job
+      : jsonResponse(403, { detail: NOT_APPLICATIONS_OWNER_DETAIL });
+  }
+
+  private jobApplicants(request: RecordedRequest, jobId: number): Response {
+    const job = this.ownedJob(request, jobId);
+    if (job instanceof Response) {
+      return job;
+    }
+    const applicants = this.applications.filter((item) => item.jobId === job.id);
+    return this.page(request, applicants, (application) => ({
+      ...this.applicationJson(application),
+      candidate_email: this.accounts.find(({ id }) => id === application.candidateId)?.email,
+    }));
+  }
+
+  private updateApplicationStatus(request: RecordedRequest, id: number): Response {
+    const employer = this.authenticateAs(request, 'Employer', REVIEWER_ONLY_DETAIL);
+    if (employer instanceof Response) {
+      return employer;
+    }
+    const application = this.application(id);
+    if (!application) {
+      return jsonResponse(404, { detail: APPLICATION_NOT_FOUND_DETAIL });
+    }
+    const job = this.ownedJob(request, application.jobId);
+    if (job instanceof Response) {
+      return job;
+    }
+    const status = APPLICATION_STATUSES.find(
+      (candidate) => isJsonObject(request.body) && candidate === request.body.status,
+    );
+    if (status === undefined) {
+      return validationErrorResponse('status', "Input should be 'Submitted', 'Reviewed' or 'Rejected'");
+    }
+    Object.assign(application, { status, updatedAt: '2026-12-24T12:00:00Z' });
+    return jsonResponse(200, this.applicationJson(application));
+  }
+
+  private applicationJson(application: FakeApplication) {
+    return {
+      id: application.id,
+      job_id: application.jobId,
+      candidate_id: application.candidateId,
+      cover_letter: application.coverLetter,
+      resume_url: application.resumeUrl,
+      status: application.status,
+      created_at: application.createdAt,
+      updated_at: application.updatedAt,
+    };
   }
 
   private jobJson(job: FakeJob) {

@@ -19,8 +19,8 @@ from sqlalchemy import Engine, create_engine, inspect
 from shared.database import Base
 from tests.support import BACKEND_ROOT, TEST_DATABASE_PASSWORD, alembic_config
 
-MODULE_TABLES = {"users", "jobs"}
-MODULE_MODELS = ("identity.models", "jobs.models")
+MODULE_TABLES = {"users", "jobs", "applications"}
+MODULE_MODELS = ("identity.models", "jobs.models", "applications.models")
 
 
 def ini_config(output: io.StringIO | None = None) -> Config:
@@ -75,6 +75,32 @@ def test_offline_upgrade_generates_the_jobs_table(monkeypatch: pytest.MonkeyPatc
     )
     assert "CREATE INDEX ix_jobs_status_created_at ON jobs (status, created_at, id)" in sql
     assert "CREATE INDEX ix_jobs_employer_id_created_at ON jobs (employer_id, created_at)" in sql
+
+
+def test_offline_upgrade_generates_the_applications_table(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("POSTGRES_PASSWORD", TEST_DATABASE_PASSWORD)
+    output = io.StringIO()
+
+    command.upgrade(ini_config(output), "head", sql=True)
+
+    sql = " ".join(output.getvalue().split())
+    assert "CREATE TABLE applications (" in sql
+    assert "cover_letter VARCHAR(1000) NOT NULL" in sql
+    assert "resume_url VARCHAR(2048)," in sql  # nullable
+    assert "status VARCHAR(20) DEFAULT 'Submitted' NOT NULL" in sql
+    assert (
+        "CONSTRAINT ck_applications_status CHECK (status IN ('Submitted', 'Reviewed', 'Rejected'))"
+        in sql
+    )
+    assert "CONSTRAINT fk_applications_job_id_jobs FOREIGN KEY(job_id) REFERENCES jobs (id)" in sql
+    assert (
+        "CONSTRAINT fk_applications_candidate_id_users FOREIGN KEY(candidate_id) "
+        "REFERENCES users (id)" in sql
+    )
+    assert "CONSTRAINT uq_applications_job_id_candidate_id UNIQUE (job_id, candidate_id)" in sql
+    assert "ON DELETE" not in sql  # no cascading deletes: applications are retained
 
 
 def test_migrations_upgrade_and_downgrade_cleanly(empty_engine: Engine) -> None:

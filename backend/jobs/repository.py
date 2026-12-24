@@ -1,5 +1,6 @@
 """Data access for job postings (data-access layer, internal)."""
 
+from collections.abc import Collection
 from dataclasses import asdict
 
 from sqlalchemy import Select, or_, select
@@ -60,6 +61,14 @@ class JobRepository:
     def get(self, job_id: int) -> Job | None:
         record = self._get_record(job_id)
         return _to_job(record) if record else None
+
+    def get_many(self, job_ids: Collection[int]) -> dict[int, Job]:
+        """The existing jobs among ``job_ids``, by id (one query)."""
+        valid_ids = {job_id for job_id in job_ids if 1 <= job_id <= _MAX_ID}
+        if not valid_ids:
+            return {}
+        records = self._session.scalars(select(JobRecord).where(JobRecord.id.in_(valid_ids)))
+        return {record.id: _to_job(record) for record in records}
 
     def add(self, employer_id: int, details: JobDetails, status: JobStatus) -> Job:
         record = JobRecord(employer_id=employer_id, status=status.value, **asdict(details))

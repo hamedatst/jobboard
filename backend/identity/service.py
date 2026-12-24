@@ -1,5 +1,7 @@
 """Use cases of the identity module (service layer, internal)."""
 
+from collections.abc import Collection
+
 from sqlalchemy.orm import Session
 
 from identity.domain import (
@@ -61,3 +63,18 @@ class IdentityService:
         if user is None:  # e.g. the database was reset after the token was issued
             raise InvalidAccessTokenError
         return user
+
+
+class UserDirectory:
+    """Read access to accounts for other modules (exported by ``identity.public``).
+
+    Returns plain ``User`` objects (no credentials) and shares the caller's
+    session.
+    """
+
+    def __init__(self, session: Session) -> None:
+        self._users = UserRepository(session)
+
+    def get_many(self, user_ids: Collection[int]) -> dict[int, User]:
+        """The existing accounts among ``user_ids``, by id."""
+        return self._users.get_many(user_ids)

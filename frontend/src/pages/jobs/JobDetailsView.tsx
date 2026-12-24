@@ -1,10 +1,15 @@
-import { useId } from 'react';
 import { useLocation } from 'react-router';
 
+import {
+  isJobApplicantsPath,
+  jobApplicantsPath,
+  MY_APPLICATIONS_PATH,
+} from '../../applications/paths';
 import { Alert } from '../../components/feedback/Alert';
 import { JobFacts } from '../../components/jobs/JobFacts';
 import { JobStatusBadge } from '../../components/jobs/JobStatusBadge';
 import { Container } from '../../components/layout/Container';
+import { Panel } from '../../components/layout/Panel';
 import { BackLink } from '../../components/navigation/BackLink';
 import { ButtonLink } from '../../components/ui/ButtonLink';
 import { CLOSED_JOB_NOTICE } from '../../jobs/messages';
@@ -14,16 +19,28 @@ import { redirectTarget } from '../../navigation/locationState';
 import type { Job } from '../../types/job';
 import { formatDate } from '../../utils/format';
 import pageStyles from '../Page.module.css';
+import { JobApplicationPanel } from './JobApplicationPanel';
 import styles from './JobDetailsView.module.css';
+
+/** True if `path` is the list at `listPath`, on any page. */
+function isList(path: string, listPath: string): boolean {
+  return path === listPath || path.startsWith(`${listPath}?`);
+}
 
 /** Where the back link leads: the list the job was opened from, if known. */
 function backLinkOf(locationState: unknown): { to: string; label: string } {
   const from = redirectTarget(locationState, '');
-  if (from === EMPLOYER_JOBS_PATH || from.startsWith(`${EMPLOYER_JOBS_PATH}?`)) {
+  if (isList(from, EMPLOYER_JOBS_PATH)) {
     return { to: from, label: 'Back to my jobs' };
   }
-  if (from === JOB_SEARCH_PATH || from.startsWith(`${JOB_SEARCH_PATH}?`)) {
+  if (isList(from, JOB_SEARCH_PATH)) {
     return { to: from, label: 'Back to search results' };
+  }
+  if (isList(from, MY_APPLICATIONS_PATH)) {
+    return { to: from, label: 'Back to my applications' };
+  }
+  if (isJobApplicantsPath(from)) {
+    return { to: from, label: 'Back to applicants' };
   }
   return { to: JOB_SEARCH_PATH, label: 'Browse all jobs' };
 }
@@ -36,8 +53,6 @@ interface JobDetailsViewProps {
 
 export function JobDetailsView({ job, isOwner }: JobDetailsViewProps) {
   const location = useLocation();
-  const descriptionId = useId();
-  const summaryId = useId();
   const back = backLinkOf(location.state);
   const wasUpdated = formatDate(job.updatedAt) !== formatDate(job.createdAt);
 
@@ -60,69 +75,69 @@ export function JobDetailsView({ job, isOwner }: JobDetailsViewProps) {
               {CLOSED_JOB_NOTICE}
             </Alert>
           )}
-          <section className={styles.card} aria-labelledby={descriptionId}>
-            <h2 id={descriptionId} className={styles.cardTitle}>
-              Job description
-            </h2>
+          <Panel title="Job description">
             <p className={styles.description}>{job.description}</p>
-          </section>
+          </Panel>
         </div>
 
-        <section className={styles.card} aria-labelledby={summaryId}>
-          <h2 id={summaryId} className={styles.cardTitle}>
-            Job summary
-          </h2>
-          <dl className={styles.summary}>
-            <div>
-              <dt>Company</dt>
-              <dd>{job.companyName}</dd>
-            </div>
-            <div>
-              <dt>Location</dt>
-              <dd>{job.location}</dd>
-            </div>
-            <div>
-              <dt>Work mode</dt>
-              <dd>{job.workMode}</dd>
-            </div>
-            <div>
-              <dt>Employment type</dt>
-              <dd>{job.employmentType}</dd>
-            </div>
-            <div>
-              <dt>Posted</dt>
-              <dd>
-                <time dateTime={job.createdAt}>{formatDate(job.createdAt)}</time>
-              </dd>
-            </div>
-            {wasUpdated && (
+        <div className={styles.side}>
+          {!isOwner && job.status === 'Published' && <JobApplicationPanel job={job} />}
+          <Panel title="Job summary">
+            <dl className={styles.summary}>
               <div>
-                <dt>Last updated</dt>
+                <dt>Company</dt>
+                <dd>{job.companyName}</dd>
+              </div>
+              <div>
+                <dt>Location</dt>
+                <dd>{job.location}</dd>
+              </div>
+              <div>
+                <dt>Work mode</dt>
+                <dd>{job.workMode}</dd>
+              </div>
+              <div>
+                <dt>Employment type</dt>
+                <dd>{job.employmentType}</dd>
+              </div>
+              <div>
+                <dt>Posted</dt>
                 <dd>
-                  <time dateTime={job.updatedAt}>{formatDate(job.updatedAt)}</time>
+                  <time dateTime={job.createdAt}>{formatDate(job.createdAt)}</time>
                 </dd>
               </div>
-            )}
+              {wasUpdated && (
+                <div>
+                  <dt>Last updated</dt>
+                  <dd>
+                    <time dateTime={job.updatedAt}>{formatDate(job.updatedAt)}</time>
+                  </dd>
+                </div>
+              )}
+              {isOwner && (
+                <div>
+                  <dt>Status</dt>
+                  <dd>
+                    <JobStatusBadge status={job.status} />
+                  </dd>
+                </div>
+              )}
+            </dl>
             {isOwner && (
-              <div>
-                <dt>Status</dt>
-                <dd>
-                  <JobStatusBadge status={job.status} />
-                </dd>
+              <div className={styles.actions}>
+                <ButtonLink to={jobApplicantsPath(job.id)} fullWidth>
+                  View applicants
+                </ButtonLink>
+                <ButtonLink to={editJobPath(job.id)} variant="secondary" fullWidth>
+                  Edit job
+                </ButtonLink>
+                <ButtonLink to={EMPLOYER_JOBS_PATH} variant="secondary" fullWidth>
+                  Manage my jobs
+                </ButtonLink>
               </div>
             )}
-          </dl>
-          {isOwner && (
-            <div className={styles.actions}>
-              <ButtonLink to={editJobPath(job.id)} fullWidth>
-                Edit job
-              </ButtonLink>
-              <ButtonLink to={EMPLOYER_JOBS_PATH} variant="secondary" fullWidth>
-                Manage my jobs
-              </ButtonLink>
-            </div>
-          )}
-        </section>
+          </Panel>
+        </div>
       </div>
     </Container>
   );

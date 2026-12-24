@@ -18,7 +18,6 @@ import { pathOf } from '../../navigation/locationState';
 import { pathWithQuery, readPageParam, withPageParam } from '../../navigation/pageParam';
 import type { Job } from '../../types/job';
 import pageStyles from '../Page.module.css';
-import styles from './EmployerJobsPage.module.css';
 import { EmployerJobItem } from './EmployerJobItem';
 
 interface StatusChangeOutcome {
@@ -100,7 +99,7 @@ export function EmployerJobsPage() {
         paginationLabel="Job postings pages"
         messages={
           // A persistent live region, so that status changes are announced.
-          <div aria-live="polite" className={styles.messages}>
+          <div aria-live="polite" className={pageStyles.messages}>
             {outcome?.ok && (
               <Alert variant="success" announce={false}>
                 {outcome.message}
@@ -109,7 +108,7 @@ export function EmployerJobsPage() {
           </div>
         }
         renderItems={(items) => (
-          <ul className={styles.list}>
+          <ul className={pageStyles.cardList}>
             {items.map((job) => (
               <li key={job.id}>
                 <EmployerJobItem

@@ -4,6 +4,8 @@ Business rules, role checks and ownership checks for job postings live here;
 the API layer only translates HTTP to these calls.
 """
 
+from collections.abc import Collection
+
 from sqlalchemy.orm import Session
 
 from identity.public import Role, User
@@ -89,3 +91,26 @@ class JobService:
         if job.is_published or (viewer is not None and viewer.id == job.employer_id):
             return job
         raise JobNotFoundError
+
+
+class JobDirectory:
+    """Read access to job postings for other modules (exported by ``jobs.public``).
+
+    Returns jobs regardless of their status; the calling module applies its own
+    rules (e.g. only published jobs accept applications). It shares the
+    caller's session, so a use case spanning modules runs in one transaction.
+    """
+
+    def __init__(self, session: Session) -> None:
+        self._jobs = JobRepository(session)
+
+    def get(self, job_id: int) -> Job:
+        """The job ``job_id``; raises :class:`JobNotFoundError` (404) if it does not exist."""
+        job = self._jobs.get(job_id)
+        if job is None:
+            raise JobNotFoundError
+        return job
+
+    def get_many(self, job_ids: Collection[int]) -> dict[int, Job]:
+        """The existing jobs among ``job_ids``, by id."""
+        return self._jobs.get_many(job_ids)

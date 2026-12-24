@@ -31,6 +31,18 @@ export function readString(object: JsonObject, key: string): string {
   return value;
 }
 
+/** A string that may be `null` (or absent, which the API treats alike). */
+export function readNullableString(object: JsonObject, key: string): string | null {
+  const value = object[key];
+  if (value === null || value === undefined) {
+    return null;
+  }
+  if (typeof value !== 'string') {
+    throw new DecodeError(`Expected "${key}" to be a string or null.`);
+  }
+  return value;
+}
+
 export function readNumber(object: JsonObject, key: string): number {
   const value = object[key];
   if (typeof value !== 'number' || !Number.isFinite(value)) {

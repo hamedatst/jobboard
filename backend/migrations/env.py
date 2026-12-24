@@ -18,7 +18,7 @@ from shared.database import Base, create_database_engine
 # Persistence models of every module. Importing them registers their tables on
 # the shared metadata, which `alembic revision --autogenerate` compares against
 # the database. This is the only place outside a module that refers to them.
-MODULE_MODELS = ("identity.models", "jobs.models")
+MODULE_MODELS = ("identity.models", "jobs.models", "applications.models")
 
 config = context.config
 

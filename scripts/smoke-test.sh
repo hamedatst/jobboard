@@ -5,9 +5,9 @@
 # Then run:               scripts/smoke-test.sh
 #
 # Override the targets with BACKEND_URL / FRONTEND_URL if you changed the ports.
-# The account checks create three accounts with unique email addresses
-# (smoke-<timestamp>-<n>@example.com) and the job checks one job posting
-# (closed at the end) on every run.
+# Every run creates four accounts with unique email addresses
+# (smoke-<timestamp>-<n>@example.com), two job postings (both closed by the
+# end) and one application.
 set -euo pipefail
 
 BACKEND_URL="${BACKEND_URL:-http://localhost:8000}"
@@ -212,6 +212,90 @@ verify "Employer job list includes closed jobs (200)" 200 "\"title\":\"$job_titl
 
 request GET "$FRONTEND_URL/api/employer/jobs" "" "$candidate_token"
 verify "Candidates have no employer job list (403)" 403 '"detail"'
+
+# --- Applications and review (M4), through the frontend proxy ------------------
+
+second_candidate_email="smoke-$run_id-6@example.com"
+app_job_title="Smoke Applications $run_id"
+cover_letter="I am applying through the automated smoke test of JobBoard."
+application_json="{\"cover_letter\":\"$cover_letter\",\"resume_url\":\"https://example.com/smoke-cv.pdf\"}"
+
+check "Frontend serves the candidate applications page (SPA route)" \
+  "$FRONTEND_URL/applications" 200 '<div id="root"></div>'
+
+request POST "$jobs" "${job_json/"$job_title"/$app_job_title}" "$employer_token"
+verify "Employer publishes a second job for applications (201)" 201 '"status":"Published"'
+app_job_id="$(id_from_body)"
+applications="$jobs/$app_job_id/applications"
+
+request POST "$applications" "$application_json"
+verify "Applying requires authentication (401)" 401 '"detail"'
+
+request POST "$applications" "$application_json" "$employer_token"
+verify "Employers cannot apply for jobs (403)" 403 '"detail"'
+
+request POST "$applications" '{"cover_letter":"Too short"}' "$candidate_token"
+verify "Applications validate the cover letter length (422)" 422 '"cover_letter"' 'Too short'
+
+request POST "$applications" "{\"cover_letter\":\"$cover_letter\",\"resume_url\":\"javascript:alert(1)\"}" "$candidate_token"
+verify "Applications accept only http(s) résumé URLs (422)" 422 '"resume_url"'
+
+request POST "$applications" "$application_json" "$candidate_token"
+verify "Candidate applies for a published job (201, status Submitted)" 201 '"status":"Submitted"'
+application_id="$(id_from_body)"
+
+request POST "$applications" "$application_json" "$candidate_token"
+verify "A duplicate application is rejected (409)" 409 '"detail"'
+
+request GET "$FRONTEND_URL/api/me/applications" "" "$candidate_token"
+verify "Candidate lists their applications with the job title (200)" 200 "\"job_title\":\"$app_job_title\""
+
+request GET "$FRONTEND_URL/api/me/applications" "" "$employer_token"
+verify "Employers have no candidate application list (403)" 403 '"detail"'
+
+request GET "$applications" "" "$employer_token"
+verify "Employer lists the applicants of their job with email (200)" 200 "\"candidate_email\":\"$candidate_email\""
+
+request GET "$applications" "" "$other_employer_token"
+verify "Employers cannot list applicants of other employers' jobs (403)" 403 '"detail"' "$candidate_email"
+
+request GET "$applications" "" "$candidate_token"
+verify "Candidates cannot list applicants (403)" 403 '"detail"'
+
+status_url="$FRONTEND_URL/api/applications/$application_id/status"
+
+request PATCH "$status_url" '{"status":"Reviewed"}' "$candidate_token"
+verify "Candidates cannot change application statuses (403)" 403 '"detail"'
+
+request PATCH "$status_url" '{"status":"Reviewed"}' "$other_employer_token"
+verify "Other employers cannot change application statuses (403)" 403 '"detail"'
+
+request PATCH "$status_url" '{"status":"Accepted"}' "$employer_token"
+verify "Application statuses are validated (422)" 422 '"status"'
+
+request PATCH "$status_url" '{"status":"Reviewed"}' "$employer_token"
+verify "Employer marks the application as Reviewed (200)" 200 '"status":"Reviewed"'
+
+request GET "$FRONTEND_URL/api/me/applications?job_id=$app_job_id" "" "$candidate_token"
+verify "Candidate sees the updated status (200)" 200 '"status":"Reviewed"'
+
+request PATCH "$jobs/$app_job_id" '{"status":"Closed"}' "$employer_token"
+verify "Employer closes the job with an application (200)" 200 '"status":"Closed"'
+
+request POST "$api/register" \
+  "{\"email\":\"$second_candidate_email\",\"password\":\"$password\",\"role\":\"Candidate\"}"
+request POST "$api/login" "{\"email\":\"$second_candidate_email\",\"password\":\"$password\"}"
+verify "A second candidate logs in (200)" 200 '"access_token":"'
+second_candidate_token="$(access_token_from_body)"
+
+request POST "$applications" "$application_json" "$second_candidate_token"
+verify "A closed job no longer accepts applications (409)" 409 '"detail"'
+
+request GET "$FRONTEND_URL/api/me/applications?job_id=$app_job_id" "" "$candidate_token"
+verify "The application is kept after closing, with the job marked closed" 200 '"job_status":"Closed"'
+
+request GET "$applications" "" "$employer_token"
+verify "The employer still sees the applicants of the closed job" 200 '"total":1'
 
 if ((failures > 0)); then
   printf '\n%d smoke check(s) failed.\n' "$failures"

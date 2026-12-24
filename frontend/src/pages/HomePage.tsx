@@ -1,3 +1,4 @@
+import { MY_APPLICATIONS_PATH } from '../applications/paths';
 import { useAuth } from '../auth/useAuth';
 import { Container } from '../components/layout/Container';
 import { ServiceStatus } from '../components/status/ServiceStatus';
@@ -10,7 +11,7 @@ import styles from './HomePage.module.css';
 export function HomePage() {
   useDocumentTitle();
   const { state } = useAuth();
-  const isEmployer = state.status === 'authenticated' && state.user.role === 'Employer';
+  const role = state.status === 'authenticated' ? state.user.role : null;
 
   return (
     <>
@@ -25,7 +26,12 @@ export function HomePage() {
           </p>
           <div className={styles.actions}>
             <ButtonLink to={JOB_SEARCH_PATH}>Browse jobs</ButtonLink>
-            {isEmployer && (
+            {role === 'Candidate' && (
+              <ButtonLink to={MY_APPLICATIONS_PATH} variant="secondary">
+                My applications
+              </ButtonLink>
+            )}
+            {role === 'Employer' && (
               <>
                 <ButtonLink to={NEW_JOB_PATH} variant="secondary">
                   Post a job

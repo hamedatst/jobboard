@@ -30,17 +30,12 @@
   letter-spacing: -0.015em;
 }
 
-.card {
-  padding: var(--space-6);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background-color: var(--color-surface);
-  box-shadow: var(--shadow-sm);
-}
-
-.cardTitle {
-  margin-bottom: var(--space-4);
-  font-size: var(--font-size-lg);
+/* The application panel (if any) and the job summary. */
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
 }
 
 /* Keep the employer's paragraphs and line breaks. */
@@ -71,17 +66,11 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  margin-top: var(--space-6);
+  margin-top: var(--space-2);
 }
 
 @media (min-width: 56rem) {
   .layout {
-    grid-template-columns: minmax(0, 1fr) 20rem;
-  }
-}
-
-@media (max-width: 30rem) {
-  .card {
-    padding: var(--space-5) var(--space-4);
+    grid-template-columns: minmax(0, 1fr) 22rem;
   }
 }

@@ -1,6 +1,10 @@
 import type { JobStatus } from '../../types/job';
-import { classNames } from '../../utils/classNames';
-import styles from './JobStatusBadge.module.css';
+import { StatusBadge, type StatusTone } from '../ui/StatusBadge';
+
+const TONES: Readonly<Record<JobStatus, StatusTone>> = {
+  Published: 'success',
+  Closed: 'neutral',
+};
 
 interface JobStatusBadgeProps {
   status: JobStatus;
@@ -10,15 +14,8 @@ interface JobStatusBadgeProps {
 /** The status of a job as a badge; the text carries the meaning, not the color. */
 export function JobStatusBadge({ status, className }: JobStatusBadgeProps) {
   return (
-    <span
-      className={classNames(
-        styles.badge,
-        status === 'Published' ? styles.published : styles.closed,
-        className,
-      )}
-    >
-      <span className="visually-hidden">Status: </span>
+    <StatusBadge tone={TONES[status]} className={className}>
       {status}
-    </span>
+    </StatusBadge>
   );
 }

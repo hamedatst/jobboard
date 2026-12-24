@@ -21,6 +21,7 @@ from tests.support import (
     TEST_ACCESS_TOKEN_SECRET,
     TEST_DATABASE_PASSWORD,
     Accounts,
+    ApplicationDesk,
     JobBoard,
     alembic_config,
 )
@@ -101,6 +102,11 @@ def job_board(client: TestClient) -> JobBoard:
 
 
 @pytest.fixture
+def application_desk(client: TestClient) -> ApplicationDesk:
+    return ApplicationDesk(client)
+
+
+@pytest.fixture
 def employer(accounts: Accounts) -> dict[str, str]:
     """Bearer headers of a registered employer (employer@example.com)."""
     return accounts.auth_headers("employer@example.com", role="Employer")
@@ -116,3 +122,9 @@ def other_employer(accounts: Accounts) -> dict[str, str]:
 def candidate(accounts: Accounts) -> dict[str, str]:
     """Bearer headers of a registered candidate (candidate@example.com)."""
     return accounts.auth_headers("candidate@example.com", role="Candidate")
+
+
+@pytest.fixture
+def other_candidate(accounts: Accounts) -> dict[str, str]:
+    """Bearer headers of a second candidate (other-candidate@example.com)."""
+    return accounts.auth_headers("other-candidate@example.com", role="Candidate")

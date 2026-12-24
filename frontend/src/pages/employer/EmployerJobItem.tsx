@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { Link } from 'react-router';
 
+import { jobApplicantsPath } from '../../applications/paths';
 import { Alert } from '../../components/feedback/Alert';
 import { JobFacts } from '../../components/jobs/JobFacts';
 import { JobStatusBadge } from '../../components/jobs/JobStatusBadge';
@@ -23,7 +24,10 @@ interface EmployerJobItemProps {
   onToggleStatus: (job: Job) => void;
 }
 
-/** A job in the employer's dashboard, with its status and management actions. */
+/**
+ * A job in the employer's dashboard, with its status and management actions:
+ * reviewing applicants, editing, closing and reopening.
+ */
 export function EmployerJobItem({
   job,
   returnTo,
@@ -63,6 +67,13 @@ export function EmployerJobItem({
         </p>
       </div>
       <div className={styles.actions}>
+        <ButtonLink
+          to={jobApplicantsPath(job.id)}
+          variant="secondary"
+          aria-label={`Applicants for ${job.title}`}
+        >
+          Applicants
+        </ButtonLink>
         <ButtonLink
           to={editJobPath(job.id)}
           variant="secondary"

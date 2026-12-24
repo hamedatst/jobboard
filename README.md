@@ -5,17 +5,20 @@ It is implemented according to [`docs/SRS.md`](docs/SRS.md) (SRS v1.0) in the
 modular monolith style defined in
 [`docs/architecture-modular-monolith.md`](docs/architecture-modular-monolith.md).
 
-> **Milestone status — M3 (job postings and search).** On top of M1 (Docker Compose,
-> PostgreSQL, migrations, health endpoint, frontend shell with service status) and M2
-> (registration, login, access tokens, logout, route guard), the `jobs` module provides
-> job creation, editing, closing and reopening by employers, the employer's job list, and
-> public job browsing with search, filters, newest-first ordering and pagination. The
-> frontend adds the public job search and job details pages, the employer job
-> management dashboard and the create/edit job form. The `applications` module is
-> scaffolded and follows in M4.
+> **Milestone status — M4 (applications and review).** On top of M1 (Docker Compose,
+> PostgreSQL, migrations, health endpoint, frontend shell with service status), M2
+> (registration, login, access tokens, logout, route guard) and M3 (job creation,
+> editing, closing and reopening, the employer's job list, public search with filters and
+> pagination), the `applications` module provides application submission by candidates,
+> duplicate prevention, the candidate's application list, the employer's applicant list
+> per job and status updates (Submitted, Reviewed, Rejected). Applications are kept when
+> a job is closed. The frontend adds applying on the job details page, the candidate
+> applications dashboard and the applicants list of each employer-owned job, completing
+> the seven pages required by the SRS.
 > Milestone reports: [`M1`](docs/milestones/M1-local-startup.md),
 > [`M2`](docs/milestones/M2-accounts-and-access.md),
-> [`M3`](docs/milestones/M3-job-postings-and-search.md).
+> [`M3`](docs/milestones/M3-job-postings-and-search.md),
+> [`M4`](docs/milestones/M4-applications-and-review.md).
 
 ## Contents
 
@@ -27,6 +30,7 @@ modular monolith style defined in
 - [Health endpoint](#health-endpoint)
 - [Accounts and authentication](#accounts-and-authentication)
 - [Job postings and search](#job-postings-and-search)
+- [Applications and review](#applications-and-review)
 - [Backend architecture](#backend-architecture)
 - [Frontend](#frontend)
 - [Local development without Docker](#local-development-without-docker)
@@ -56,7 +60,7 @@ modular monolith style defined in
 │   ├── identity/             # module: users, registration, login, tokens
 │   ├── jobs/                 # module: job postings, search
 │   ├── applications/         # module: job applications, review
-│   ├── migrations/           # Alembic environment and revisions (users, jobs tables)
+│   ├── migrations/           # Alembic environment and revisions (users, jobs, applications)
 │   ├── tests/                # pytest suite
 │   ├── alembic.ini
 │   ├── docker-entrypoint.sh  # applies migrations, then starts uvicorn
@@ -65,14 +69,15 @@ modular monolith style defined in
 │   └── requirements*.txt     # pinned dependencies
 ├── frontend/
 │   ├── src/
-│   │   ├── api/              # HTTP client, response decoding, account and job endpoints
+│   │   ├── api/              # HTTP client, response decoding, account, job and application endpoints
 │   │   ├── app/              # router and route table
 │   │   ├── auth/             # session state (AuthProvider), route guard, validation
-│   │   ├── components/       # layout, ui, forms, feedback, navigation, lists, jobs, status, brand
+│   │   ├── applications/     # application feature logic: form validation, paths, options, messages
+│   │   ├── components/       # layout, ui, forms, feedback, navigation, lists, jobs, applications, status, brand
 │   │   ├── hooks/            # reusable React hooks (API data, forms, focus, document title)
 │   │   ├── jobs/             # job feature logic: search URL, form validation, options, messages
 │   │   ├── navigation/       # typed router location state, page query parameter
-│   │   ├── pages/            # route-level pages (auth/, jobs/, employer/)
+│   │   ├── pages/            # route-level pages (auth/, jobs/, candidate/, employer/)
 │   │   ├── styles/           # design tokens and global styles
 │   │   ├── test/             # test setup, fake backend and helpers
 │   │   ├── types/            # shared TypeScript types
@@ -118,7 +123,8 @@ Prerequisites: Docker Engine with the Docker Compose v2 plugin (`docker compose`
    | <http://localhost:8080> | Frontend (nginx; also proxies `/api` to the backend) |
    | <http://localhost:8080/register>, <http://localhost:8080/login> | Registration and login pages |
    | <http://localhost:8080/jobs> | Public job search (job details at `/jobs/<id>`) |
-   | <http://localhost:8080/employer/jobs> | Employer job management (employer accounts) |
+   | <http://localhost:8080/applications> | "My applications" dashboard (candidate accounts) |
+   | <http://localhost:8080/employer/jobs> | Employer job management (employer accounts); applicants at `/employer/jobs/<id>/applications` |
    | <http://localhost:8080/api/health> | Health check through the frontend proxy |
    | <http://localhost:8000/api/health> | Health check directly on the backend |
    | <http://localhost:8000/api/docs> | Interactive OpenAPI documentation |
@@ -194,9 +200,11 @@ Migration history:
 | --- | --- | --- |
 | `3f9a1c2b7d10` | `identity` | Table `users` (`id`, `email`, `password_hash`, `role` with check constraint `Candidate`/`Employer`, `created_at`) and unique index `uq_users_email_lower` on `lower(email)` (case-insensitive uniqueness). |
 | `7c2e4b9a1f35` | `jobs` | Table `jobs` (`id`, `employer_id` → `users.id`, `title` ≤ 120, `company_name` ≤ 100, `description` ≤ 5000, `location` ≤ 100, `work_mode`, `employment_type`, `status` default `Published`, `created_at`, `updated_at`) with check constraints for the three enumerations and indexes `ix_jobs_status_created_at` (public search order) and `ix_jobs_employer_id_created_at` (employer list). |
+| `b5d8e3f0a2c6` | `applications` | Table `applications` (`id`, `job_id` → `jobs.id`, `candidate_id` → `users.id`, `cover_letter` ≤ 1000, `resume_url` ≤ 2048 nullable, `status` default `Submitted` with check constraint `Submitted`/`Reviewed`/`Rejected`, `created_at`, `updated_at`), unique constraint `uq_applications_job_id_candidate_id` (one application per job and candidate) and indexes `ix_applications_candidate_id_created_at` (candidate list) and `ix_applications_job_id_created_at` (applicant list). |
 
-The `applications` table is added by M4. Jobs are never deleted (SRS); the foreign key
-to `users` therefore has no cascading delete.
+Jobs and users are never deleted (SRS), so no foreign key has a cascading delete: the
+database refuses to delete a user or job that is still referenced, and applications are
+never lost through their job.
 
 ## Health endpoint
 
@@ -289,8 +297,9 @@ and ownership in their own service layer.
 - **Route guard:** `RequireAuth` (`src/auth/RequireAuth.tsx`) protects pages: guests are
   redirected to `/login` and returned to the requested page after logging in; accounts
   with a role that is not allowed see an "Access denied" page. The employer pages
-  (`/employer/jobs`, `/employer/jobs/new`, `/employer/jobs/<id>/edit`) are restricted to
-  employers. The guard only shapes the interface — the backend authorizes every request.
+  (`/employer/jobs`, `/employer/jobs/new`, `/employer/jobs/<id>/edit`,
+  `/employer/jobs/<id>/applications`) are restricted to employers and `/applications` to
+  candidates. The guard only shapes the interface — the backend authorizes every request.
 
 ## Job postings and search
 
@@ -358,6 +367,66 @@ while the data is unchanged. Invalid values (e.g. `page=0`, `page_size=101`,
 with the correct `total`. `GET /api/employer/jobs` uses the same pagination and order.
 The order is fixed by the SRS ("newest first"), so there is no sort parameter.
 
+## Applications and review
+
+Implemented by the `applications` module (`backend/applications/`).
+
+| Method | Path | Auth | Success | Errors |
+| --- | --- | --- | --- | --- |
+| `POST` | `/api/jobs/{id}/applications` | Bearer, Candidate | `201` application | `401`, `403` not a candidate, `404` job missing, `409` job closed or already applied, `422` invalid input |
+| `GET` | `/api/me/applications` | Bearer, Candidate | `200` page of own applications with `job_title`, `company_name`, `job_status` | `401`, `403` not a candidate, `422` invalid pagination value or `job_id` |
+| `GET` | `/api/jobs/{id}/applications` | Bearer, owning Employer | `200` page of the job's applications with `candidate_email` | `401`, `403` not an employer or not the owner, `404` job missing, `422` invalid pagination value |
+| `PATCH` | `/api/applications/{id}/status` | Bearer, owning Employer | `200` application | `401`, `403` not an employer or not the job's owner, `404` application missing, `422` invalid status |
+
+```text
+POST /api/jobs/7/applications   Authorization: Bearer <candidate token>
+     {"cover_letter": "I have built and operated APIs for five years ...",
+      "resume_url": "https://example.com/cv.pdf"}
+→ 201 {"id": 12, "job_id": 7, "candidate_id": 1, "cover_letter": "...",
+       "resume_url": "https://example.com/cv.pdf", "status": "Submitted",
+       "created_at": "2026-12-24T10:00:00Z", "updated_at": "2026-12-24T10:00:00Z"}
+
+GET   /api/me/applications?page=1&page_size=10
+→ 200 {"items": [{...application, "job_title": "Backend Developer", "company_name": "Acme",
+                  "job_status": "Published"}], "page": 1, "page_size": 10, "total": 1}
+GET   /api/jobs/7/applications       → 200 {"items": [{...application, "candidate_email": "ada@example.com"}], ...}
+PATCH /api/applications/12/status  {"status": "Reviewed"}   → 200 application with "status": "Reviewed"
+```
+
+**Application rules** (backend; the frontend form mirrors the input rules):
+
+- `cover_letter`: 20–1,000 characters after removing surrounding whitespace (which is not
+  stored). `resume_url` is optional: omitted or `null` means none; otherwise it must be an
+  absolute URL starting with `http://` or `https://` with a valid host, without
+  whitespace, at most 2,048 characters. It is stored as given (trimmed), not normalized.
+  An empty string is rejected (send `null`); file uploads are out of scope. The database
+  repeats the length limits and the status enumeration.
+- **Submission:** only candidates apply (employers get 403), only for published jobs: an
+  existing closed job answers **409**, a missing job 404. The initial status is always
+  `Submitted`; `id`, `job_id`, `candidate_id`, `status` and timestamps in the body are
+  ignored. The application is stored in PostgreSQL in the same transaction as the checks.
+- **Duplicates:** one application per job and candidate. The service answers 409 when the
+  candidate already applied (also after a rejection), and the database enforces it with
+  the unique constraint; if two simultaneous requests pass the check, the second insert
+  fails on the constraint and is answered with 409 as well.
+- **Candidate tracking:** `GET /api/me/applications` lists only the caller's
+  applications, newest first by submission time (`id` as tie-breaker), paginated like the
+  job lists. Besides the SRS field `job_title` it includes `company_name` and
+  `job_status`, so the candidate sees when a job has closed. The optional `job_id` filter
+  returns the application for one job (used by the job details page).
+- **Employer review:** only the employer who owns the job can list its applications and
+  change their statuses; other employers get 403, candidates (also for their own
+  applications) 403. Any of `Submitted`, `Reviewed` and `Rejected` can be set from any
+  status (the SRS defines no workflow); `updated_at` changes. Only the status can be
+  changed — other fields in the body are ignored — and applications cannot be withdrawn
+  or deleted (not in the SRS).
+- **Retention:** closing a job does not touch its applications. They stay in the
+  candidate's list (with `job_status: "Closed"`) and in the employer's applicant list, and
+  their status can still be updated. Reopening the job accepts new applications again.
+- **Order of checks:** role, existence, ownership and state checks run in request
+  dependencies before the body is validated, as for jobs: submission 401 → 403 → 404 →
+  409 → 422; status update 401 → 403 (role) → 404 → 403 (owner) → 422.
+
 ## Backend architecture
 
 One FastAPI process, deployed as one unit, organized first by business area.
@@ -385,18 +454,26 @@ One FastAPI process, deployed as one unit, organized first by business area.
 - **Data ownership:** a table is read and written only by its owning module; cross-module
   data is obtained through public interfaces. Foreign keys across module tables are the only
   database-level dependency.
-- **Dependencies:** must be acyclic. Current: `jobs → identity` (through
-  `identity.public`: the authenticated `User` and its `Role`). Planned for M4:
-  `applications → jobs`, `applications → identity`. `identity` depends on no module. The
-  composition root registers `identity.public.router` and `jobs.public.router`.
+- **Dependencies:** must be acyclic. Current: `jobs → identity` (the authenticated
+  `User` and its `Role`), `applications → identity` (the authenticated user, applicant
+  email addresses) and `applications → jobs` (job lookups), all through the public
+  interfaces. `identity` depends on no module, and no module depends on `applications`.
+  The composition root registers the three module routers.
 - **Public interface of `identity`** (`identity/public.py`): `User` and `Role` (plain
   data types without credentials), `CurrentUser` (request dependency that authenticates
   the bearer token and yields the `User`, or responds 401), `OptionalCurrentUser` (the
-  `User`, or `None` without an `Authorization` header; 401 for an invalid token) and
-  `router`.
+  `User`, or `None` without an `Authorization` header; 401 for an invalid token),
+  `UserDirectory` (looks up users by id in one query, e.g. applicant email addresses)
+  and `router`.
 - **Public interface of `jobs`** (`jobs/public.py`): `Job` (plain, frozen data type),
-  `JobStatus`, `WorkMode`, `EmploymentType` and `router`. Job lookups for the
-  `applications` module are added to this interface in M4.
+  `JobStatus`, `WorkMode`, `EmploymentType`, `JobDirectory` (looks up one job, raising
+  `JobNotFoundError`, or several jobs in one query, whatever their status) and `router`.
+- **Public interface of `applications`** (`applications/public.py`): `ApplicationStatus`
+  and `router`.
+- **Cross-module reads:** `applications` never queries the `jobs` or `users` tables. The
+  directories take the caller's database session, so a submission checks the job and
+  stores the application in one transaction, and lists fetch the jobs or users of a whole
+  page with one query each (no per-row lookups and no joins across module tables).
 - **Shared pagination** (`shared/pagination.py`): `page`/`page_size` query parameters
   (validated), the `{items, page, page_size, total}` response shape and a helper that
   counts and fetches one page of a query. It contains no business rules and is reused by
@@ -413,23 +490,26 @@ web-framework imports in the service layer.
 
 - **Structure:** route table in `src/app/routes.tsx`; route-level components in
   `src/pages/`; reusable components grouped by purpose in `src/components/`
-  (`layout`, `ui`, `forms`, `feedback`, `navigation`, `lists`, `jobs`, `status`,
-  `brand`); hooks in `src/hooks/`; job feature logic in `src/jobs/`; helpers in
-  `src/utils/`; shared types in `src/types/`.
+  (`layout`, `ui`, `forms`, `feedback`, `navigation`, `lists`, `jobs`, `applications`,
+  `status`, `brand`); hooks in `src/hooks/`; feature logic in `src/jobs/` and
+  `src/applications/`; helpers in `src/utils/`; shared types in `src/types/`.
 - **Pages:**
 
   | Path | Page | Access |
   | --- | --- | --- |
-  | `/` | Home: introduction, "Browse jobs" (and for employers "Post a job", "Manage my jobs"), service status | everyone |
+  | `/` | Home: introduction, "Browse jobs" (and "My applications" for candidates, "Post a job" and "Manage my jobs" for employers), service status | everyone |
   | `/jobs` | Job search: keywords, location, work mode and employment type; result cards; pagination | everyone |
-  | `/jobs/<id>` | Job details: full description, summary; for the owning employer the status and "Edit job" | everyone (closed jobs: owner only) |
-  | `/employer/jobs` | "My jobs": own jobs with status, Edit, Close/Reopen, pagination, "Post a job" | employers |
+  | `/jobs/<id>` | Job details: full description, summary, applying (see below); for the owning employer the status, "View applicants" and "Edit job" | everyone (closed jobs: owner only) |
+  | `/applications` | "My applications" (candidate applications dashboard): job, company, submission date, status, closed jobs, cover letter and résumé link sent; pagination | candidates |
+  | `/employer/jobs` | "My jobs": own jobs with status, Applicants, Edit, Close/Reopen, pagination, "Post a job" | employers |
   | `/employer/jobs/new` | "Post a job" form | employers |
   | `/employer/jobs/<id>/edit` | "Edit job" form including the status (close/reopen) | owning employer |
+  | `/employer/jobs/<id>/applications` | Applicants of one job: email, dates, full cover letter, résumé link, status with "Update status"; pagination | owning employer |
   | `/login`, `/register` | Login and registration | everyone |
 
-  The header's main navigation offers "Find jobs" to everyone and "My jobs" to
-  employers; the current section is marked with `aria-current`.
+  The header's main navigation offers "Find jobs" to everyone, "My applications" to
+  candidates and "My jobs" to employers; the current section is marked with
+  `aria-current`.
 - **Job search:** the search is part of the URL (`/jobs?q=python&work_mode=Remote&page=2`,
   same parameter names as the API), so searches can be bookmarked, shared and followed
   with the browser's back and forward buttons; invalid parameters are replaced by their
@@ -449,6 +529,37 @@ web-framework imports in the service layer.
   changed fields (no request when nothing changed). After saving, the dashboard confirms
   the action with a notice. The frontend checks ownership only to explain early that a
   job belongs to another employer; the backend enforces it.
+- **Applying (job details page):** a panel next to the job adapts to the viewer. Guests
+  get "Log in to apply" and "Create an account" (both return to the job afterwards).
+  Candidates get the application form — cover letter with a character counter and the
+  allowed length as a hint, optional résumé URL (`type="url"`) — validated before sending
+  with the backend's rules; server validation errors appear on the fields and refusals
+  such as "This job is closed and no longer accepts applications." above them, keeping
+  what was typed. A candidate who already applied sees the date and status of the
+  application instead of the form (checked with `GET /api/me/applications?job_id=…`);
+  after submitting, the confirmation replaces the form and receives focus. Other
+  employers are told that only candidate accounts apply.
+- **Candidate dashboard (`/applications`):** each application shows the job title
+  (linked while the job is published; the job page then leads back to the list), the
+  company, the submission date (and the date of the last status change), the status as a
+  badge with a sentence explaining it, a notice when the job has been closed, and in a
+  disclosure (`<details>`) the cover letter and résumé link that were sent. Loading,
+  error with retry, empty ("Browse jobs") and pagination states come from the shared
+  `PagedListSection`.
+- **Applicants list (`/employer/jobs/<id>/applications`):** reached from "Applicants" in
+  the dashboard and "View applicants" on the job page. The header names the job, its
+  company, location and status; a closed job shows that it no longer accepts applications
+  but stays reviewable. Each application shows the applicant's email, the dates, the full
+  cover letter (line breaks kept) and the résumé link, and a "Change status" select with
+  "Update status". The update changes the item in place, keeps focus on the button and is
+  announced in a live region; an unchanged status sends no request; a failure is shown
+  next to the application. Missing jobs show "Job not found" and other employers' jobs
+  "Access denied" (decided by the API's 404/403).
+- **Status badges and links:** the shared `StatusBadge` shows job and application
+  statuses as text with a screen-reader prefix ("Application status: Reviewed"); colour
+  and marker shape (filled, hollow, square) only reinforce the text. Résumé links are
+  rendered only for `http(s)` addresses, open in a new tab with
+  `rel="noopener noreferrer"`, and say so in their accessible name and with an icon.
 - **Service status (health workflow):** the home page shows the current result of
   `GET /api/health` in a "Service status" panel: an overall summary ("All systems
   operational", "Database unavailable", "Service unavailable" or "Status unknown"), the
@@ -489,8 +600,8 @@ web-framework imports in the service layer.
   reduced-motion support and WCAG AA colour contrast (text pairs ≥ 6:1).
 - **API access:** the frontend calls relative `/api/...` URLs. nginx (container) and the
   Vite dev server (local) proxy them to the backend, so no CORS configuration is needed.
-- **Additional libraries:** `react-router` (routing). No libraries were added for M2 or
-  M3 (state uses React context and hooks; forms, data loading and API access are small
+- **Additional libraries:** `react-router` (routing). No libraries were added for M2, M3
+  or M4 (state uses React context and hooks; forms, data loading and API access are small
   in-house modules).
   Development only: Vitest, Testing Library, jsdom, `axe-core` (automated accessibility
   audits in tests), ESLint plugins (`typescript-eslint`, `eslint-plugin-jsx-a11y-x`,
@@ -543,7 +654,16 @@ missing and out-of-range identifiers, the employer list, database constraints, a
 public search (published only, newest first by creation time, `q` on title or company,
 location and enumeration filters combined, case-insensitivity, literal `%`/`_`, default
 and custom page sizes, no gaps or duplicates across pages, pages beyond the last one,
-invalid parameters) and job-details visibility.
+invalid parameters) and job-details visibility. For applications they cover submission
+(stored fields, optional and `null` résumé URL, trimming, cover-letter length boundaries,
+18 invalid résumé URLs including `javascript:` and `data:` schemes, no input echo,
+server-controlled fields), duplicate prevention (service check, unique constraint and a
+simulated concurrent insert), closed, reopened and missing jobs, role checks before body
+validation, the candidate list (own applications only, job title and status, newest
+first, pagination, `job_id` filter), the applicant list and status updates (owner only,
+every status, `updated_at`, other fields unchanged, invalid statuses, missing
+applications), retention after closing a job, the foreign keys, and the complete
+evaluation scenario (publish, search, apply, duplicate, review, track, close).
 
 Or in Docker, without a local Python installation:
 
@@ -570,8 +690,9 @@ scripts/check-db-recovery.sh        # health 200 -> 503 (db stopped) -> 200 (db 
 ```
 
 Frontend tests run the real pages, router and API client against an in-memory fake of
-the backend (`src/test/fakeBackend.ts`: health, account and job endpoints with the API's
-status codes, filters, ordering and pagination, and a switchable database outage),
+the backend (`src/test/fakeBackend.ts`: health, account, job and application endpoints
+with the API's status codes, check order, filters, ordering and pagination, and a
+switchable database outage),
 installed as `fetch` before every test so that no test reaches the network. They cover
 the service status (healthy, database unavailable, backend unreachable, unexpected
 response, periodic and manual re-checks), and registration and login (success,
@@ -581,8 +702,13 @@ and back, wrong role, login required again after logout), the job search (filter
 state, history, pagination, focus, empty and error states), job details (visibility of
 closed jobs, owner actions, not found), the employer dashboard (own jobs, close/reopen,
 errors, pagination, access for guests and candidates, session ending on 401), the
-create and edit forms (validation, server errors, changed fields only, ownership) and
-axe-core audits of the pages.
+create and edit forms (validation, server errors, changed fields only, ownership),
+applying (guest, candidate, other employer and owner views, validation, server errors,
+closed job, existing application, retry), the candidate dashboard (own applications,
+closed jobs, sent details, pagination, empty and error states, access) and the
+applicants list (details, résumé links, every status change, unchanged status, errors,
+closed jobs, pagination, empty state, not found, other employers, candidates, session
+ending on 401) and axe-core audits of the pages.
 
 The repeatable frontend smoke-test procedure (automated and manual steps, including
 keyboard, screen-reader and responsive checks) is described in
@@ -627,19 +753,33 @@ keyboard, screen-reader and responsive checks) is described in
 | Partial `PATCH` with `null` and empty bodies rejected | Makes every update explicit and keeps required fields non-null. |
 | Search state in the URL with API parameter names | Shareable, bookmarkable searches and working back/forward navigation. |
 | `useApiResource` hook (`AbortController`, keyed requests) instead of a data-fetching library | Covers the needed cases (cancel outdated requests, keep previous page, retry, local update) without a dependency. |
+| `JobDirectory` and `UserDirectory` in the public interfaces, sharing the request's session | `applications` reads jobs and users without touching their tables; one transaction per request; one batched query per page instead of per-row lookups or cross-module joins. |
+| Duplicate prevention in the service **and** a unique constraint, with the constraint violation mapped to 409 | The service gives the clear message; the database guarantees uniqueness under concurrent requests. |
+| Submission to a closed job: 409, also when the job is hidden from the public | The SRS specifies 409 for an existing closed job; 404 remains for jobs that do not exist. |
+| `resume_url` validated with Pydantic's `HttpUrl`, an explicit `http://`/`https://` prefix and no whitespace, stored as given | Only absolute web links are accepted (no `javascript:` or relative forms that a browser would resolve against the page); storing the input unchanged avoids surprising normalizations such as an added trailing slash. |
+| No restrictions between statuses | The SRS lists the three statuses without a workflow; employers can correct a status. |
+| Candidate list extended with `company_name` and `job_status`, plus a `job_id` filter | The dashboard shows the company and closed jobs without extra requests; the job page checks for an existing application with one small request. The SRS permits additional fields. |
+| Applicants page loads the job and its applications in parallel and lets the API decide 403/404 | Fast page load; the backend stays authoritative for ownership. |
+| Shared `StatusBadge` and `Panel` components | Job and application statuses and the cards of the job page look and behave alike (UI-02). |
+| Document title set in a layout effect | The title changes in the same commit as the page content (also removes a timing dependence in tests). |
 
 ## Known limitations
 
-- **Scope at M3:** applications (submission, candidate dashboard, applicant lists and
-  status updates) follow in M4; job pages therefore offer no "Apply" action yet.
+- **Applications** cannot be edited, withdrawn or deleted by candidates, and status
+  changes are not notified to candidates (messaging and notifications are excluded by the
+  SRS); candidates see the new status in their dashboard.
+- **Résumé links** are checked for their form only, not for reachability or content.
+- The applicant list shows applicants' email addresses but offers no `mailto:` links or
+  other contact features (out of scope).
 - **Search** uses substring matching (`ILIKE`) without full-text ranking, stemming or
   typo tolerance; on very large datasets a trigram or full-text index would be needed.
   Results are always ordered newest first (no other sort orders, as specified).
-- **Pagination** uses `OFFSET`; if jobs are published or closed between two page
-  requests, a record can move between pages (the SRS requires stability only for
-  unchanged data).
-- If the API rejects the access token while an employer fills in a job form, the session
-  ends and the entered data is lost (the login page explains why).
+- **Pagination** uses `OFFSET`; if jobs are published or closed, or applications
+  submitted, between two page requests, a record can move between pages (the SRS
+  requires stability only for unchanged data).
+- If the API rejects the access token while an employer fills in a job form or a
+  candidate writes a cover letter, the session ends and the entered text is lost (the
+  login page explains why).
 - **Logout is client-side only** (as specified): a token copied before logout remains
   valid until it expires (default 60 minutes). There is no token revocation.
 - **No login rate limiting or account lockout**; Argon2id makes each guess expensive, but

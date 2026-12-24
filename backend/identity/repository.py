@@ -1,5 +1,7 @@
 """Data access for user accounts (data-access layer, internal)."""
 
+from collections.abc import Collection
+
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -26,6 +28,13 @@ class UserRepository:
     def get_by_id(self, user_id: int) -> User | None:
         record = self._session.get(UserRecord, user_id)
         return _to_user(record) if record else None
+
+    def get_many(self, user_ids: Collection[int]) -> dict[int, User]:
+        """The existing accounts among ``user_ids``, by id (one query)."""
+        if not user_ids:
+            return {}
+        records = self._session.scalars(select(UserRecord).where(UserRecord.id.in_(set(user_ids))))
+        return {record.id: _to_user(record) for record in records}
 
     def get_credentials_by_email(self, email: str) -> StoredCredentials | None:
         """Look up an account by email address, ignoring letter case."""

@@ -18,11 +18,11 @@ docker compose ps                 # db, backend and frontend must be "healthy"
 scripts/smoke-test.sh
 ```
 
-Expected output: 37 `PASS` lines and `All smoke checks passed.` (exit code 0).
-The account checks create three new accounts with unique addresses
-(`smoke-<timestamp>-<n>@example.com`) and the job checks one job posting titled
-`Smoke Engineer <timestamp>-<pid>` (closed again at the end) on every run, so the script
-can be repeated.
+Expected output: 60 `PASS` lines and `All smoke checks passed.` (exit code 0).
+Every run creates four new accounts with unique addresses
+(`smoke-<timestamp>-<n>@example.com`), two job postings titled
+`Smoke Engineer <timestamp>-<pid>` and `Smoke Applications <timestamp>-<pid>` (both
+closed by the end) and one application, so the script can be repeated.
 
 | Check | Request | Expected |
 | --- | --- | --- |
@@ -58,6 +58,25 @@ can be repeated.
 | Closed job in search / details | `GET :8080/api/jobs?q=…`, `GET :8080/api/jobs/<id>` | `"total":0`; 404 |
 | Employer job list | `GET :8080/api/employer/jobs` (owner) | 200, includes the closed job |
 | Employer job list as candidate | `GET :8080/api/employer/jobs` | 403 |
+| Candidate applications page | `GET :8080/applications` | 200, application HTML |
+| Second job for the application checks | `POST :8080/api/jobs` (employer) | 201, `"status":"Published"` |
+| Apply without token / as employer | `POST :8080/api/jobs/<id>/applications` | 401 / 403 |
+| Apply with a 9-character cover letter | `POST :8080/api/jobs/<id>/applications` | 422, error on `cover_letter`, input not echoed |
+| Apply with `resume_url` `javascript:alert(1)` | `POST :8080/api/jobs/<id>/applications` | 422, error on `resume_url` |
+| Apply as candidate | `POST :8080/api/jobs/<id>/applications` | 201, `"status":"Submitted"` |
+| Duplicate application | `POST :8080/api/jobs/<id>/applications` (same candidate) | 409 |
+| Candidate's applications | `GET :8080/api/me/applications` | 200, includes `"job_title"` of the job |
+| Candidate list as employer | `GET :8080/api/me/applications` | 403 |
+| Applicants of the job (owner) | `GET :8080/api/jobs/<id>/applications` | 200, `"candidate_email"` of the candidate |
+| Applicants as another employer / as candidate | `GET :8080/api/jobs/<id>/applications` | 403 (no email in the body) / 403 |
+| Status change by the candidate / another employer | `PATCH :8080/api/applications/<id>/status` | 403 |
+| Invalid status `Accepted` | `PATCH :8080/api/applications/<id>/status` | 422 |
+| Mark as Reviewed (owner) | `PATCH :8080/api/applications/<id>/status` | 200, `"status":"Reviewed"` |
+| Candidate sees the new status | `GET :8080/api/me/applications?job_id=<id>` | 200, `"status":"Reviewed"` |
+| Close the job (owner) | `PATCH :8080/api/jobs/<id>` `{"status":"Closed"}` | 200 |
+| Second candidate logs in and applies to the closed job | `POST :8080/api/jobs/<id>/applications` | 200 login; 409 |
+| Application kept after closing | `GET :8080/api/me/applications?job_id=<id>` | 200, `"job_status":"Closed"` |
+| Applicants kept after closing | `GET :8080/api/jobs/<id>/applications` (owner) | 200, `"total":1` |
 
 ## 3. Database outage and recovery
 
@@ -81,6 +100,7 @@ moment."; after `docker compose start db` the login works again.
 ## 4. Persistence across restarts
 
 1. Register an account (browser or `scripts/smoke-test.sh`) and note its email address.
+   For applications, also note a candidate who has applied (step AP2 below).
 2. Restart and recreate the services, keeping the volume:
 
    ```bash
@@ -91,7 +111,8 @@ moment."; after `docker compose start db` the login works again.
 3. Log in with the noted account (step A4 below, or the `curl` command below).
 
 Expected: the stack becomes healthy again each time, and the account still exists and can
-log in. (Access tokens issued before a restart remain valid because they are signed with
+log in. The candidate's application is still listed under "My applications" (and by
+`GET /api/me/applications`) with its status, and in the employer's applicant list. (Access tokens issued before a restart remain valid because they are signed with
 the configured `ACCESS_TOKEN_SECRET`; the SRS does not require this.)
 
 ```bash
@@ -178,10 +199,39 @@ titles, companies, locations, work modes and employment types (or create them wi
 | J21 | With a screen reader, run a search and change the page; close a job on "My jobs". | The result summary ("Showing …") is announced after each search; page links are announced as "Page 2", the current one as "current page"; the status change message is announced. Status badges are read as "Status: Published/Closed". |
 | J22 | While the stack runs, stop the database (`docker compose stop db`) and run a search; start it again and choose "Try again". | An error message ("JobBoard is temporarily unavailable…") with "Try again" instead of results; after the restart the results are shown. |
 
+### Applications and review (M4)
+
+Preparation: employer E1 with at least one published job (J), a second employer E2 and
+two candidate accounts (C1, C2) from the steps above.
+
+| # | Step | Expected result |
+| --- | --- | --- |
+| AP1 | As a guest, open J's details page. | Next to the description: "Apply for this job" with "Log in to apply" and "Create an account". |
+| AP2 | Choose "Log in to apply" and log in as C1. | Back on J's page with the application form: "Cover letter" (hint with 20–1,000 characters, counter "0 / 1,000 characters") and "Résumé URL (optional)". The header shows "My applications". |
+| AP3 | Submit the empty form; then enter a 10-character cover letter and `example.com/cv`. | "Write a cover letter." (focus on the cover letter); then "Cover letter must be at least 20 characters." and "Enter a valid web address starting with http:// or https://, or leave this field empty."; no request is sent. |
+| AP4 | Enter a valid cover letter (with a line break) and `https://example.com/cv.pdf`; choose "Submit application". | The button shows "Submitting application…"; the panel changes to "Your application" with "Your application has been submitted. …" (focused), the date and the badge "Submitted" with "Waiting for the employer to review your application.". |
+| AP5 | Reload J's page. | Still "Your application" with "You have already applied for this job."; no form. (`POST /api/jobs/<id>/applications` again with C1's token returns 409.) |
+| AP6 | Open "My applications" in the header. | Tab title "My applications · JobBoard"; the application with the job title (link), company, "Applied <date>", the status badge and its explanation; "Your cover letter and résumé" reveals the text with its line breaks and the résumé link (opens in a new tab). |
+| AP7 | Log in as E1, open "My jobs" and choose "Applicants" on J (or "View applicants" on J's details page). | "Applicants for “J”" with company, location and status; C1's email, "Applied <date>", the full cover letter, the résumé link and "Change status" set to "Submitted". |
+| AP8 | Choose "Reviewed" and "Update status". | The button shows "Updating…"; the badge changes to "Reviewed", "status updated <date>" appears, the message "The application from <C1> is now marked as Reviewed." is shown and focus stays on the button. Choosing "Update status" again without a change shows "… is already marked as Reviewed.". |
+| AP9 | Log in as C1 and open "My applications". | The status is "Reviewed" with "The employer has reviewed your application.". |
+| AP10 | Log in as E2 and open `/employer/jobs/<J id>/applications`; log in as C1 and open the same URL. | E2: "Access denied" with "You can only review applications for job postings that were created with your employer account."; C1: "Access denied" (employer accounts only). Neither sees C1's application. |
+| AP11 | As E2, open J's details page. | "Only candidate accounts can apply for jobs. …"; no form. |
+| AP12 | As E1, close J on "My jobs"; then open J's applicants. | The applicants page shows "This job is closed and no longer accepts applications. You can still review the applications it received." and C1's application; its status can still be changed. |
+| AP13 | Log in as C1 and open "My applications". | The application is still listed with "This job has been closed by the employer."; the title is no longer a link. |
+| AP14 | Log in as C2 and open J's URL; then send `POST /api/jobs/<J id>/applications` with C2's token. | "Job not found" (closed jobs are not public); the API returns 409 ("This job is closed and no longer accepts applications."). If J is reopened, C2 can apply again. |
+| AP15 | With E1, close a job while C2 has its details page and application form open; then submit the form as C2. | "This job is closed and no longer accepts applications." above the form; the typed text is kept. |
+| AP16 | As a new candidate, open "My applications"; as E1, open the applicants of a job without applications. | "You have not applied for any jobs yet" with "Browse jobs"; "No applications yet". |
+| AP17 | Create eleven or more applications for one job (several candidates) and page through the applicants and "My applications". | Ten per page, newest first, no duplicates; focus moves to the list heading after a page change. |
+| AP18 | Complete AP2–AP4, AP6 and AP7–AP8 with the keyboard only. | All controls (form fields, submit, disclosure, status select, Update status, page links) are reachable in a logical order with a visible focus outline; the disclosure opens with <kbd>Enter</kbd>/<kbd>Space</kbd>. |
+| AP19 | Check J's details page (guest, C1 before and after applying), "My applications" and the applicants page at 320, 375, 768 and 1280 px, also with a 1,000-character cover letter and a long résumé URL. | No horizontal page scrolling or overlapping; the application panel moves below the description on narrow screens; long cover letters and URLs wrap; the status select and button stack on phones. |
+| AP20 | With a screen reader, submit an invalid application, then a valid one; change a status on the applicants page. | Field errors are announced with their fields; the confirmation is read when it receives focus; badges are read as "Application status: …"; the résumé link is announced as "… (opens in a new tab)"; the status change message is announced. |
+
 Protected pages: opening one as a guest must redirect to the login page with "Please
 log in to continue." and return to that page after logging in, and after logging out the
-page must require a new login (J2; automated in `frontend/src/auth/RequireAuth.test.tsx`
-and `frontend/src/pages/employer/EmployerJobsPage.test.tsx`).
+page must require a new login (J2; automated in `frontend/src/auth/RequireAuth.test.tsx`,
+`frontend/src/pages/employer/EmployerJobsPage.test.tsx` and
+`frontend/src/pages/candidate/MyApplicationsPage.test.tsx`).
 
 Record the date, commit, browser and the result of each step when the procedure is run
 for an evaluation.
