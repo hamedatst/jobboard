@@ -1,0 +1,237 @@
+# Smoke-test procedure
+
+A repeatable procedure for checking a locally started JobBoard stack (NFR-05, UI-13).
+It is extended in each milestone as new workflows are added.
+
+## 1. Start from a clean state
+
+```bash
+cp .env.example .env              # once; set POSTGRES_PASSWORD and ACCESS_TOKEN_SECRET
+docker compose down -v            # optional: start with an empty database
+docker compose up -d --build --wait
+docker compose ps                 # db, backend and frontend must be "healthy"
+```
+
+## 2. Automated HTTP checks
+
+```bash
+scripts/smoke-test.sh
+```
+
+Expected output: 60 `PASS` lines and `All smoke checks passed.` (exit code 0).
+Every run creates four new accounts with unique addresses
+(`smoke-<timestamp>-<n>@example.com`), two job postings titled
+`Smoke Engineer <timestamp>-<pid>` and `Smoke Applications <timestamp>-<pid>` (both
+closed by the end) and one application, so the script can be repeated.
+
+| Check | Request | Expected |
+| --- | --- | --- |
+| Backend health | `GET :8000/api/health` | 200, `"status":"ok"` |
+| Frontend shell | `GET :8080/` | 200, HTML containing `<div id="root"></div>` |
+| API proxy | `GET :8080/api/health` | 200, `"database":"ok"` |
+| SPA fallback | `GET :8080/a/client/side/route` | 200, application HTML |
+| API 404 through proxy | `GET :8080/api/does-not-exist` | 404 |
+| Register candidate | `POST :8080/api/auth/register` | 201, `"role":"Candidate"`, no `password` in the body |
+| Register employer | `POST :8080/api/auth/register` | 201, `"role":"Employer"` |
+| Duplicate email (other letter case) | `POST :8080/api/auth/register` | 409 |
+| Password shorter than 8 characters | `POST :8080/api/auth/register` | 422, error on `password` |
+| Unknown role | `POST :8080/api/auth/register` | 422, error on `role` |
+| Wrong password | `POST :8080/api/auth/login` | 401 |
+| Login (email in upper case) | `POST :8080/api/auth/login` | 200, `access_token` |
+| Current user | `GET :8080/api/auth/me` with the token | 200, the registered email |
+| No token | `GET :8080/api/auth/me` | 401 |
+| Tampered token | `GET :8080/api/auth/me` with a modified token | 401 |
+| Job search page | `GET :8080/jobs` | 200, application HTML |
+| Employer and second employer log in | `POST :8080/api/auth/login` | 200, `access_token` |
+| Create job without token | `POST :8080/api/jobs` | 401 |
+| Create job as candidate | `POST :8080/api/jobs` | 403 |
+| Create job with a 2-character title | `POST :8080/api/jobs` | 422, error on `title` |
+| Create job as employer | `POST :8080/api/jobs` | 201, `"status":"Published"` |
+| Search (upper-case text, location, work mode, employment type) | `GET :8080/api/jobs?q=…&location=berlin&work_mode=Remote&employment_type=Full-time` | 200, the new job |
+| Search with a non-matching filter | `GET :8080/api/jobs?q=…&work_mode=On-site` | 200, `"total":0` |
+| Default pagination | `GET :8080/api/jobs` | 200, `"page":1,"page_size":10` |
+| Invalid page / page size | `GET :8080/api/jobs?page=0`, `?page_size=0` | 422 |
+| Job details | `GET :8080/api/jobs/<id>` | 200, full description |
+| Update by another employer / a candidate | `PATCH :8080/api/jobs/<id>` | 403 |
+| Invalid update | `PATCH :8080/api/jobs/<id>` `{"title":"x"}` | 422 |
+| Edit and close by the owner | `PATCH :8080/api/jobs/<id>` | 200, new location; then `"status":"Closed"` |
+| Closed job in search / details | `GET :8080/api/jobs?q=…`, `GET :8080/api/jobs/<id>` | `"total":0`; 404 |
+| Employer job list | `GET :8080/api/employer/jobs` (owner) | 200, includes the closed job |
+| Employer job list as candidate | `GET :8080/api/employer/jobs` | 403 |
+| Candidate applications page | `GET :8080/applications` | 200, application HTML |
+| Second job for the application checks | `POST :8080/api/jobs` (employer) | 201, `"status":"Published"` |
+| Apply without token / as employer | `POST :8080/api/jobs/<id>/applications` | 401 / 403 |
+| Apply with a 9-character cover letter | `POST :8080/api/jobs/<id>/applications` | 422, error on `cover_letter`, input not echoed |
+| Apply with `resume_url` `javascript:alert(1)` | `POST :8080/api/jobs/<id>/applications` | 422, error on `resume_url` |
+| Apply as candidate | `POST :8080/api/jobs/<id>/applications` | 201, `"status":"Submitted"` |
+| Duplicate application | `POST :8080/api/jobs/<id>/applications` (same candidate) | 409 |
+| Candidate's applications | `GET :8080/api/me/applications` | 200, includes `"job_title"` of the job |
+| Candidate list as employer | `GET :8080/api/me/applications` | 403 |
+| Applicants of the job (owner) | `GET :8080/api/jobs/<id>/applications` | 200, `"candidate_email"` of the candidate |
+| Applicants as another employer / as candidate | `GET :8080/api/jobs/<id>/applications` | 403 (no email in the body) / 403 |
+| Status change by the candidate / another employer | `PATCH :8080/api/applications/<id>/status` | 403 |
+| Invalid status `Accepted` | `PATCH :8080/api/applications/<id>/status` | 422 |
+| Mark as Reviewed (owner) | `PATCH :8080/api/applications/<id>/status` | 200, `"status":"Reviewed"` |
+| Candidate sees the new status | `GET :8080/api/me/applications?job_id=<id>` | 200, `"status":"Reviewed"` |
+| Close the job (owner) | `PATCH :8080/api/jobs/<id>` `{"status":"Closed"}` | 200 |
+| Second candidate logs in and applies to the closed job | `POST :8080/api/jobs/<id>/applications` | 200 login; 409 |
+| Application kept after closing | `GET :8080/api/me/applications?job_id=<id>` | 200, `"job_status":"Closed"` |
+| Applicants kept after closing | `GET :8080/api/jobs/<id>/applications` (owner) | 200, `"total":1` |
+
+## 3. Database outage and recovery
+
+```bash
+scripts/check-db-recovery.sh
+```
+
+Expected: health is 200, becomes 503 after `docker compose stop db`, and returns to 200
+after `docker compose start db`, without restarting the backend.
+
+Frontend view of the same outage (steps F11–F12 below): with the home page open, the
+"Service status" panel changes to "Database unavailable" while the database is stopped
+and back to "All systems operational" after it is started (within 30 seconds, or
+immediately with "Check again").
+
+Optional manual addition: while the database is stopped (`docker compose stop db`), a login
+request (see section 4) must return 503 with a generic message and no internal details,
+and the login page must show "JobBoard is temporarily unavailable. Please try again in a
+moment."; after `docker compose start db` the login works again.
+
+## 4. Persistence across restarts
+
+1. Register an account (browser or `scripts/smoke-test.sh`) and note its email address.
+   For applications, also note a candidate who has applied (step AP2 below).
+2. Restart and recreate the services, keeping the volume:
+
+   ```bash
+   docker compose restart backend && docker compose up -d --wait
+   docker compose down && docker compose up -d --wait   # containers recreated, volume kept
+   ```
+
+3. Log in with the noted account (step A4 below, or the `curl` command below).
+
+Expected: the stack becomes healthy again each time, and the account still exists and can
+log in. The candidate's application is still listed under "My applications" (and by
+`GET /api/me/applications`) with its status, and in the employer's applicant list. (Access tokens issued before a restart remain valid because they are signed with
+the configured `ACCESS_TOKEN_SECRET`; the SRS does not require this.)
+
+```bash
+curl -s -X POST http://localhost:8080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"<noted address>","password":"<password>"}'
+```
+
+## 5. Manual frontend checks
+
+Open <http://localhost:8080> in a current browser.
+
+### Application shell (M1)
+
+| # | Step | Expected result |
+| --- | --- | --- |
+| F1 | Load the home page. | Header with the JobBoard logo, introduction heading, footer; tab title "JobBoard". |
+| F2 | Press <kbd>Tab</kbd> once. | "Skip to main content" link appears with a visible focus outline. |
+| F3 | Press <kbd>Enter</kbd> on the skip link, then <kbd>Tab</kbd>. | Focus moves past the header into the main content. |
+| F4 | Visit <http://localhost:8080/does-not-exist>. | "Page not found" page inside the normal header/footer; tab title "Page not found · JobBoard". |
+| F5 | Activate "Go to the home page" with the keyboard. | Home page is shown without a full reload. |
+| F6 | Activate the "JobBoard" logo link in the header. | Navigates to the home page. |
+| F7 | Using the browser's responsive mode, check widths 320, 375, 768 and 1280 px on the home and not-found pages. | No horizontal page scrolling, no overlapping or clipped content, all controls reachable. |
+| F8 | Zoom to 200 %. | Content reflows; text remains readable and nothing is cut off. |
+| F9 | Enable "reduce motion" in the OS. | No animated transitions (e.g. skip link appears instantly). |
+| F10 | With all services healthy, load the home page and look at the "Service status" panel below the introduction. | "All systems operational", "Backend: Available", "Database: Available" (each value with an icon), and "Last checked at <time>". |
+| F11 | Keep the page open, run `docker compose stop db`, then choose "Check again" (or wait up to 30 seconds). | "Database unavailable", "Backend: Available", "Database: Unavailable"; the check time is updated. |
+| F12 | Run `docker compose start db`, then choose "Check again" (or wait up to 30 seconds). | "All systems operational" again, without reloading the page. |
+| F13 | Run `docker compose stop backend`, reload the home page; afterwards `docker compose start backend`. | While stopped: "Service unavailable", "Backend: Unavailable", "Database: Unknown" (no technical error text). After the start and "Check again": "All systems operational". |
+
+### Accounts and access (M2)
+
+Use a new address for each run, e.g. `candidate-<date>@example.com`.
+
+| # | Step | Expected result |
+| --- | --- | --- |
+| A1 | As a guest, look at the header. | "Log in" and "Create account" buttons on the right. |
+| A2 | Choose "Create account" and submit the empty form. | Tab title "Create account · JobBoard". Each field shows a red message with an icon ("Enter your email address.", "Enter a password.", "Choose an account type."); focus moves to the email field. |
+| A3 | Enter `test@example`, a 7-character password and submit. | Messages "Enter a valid email address, …" and "Password must contain at least 8 characters."; each message disappears as soon as the field is corrected. |
+| A4 | Register with a valid address, an 8-character password and "Candidate". | The button shows "Creating account…" with a spinner; then the home page shows "Your account has been created and you are now logged in." and the header shows the address and a "Candidate" badge. |
+| A5 | Choose "Log out". | Home page with the message "You have been logged out."; the header shows "Log in" / "Create account" again. |
+| A6 | "Create account" again with the same address in upper case, role "Employer". | Error on the email field: "An account with this email address already exists."; no account is created. |
+| A7 | Register a second account with the role "Employer". | Logged in; the header shows an "Employer" badge. Log out. |
+| A8 | "Log in" with a wrong password. | Error message "Incorrect email address or password." at the top of the form (focused and announced); the page stays on the login form. |
+| A9 | Use "Show password" / "Hide password", then log in with the correct password. | The password becomes readable and hidden again; after login the message "You are now logged in." and the account appear in the header. |
+| A10 | Reload the page (<kbd>F5</kbd>). | Still logged in (the session is restored from the stored access token). |
+| A11 | Open a second tab of the application, log out in one tab, then switch to the other. | The other tab shows the guest header as well. |
+| A12 | While logged in, open <http://localhost:8080/login>. | Redirected to the home page. |
+| A13 | With `ACCESS_TOKEN_EXPIRE_MINUTES=1` in `.env` (`docker compose up -d --wait` to apply), log in and wait one minute. | The header returns to the guest state; opening "Log in" shows "Your session has ended. Please log in again." Restore the original value afterwards. |
+| A14 | In the browser's developer tools, edit the `jobboard.session` entry in Local Storage (change a character of `accessToken`) and reload. | The session is discarded: guest header; the login page shows "Your session has ended. Please log in again." |
+| A15 | Complete A2–A5 using only the keyboard (<kbd>Tab</kbd>, <kbd>Space</kbd> for the account type, <kbd>Enter</kbd> to submit). | Every control is reachable in a logical order with a visible focus outline; radio cards can be selected with the arrow keys. |
+| A16 | Check the login and registration pages and the header (guest and logged in with a long email address) at 320, 375, 768 and 1280 px. | No horizontal page scrolling; the header wraps onto two lines on narrow screens; long addresses are shortened with "…"; buttons remain fully visible. |
+| A17 | With a screen reader (VoiceOver or NVDA), submit the empty registration form and move through the fields. | The email and password fields announce their label, "required", "invalid" and the error message; the role options are announced as "Candidate"/"Employer" radio buttons in the "Account type" group, with their description and the error message. |
+
+### Job postings and search (M3)
+
+Preparation: two employer accounts (E1, E2) and one candidate account (C) from the steps
+above. Use the "Post a job" form (J3) to create at least twelve jobs as E1 with varied
+titles, companies, locations, work modes and employment types (or create them with
+`curl -X POST :8080/api/jobs` and E1's token), so that pagination appears.
+
+| # | Step | Expected result |
+| --- | --- | --- |
+| J1 | As a guest, open the home page and choose "Browse jobs" (or "Find jobs" in the header). | Page "Find jobs" (tab title "Find jobs · JobBoard"); "Latest jobs" with job cards, newest first; summary "Showing 1–10 of N jobs."; "Find jobs" is marked as the current section. |
+| J2 | As a guest, open <http://localhost:8080/employer/jobs>. | Redirected to "Log in" with "Please log in to continue."; after logging in as E1 the "My jobs" page opens. |
+| J3 | As E1 choose "Post a job" and submit the empty form. | Every field shows an error (with icon); focus moves to "Job title"; nothing is created. The description shows a character counter "0 / 5,000". |
+| J4 | Enter a 2-character title and a 20-character description, then correct them; complete the form (choose a work mode and an employment type) and choose "Publish job". | Length messages appear and disappear as the fields are corrected; after publishing, "My jobs" shows "Your job “…” has been published." (focused) and the job at the top with the badge "Published". |
+| J5 | Open "Find jobs" in the header. | The new job is the first result. |
+| J6 | Search for part of the title in a different letter case; then for part of the company name. | The job is found both times; the URL contains `?q=…`; the heading reads "Search results" and receives focus. |
+| J7 | Combine keywords, location, a work mode and an employment type that match; then change one filter so that it does not match. | Matching jobs only; then "No jobs match your search" with "Clear search and filters", which restores all jobs. |
+| J8 | Without filters, use "Next page", a page number and "Previous page". | Ten jobs per page; no job appears on two pages; the current page number is highlighted; focus moves to the results heading; the summary shows the range (e.g. "Showing 11–20 of 25 jobs."). |
+| J9 | Use the browser's back and forward buttons after J6–J8. | The previous searches and pages are shown again, with the form fields matching the URL. |
+| J10 | Open a job from the results. | Job details: title, company, location, work mode, employment type, the complete description with its line breaks, "Job summary" with the posting date; "Back to search results" returns to the same search. No edit actions for guests. |
+| J11 | As E1 open "My jobs" and choose "Edit" on a job; change the title and the work mode; "Save changes". | Form pre-filled including "Status: Published"; after saving, "Your changes to “…” have been saved." and the updated job in the list. |
+| J12 | On "My jobs", choose "Close" on a job. | The button shows "Closing…", then the badge changes to "Closed", the button to "Reopen" (focus stays on it) and the message "“…” is now closed and hidden from the public job search." appears. |
+| J13 | As a guest, search for the closed job and open its URL (`/jobs/<id>`). | Not in the results; the details page shows "Job not found". |
+| J14 | As E1 open the closed job's details. | Shown with "This job is closed. It is hidden from the public job search…", "Status: Closed" and "Edit job". |
+| J15 | As E1 choose "Reopen" on "My jobs" (or set the status to "Published" in the edit form). | The job is published again and appears in the public search. |
+| J16 | Log in as E2: open "My jobs" and `/employer/jobs/<E1 job id>/edit`. | "My jobs" lists none of E1's jobs; the edit URL shows "This is not your job posting". (`PATCH /api/jobs/<id>` with E2's token returns 403.) |
+| J17 | Log in as C: the header shows no "My jobs"; open `/employer/jobs` and `/employer/jobs/new`. | "Access denied" (only available to Employer accounts). C can browse and open published jobs. |
+| J18 | Open `/jobs?page=999`, `/jobs?work_mode=remote&page=abc`, `/jobs/abc`. | "This page is empty" with a link to the last page; the invalid parameters are removed from the URL and all jobs are shown; "Job not found". |
+| J19 | Complete J3–J4, J6–J8 and J12 with the keyboard only. | All controls (search fields, drop-down lists, radio cards, page links, Edit/Close buttons) are reachable in a logical order with a visible focus outline; the whole job card highlights when its title link has focus. |
+| J20 | Check "Find jobs", a job details page, "My jobs" and the job form at 320, 375, 768 and 1280 px, also with a 120-character title and long words in the description. | No horizontal page scrolling or overlapping; the search form stacks into one column on phones, two on tablets and one row on wide screens; the details summary moves below the description on narrow screens; long text wraps. |
+| J21 | With a screen reader, run a search and change the page; close a job on "My jobs". | The result summary ("Showing …") is announced after each search; page links are announced as "Page 2", the current one as "current page"; the status change message is announced. Status badges are read as "Status: Published/Closed". |
+| J22 | While the stack runs, stop the database (`docker compose stop db`) and run a search; start it again and choose "Try again". | An error message ("JobBoard is temporarily unavailable…") with "Try again" instead of results; after the restart the results are shown. |
+
+### Applications and review (M4)
+
+Preparation: employer E1 with at least one published job (J), a second employer E2 and
+two candidate accounts (C1, C2) from the steps above.
+
+| # | Step | Expected result |
+| --- | --- | --- |
+| AP1 | As a guest, open J's details page. | Next to the description: "Apply for this job" with "Log in to apply" and "Create an account". |
+| AP2 | Choose "Log in to apply" and log in as C1. | Back on J's page with the application form: "Cover letter" (hint with 20–1,000 characters, counter "0 / 1,000 characters") and "Résumé URL (optional)". The header shows "My applications". |
+| AP3 | Submit the empty form; then enter a 10-character cover letter and `example.com/cv`. | "Write a cover letter." (focus on the cover letter); then "Cover letter must be at least 20 characters." and "Enter a valid web address starting with http:// or https://, or leave this field empty."; no request is sent. |
+| AP4 | Enter a valid cover letter (with a line break) and `https://example.com/cv.pdf`; choose "Submit application". | The button shows "Submitting application…"; the panel changes to "Your application" with "Your application has been submitted. …" (focused), the date and the badge "Submitted" with "Waiting for the employer to review your application.". |
+| AP5 | Reload J's page. | Still "Your application" with "You have already applied for this job."; no form. (`POST /api/jobs/<id>/applications` again with C1's token returns 409.) |
+| AP6 | Open "My applications" in the header. | Tab title "My applications · JobBoard"; the application with the job title (link), company, "Applied <date>", the status badge and its explanation; "Your cover letter and résumé" reveals the text with its line breaks and the résumé link (opens in a new tab). |
+| AP7 | Log in as E1, open "My jobs" and choose "Applicants" on J (or "View applicants" on J's details page). | "Applicants for “J”" with company, location and status; C1's email, "Applied <date>", the full cover letter, the résumé link and "Change status" set to "Submitted". |
+| AP8 | Choose "Reviewed" and "Update status". | The button shows "Updating…"; the badge changes to "Reviewed", "status updated <date>" appears, the message "The application from <C1> is now marked as Reviewed." is shown and focus stays on the button. Choosing "Update status" again without a change shows "… is already marked as Reviewed.". |
+| AP9 | Log in as C1 and open "My applications". | The status is "Reviewed" with "The employer has reviewed your application.". |
+| AP10 | Log in as E2 and open `/employer/jobs/<J id>/applications`; log in as C1 and open the same URL. | E2: "Access denied" with "You can only review applications for job postings that were created with your employer account."; C1: "Access denied" (employer accounts only). Neither sees C1's application. |
+| AP11 | As E2, open J's details page. | "Only candidate accounts can apply for jobs. …"; no form. |
+| AP12 | As E1, close J on "My jobs"; then open J's applicants. | The applicants page shows "This job is closed and no longer accepts applications. You can still review the applications it received." and C1's application; its status can still be changed. |
+| AP13 | Log in as C1 and open "My applications". | The application is still listed with "This job has been closed by the employer."; the title is no longer a link. |
+| AP14 | Log in as C2 and open J's URL; then send `POST /api/jobs/<J id>/applications` with C2's token. | "Job not found" (closed jobs are not public); the API returns 409 ("This job is closed and no longer accepts applications."). If J is reopened, C2 can apply again. |
+| AP15 | With E1, close a job while C2 has its details page and application form open; then submit the form as C2. | "This job is closed and no longer accepts applications." above the form; the typed text is kept. |
+| AP16 | As a new candidate, open "My applications"; as E1, open the applicants of a job without applications. | "You have not applied for any jobs yet" with "Browse jobs"; "No applications yet". |
+| AP17 | Create eleven or more applications for one job (several candidates) and page through the applicants and "My applications". | Ten per page, newest first, no duplicates; focus moves to the list heading after a page change. |
+| AP18 | Complete AP2–AP4, AP6 and AP7–AP8 with the keyboard only. | All controls (form fields, submit, disclosure, status select, Update status, page links) are reachable in a logical order with a visible focus outline; the disclosure opens with <kbd>Enter</kbd>/<kbd>Space</kbd>. |
+| AP19 | Check J's details page (guest, C1 before and after applying), "My applications" and the applicants page at 320, 375, 768 and 1280 px, also with a 1,000-character cover letter and a long résumé URL. | No horizontal page scrolling or overlapping; the application panel moves below the description on narrow screens; long cover letters and URLs wrap; the status select and button stack on phones. |
+| AP20 | With a screen reader, submit an invalid application, then a valid one; change a status on the applicants page. | Field errors are announced with their fields; the confirmation is read when it receives focus; badges are read as "Application status: …"; the résumé link is announced as "… (opens in a new tab)"; the status change message is announced. |
+
+Protected pages: opening one as a guest must redirect to the login page with "Please
+log in to continue." and return to that page after logging in, and after logging out the
+page must require a new login (J2; automated in `frontend/src/auth/RequireAuth.test.tsx`,
+`frontend/src/pages/employer/EmployerJobsPage.test.tsx` and
+`frontend/src/pages/candidate/MyApplicationsPage.test.tsx`).
+
+Record the date, commit, browser and the result of each step when the procedure is run
+for an evaluation.

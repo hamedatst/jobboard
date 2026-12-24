@@ -1,7 +1,23 @@
 # Smoke-test procedure
 
 A repeatable procedure for checking a locally started JobBoard stack (NFR-05, UI-13).
-It is extended in each milestone as new workflows are added.
+It was extended in each milestone and consolidated in M5 (integrated functional
+evaluation). Run the sections in order; sections 2–4 are scripted, sections 5 and 6 are
+manual browser checks.
+
+| Section | What | How | Duration (approx.) |
+| --- | --- | --- | --- |
+| 1 | Clean start | Commands | 2–5 min (image build) |
+| 2 | HTTP checks of all endpoints, roles and the proxy | `scripts/smoke-test.sh` (60 checks) | < 1 min |
+| 3 | Database outage and recovery | `scripts/check-db-recovery.sh` (22 checks) | 1–2 min |
+| 4 | Persistence across restarts and container recreation | `scripts/check-persistence.sh` (30 checks) | 1–3 min |
+| 5 | End-to-end workflows in the browser (guest, candidate, employer) | Steps W1–W14 | 10 min |
+| 6 | Detailed page checks per milestone (keyboard, screen reader, responsive) | Steps F, A, J, AP | 45–60 min |
+
+The scripts need `bash`, `curl` and `sed`, run from the repository root against the
+default ports (override with `BACKEND_URL` / `FRONTEND_URL`) and exit with status 1 if a
+check fails. Their shared helpers (`scripts/lib/http.sh`) have an offline self-test that
+needs no running stack: `scripts/lib/test-http.sh`.
 
 ## 1. Start from a clean state
 
@@ -84,44 +100,81 @@ closed by the end) and one application, so the script can be repeated.
 scripts/check-db-recovery.sh
 ```
 
-Expected: health is 200, becomes 503 after `docker compose stop db`, and returns to 200
-after `docker compose start db`, without restarting the backend.
+Expected output: 22 `PASS` lines and `All checks passed.` (exit code 0). The script:
 
-Frontend view of the same outage (steps F11–F12 below): with the home page open, the
-"Service status" panel changes to "Database unavailable" while the database is stopped
-and back to "All systems operational" after it is started (within 30 seconds, or
-immediately with "Check again").
+1. waits for health 200 and creates an employer, a candidate, a job and an application;
+2. runs `docker compose stop db` and expects health 503
+   (`{"status":"unavailable","database":"unavailable"}`), and 503 with the generic message
+   "The service is temporarily unavailable. Please try again shortly." (no driver, host,
+   port or password in the body) for login, job search, the candidate's applications and a
+   new registration;
+3. runs `docker compose start db` and expects, without restarting the backend: health 200,
+   the existing candidate can log in, the job and the application created before the
+   outage are returned unchanged, the registration refused during the outage was not
+   stored (login 401, then registering the address succeeds with 201) and the employer can
+   change the application status. The job is closed at the end.
 
-Optional manual addition: while the database is stopped (`docker compose stop db`), a login
-request (see section 4) must return 503 with a generic message and no internal details,
-and the login page must show "JobBoard is temporarily unavailable. Please try again in a
-moment."; after `docker compose start db` the login works again.
+Each run creates three accounts (`recovery-<timestamp>-<n>@example.com`).
+
+Frontend view of the same outage (steps F11–F12 and J22 below): with the home page open,
+the "Service status" panel changes to "Database unavailable" while the database is
+stopped and back to "All systems operational" after it is started (within 30 seconds, or
+immediately with "Check again"). While the database is stopped, the login page shows
+"JobBoard is temporarily unavailable. Please try again in a moment."; after
+`docker compose start db` the login works again.
 
 ## 4. Persistence across restarts
 
-1. Register an account (browser or `scripts/smoke-test.sh`) and note its email address.
-   For applications, also note a candidate who has applied (step AP2 below).
-2. Restart and recreate the services, keeping the volume:
-
-   ```bash
-   docker compose restart backend && docker compose up -d --wait
-   docker compose down && docker compose up -d --wait   # containers recreated, volume kept
-   ```
-
-3. Log in with the noted account (step A4 below, or the `curl` command below).
-
-Expected: the stack becomes healthy again each time, and the account still exists and can
-log in. The candidate's application is still listed under "My applications" (and by
-`GET /api/me/applications`) with its status, and in the employer's applicant list. (Access tokens issued before a restart remain valid because they are signed with
-the configured `ACCESS_TOKEN_SECRET`; the SRS does not require this.)
-
 ```bash
-curl -s -X POST http://localhost:8080/api/auth/login \
-  -H 'Content-Type: application/json' \
-  -d '{"email":"<noted address>","password":"<password>"}'
+scripts/check-persistence.sh
 ```
 
-## 5. Manual frontend checks
+Expected output: 30 `PASS` lines and `All checks passed.` (exit code 0). The script
+creates an employer, a candidate, a job and an application with the status Reviewed, then
+
+1. runs `docker compose restart backend`, waits for health 200 and checks that both users
+   log in with their passwords, the candidate account, the job (details, search, the
+   employer's list), the application with its status and cover letter, and the applicant
+   list are returned unchanged;
+2. runs `docker compose down` and `docker compose up -d --wait` (all containers recreated,
+   the `postgres-data` volume kept) and repeats the same checks.
+
+The stack is running again when the script ends. It never deletes the volume; do not run
+`docker compose down -v` unless you want to delete all data. (Access tokens issued before
+a restart also remain valid because they are signed with the configured
+`ACCESS_TOKEN_SECRET`; the SRS does not require this, so the script logs in again.)
+
+Manual browser variant: after the script, log in at <http://localhost:8080/login> with an
+account created before the restart (step A4) and open "My applications" or "My jobs";
+the data is still shown.
+
+## 5. End-to-end workflows in the browser (M5)
+
+A short walkthrough of the SRS evaluation scenarios through the user interface, with the
+pages, roles and states that the detailed steps in section 6 cover one by one. Use new
+addresses for each run (e.g. `w-employer-<date>@example.com`,
+`w-candidate-<date>@example.com`). The same workflow is automated against an in-memory
+backend in `frontend/src/app/workflows.test.tsx` and, against the API, in
+`backend/tests/test_evaluation_scenarios.py`.
+
+| # | Step | Expected result |
+| --- | --- | --- |
+| W1 | As a guest, open <http://localhost:8080>, choose "Create account", register as **Employer**. | "Your account has been created and you are now logged in."; the header shows the address, the "Employer" badge and "My jobs". |
+| W2 | "My jobs" → "Post a job"; publish a job (title "Platform Engineer <date>", location "Hamburg, Germany", Remote, Full-time). | "My jobs" shows "Your job “…” has been published." and the job with "Published". |
+| W3 | As the employer, open "Find jobs". | The new job is the first result. "My applications" is not offered to employers. |
+| W4 | "Log out". | "You have been logged out."; the guest header is shown. |
+| W5 | As a guest, search for "platform", location "hamburg", work mode "Remote". | The job is found; the URL contains the search; a non-matching filter (e.g. "On-site") shows "No jobs match your search". |
+| W6 | Open the job; choose "Create an account" in "Apply for this job" and register as **Candidate**. | Back on the job page, logged in, with the application form. The header shows "My applications" and no "My jobs". |
+| W7 | Submit a cover letter (20+ characters) and a résumé URL `https://example.com/cv.pdf`. | "Your application has been submitted. …" with the status "Submitted". Reloading shows "You have already applied for this job." (no second application possible). |
+| W8 | Open `/employer/jobs/new` as the candidate. | "Access denied" (only available to Employer accounts). |
+| W9 | "My applications". | The application with the job title, company and "Submitted". |
+| W10 | Log out, log in as the employer, "My jobs" → "Applicants" on the job. | The candidate's address, cover letter and résumé link; set "Change status" to "Reviewed" and choose "Update status": "… is now marked as Reviewed.". |
+| W11 | Log out, log in as the candidate, "My applications". | The status is "Reviewed" with "The employer has reviewed your application.". |
+| W12 | Log out, log in as the employer, choose "Close" on the job in "My jobs". | "… is now closed and hidden from the public job search."; the badge shows "Closed". |
+| W13 | As a guest, search for the job and open its URL. | Not in the results; "Job not found". |
+| W14 | Log in as the candidate, "My applications". | The application is still listed with "Reviewed" and "This job has been closed by the employer."; the title is no longer a link. |
+
+## 6. Manual frontend checks per milestone
 
 Open <http://localhost:8080> in a current browser.
 
@@ -233,5 +286,20 @@ page must require a new login (J2; automated in `frontend/src/auth/RequireAuth.t
 `frontend/src/pages/employer/EmployerJobsPage.test.tsx` and
 `frontend/src/pages/candidate/MyApplicationsPage.test.tsx`).
 
-Record the date, commit, browser and the result of each step when the procedure is run
-for an evaluation.
+## 7. Recording the results
+
+Record each run of the procedure for an evaluation:
+
+| Field | Value |
+| --- | --- |
+| Date, tester | |
+| Commit (`git rev-parse --short HEAD`) | |
+| Docker / Compose version (`docker compose version`) | |
+| Browser and version, screen reader (if used) | |
+| `scripts/smoke-test.sh` | passed / failed checks |
+| `scripts/check-db-recovery.sh` | passed / failed checks |
+| `scripts/check-persistence.sh` | passed / failed checks |
+| W1–W14 | result per step; deviations |
+| F, A, J, AP steps | result per step; deviations |
+
+Failed steps are recorded with the observed behaviour, not corrected silently.

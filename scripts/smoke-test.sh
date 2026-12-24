@@ -13,66 +13,9 @@ set -euo pipefail
 BACKEND_URL="${BACKEND_URL:-http://localhost:8000}"
 FRONTEND_URL="${FRONTEND_URL:-http://localhost:8080}"
 
-failures=0
-status=""
-body=""
-last_request=""
-
-# request METHOD URL [JSON_BODY] [BEARER_TOKEN]
-# Sends a request and stores the response in $status and $body.
-request() {
-  local method="$1" url="$2" data="${3:-}" token="${4:-}"
-  local args=(--silent --max-time 10 --request "$method" --write-out '\n%{http_code}')
-  if [[ -n "$data" ]]; then
-    args+=(--header 'Content-Type: application/json' --data-raw "$data")
-  fi
-  if [[ -n "$token" ]]; then
-    args+=(--header "Authorization: Bearer $token")
-  fi
-  local response
-  # The status code is appended on its own line after the response body.
-  response="$(curl "${args[@]}" "$url" || true)"
-  status="${response##*$'\n'}"
-  body="${response%$'\n'*}"
-  last_request="$method $url"
-}
-
-# verify DESCRIPTION EXPECTED_STATUS [EXPECTED_BODY_SUBSTRING] [FORBIDDEN_BODY_SUBSTRING]
-# Checks the response of the last request.
-verify() {
-  local description="$1" expected_status="$2" expected_body="${3:-}" forbidden_body="${4:-}"
-  local problem=""
-  if [[ "$status" != "$expected_status" ]]; then
-    problem="returned HTTP ${status:-none}, expected $expected_status"
-  elif [[ "$body" != *"$expected_body"* ]]; then
-    problem="response does not contain '$expected_body'"
-  elif [[ -n "$forbidden_body" && "$body" == *"$forbidden_body"* ]]; then
-    problem="response unexpectedly contains '$forbidden_body'"
-  fi
-
-  if [[ -z "$problem" ]]; then
-    printf 'PASS  %s\n' "$description"
-  else
-    printf 'FAIL  %s (%s %s)\n' "$description" "$last_request" "$problem"
-    failures=$((failures + 1))
-  fi
-}
-
-# check DESCRIPTION URL EXPECTED_STATUS [EXPECTED_BODY_SUBSTRING]
-check() {
-  request GET "$2"
-  verify "$1" "$3" "${4:-}"
-}
-
-# The access token from a login response (compact JSON), or nothing.
-access_token_from_body() {
-  printf '%s' "$body" | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p'
-}
-
-# The "id" of the resource in the response (the first "id" field), or nothing.
-id_from_body() {
-  printf '%s' "$body" | sed -n 's/^{"id":\([0-9]*\),.*/\1/p'
-}
+# Shared helpers: request, verify, check, access_token_from_body, id_from_body.
+# shellcheck source=lib/http.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/http.sh"
 
 # --- Infrastructure (M1) ------------------------------------------------------
 

@@ -1,0 +1,6 @@
+# Development and test tooling (includes the runtime dependencies).
+-r requirements.txt
+httpx2==2.18.2
+mypy==2.5.0
+pytest==9.2.0
+ruff==0.17.8

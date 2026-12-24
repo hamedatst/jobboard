@@ -5,20 +5,23 @@ It is implemented according to [`docs/SRS.md`](docs/SRS.md) (SRS v1.0) in the
 modular monolith style defined in
 [`docs/architecture-modular-monolith.md`](docs/architecture-modular-monolith.md).
 
-> **Milestone status — M4 (applications and review).** On top of M1 (Docker Compose,
-> PostgreSQL, migrations, health endpoint, frontend shell with service status), M2
-> (registration, login, access tokens, logout, route guard) and M3 (job creation,
-> editing, closing and reopening, the employer's job list, public search with filters and
-> pagination), the `applications` module provides application submission by candidates,
-> duplicate prevention, the candidate's application list, the employer's applicant list
-> per job and status updates (Submitted, Reviewed, Rejected). Applications are kept when
-> a job is closed. The frontend adds applying on the job details page, the candidate
-> applications dashboard and the applicants list of each employer-owned job, completing
-> the seven pages required by the SRS.
+> **Milestone status — M5 (integrated functional evaluation).** All functional
+> requirements of the SRS are implemented: M1 (Docker Compose, PostgreSQL, migrations,
+> health endpoint, frontend shell with service status), M2 (registration, login, access
+> tokens, logout, route guard), M3 (job creation, editing, closing and reopening, the
+> employer's job list, public search with filters and pagination) and M4 (applications,
+> duplicate prevention, candidate tracking, applicant review with status updates). M5
+> verified the complete application against the SRS and the architecture specification
+> and added integrated tests (evaluation scenarios, authorization matrix, API contract,
+> database outage and recovery, persistence across restarts, observed table ownership,
+> UI workflows), the scripted recovery and persistence checks and the requirement
+> traceability matrix [`docs/srs-verification.md`](docs/srs-verification.md).
+> Frontend quality evaluation and refinement (UI-01 to UI-13) follow in M6.
 > Milestone reports: [`M1`](docs/milestones/M1-local-startup.md),
 > [`M2`](docs/milestones/M2-accounts-and-access.md),
 > [`M3`](docs/milestones/M3-job-postings-and-search.md),
-> [`M4`](docs/milestones/M4-applications-and-review.md).
+> [`M4`](docs/milestones/M4-applications-and-review.md),
+> [`M5`](docs/milestones/M5-integrated-functional-evaluation.md).
 
 ## Contents
 
@@ -86,8 +89,10 @@ modular monolith style defined in
 │   └── Dockerfile            # build (node) -> runtime (nginx)
 ├── scripts/
 │   ├── smoke-test.sh         # HTTP smoke test of a running stack
-│   └── check-db-recovery.sh  # database outage / recovery check
-└── docs/
+│   ├── check-db-recovery.sh  # database outage / recovery check
+│   ├── check-persistence.sh  # data survives backend restart and container recreation
+│   └── lib/                  # shared shell helpers (http.sh) and their offline self-test
+└── docs/                     # SRS, architecture, smoke-test procedure, SRS verification, milestone reports
 ```
 
 ## Quick start with Docker Compose
@@ -192,7 +197,8 @@ PostgreSQL or recreate the volume with `docker compose down -v` (this deletes al
 - **Persistence:** PostgreSQL stores its data in the named volume `postgres-data`
   (`jobboard_postgres-data`). Data survives `docker compose restart`, `docker compose down`
   and container recreation (`docker compose up --force-recreate`). Only
-  `docker compose down -v` removes it.
+  `docker compose down -v` removes it. `scripts/check-persistence.sh` checks this with a
+  running stack (see [Testing](#testing-and-quality-checks)).
 
 Migration history:
 
@@ -221,6 +227,10 @@ panel (see [Frontend](#frontend)). Connection failures are bounded by `DATABASE_
 The connection pool uses `pool_pre_ping`, so connections broken by an outage are replaced
 transparently: once PostgreSQL is back, health and database operations recover without
 restarting the backend. Compose uses the endpoint as the backend health check.
+While PostgreSQL is unavailable, every other endpoint that needs it answers `503` with
+`{"detail": "The service is temporarily unavailable. Please try again shortly."}` and
+stores nothing; `scripts/check-db-recovery.sh` checks the outage and the recovery with a
+running stack.
 
 ## Accounts and authentication
 
@@ -483,8 +493,12 @@ These rules are checked automatically by `backend/tests/test_architecture.py`:
 public-interface-only imports, `shared` independent of modules, modules independent of
 the composition root, acyclic module graph, only the documented module dependencies
 (above), the layer file convention, no persistence models or sessions in public
-interfaces, table ownership per module, no data-access imports in the API layer and no
-web-framework imports in the service layer.
+interfaces, table ownership per module (mapped models, no raw SQL or ad hoc tables in the
+modules, and every SQL statement of a workflow through all endpoints attributed to the
+module that issued it), no data-access imports in the API layer, no web-framework
+imports in the service layer, no HTTP clients in the backend, no message broker or event
+library in the requirements, one FastAPI application created only by the composition
+root, and exactly the Compose services `frontend`, `backend` and `db`.
 
 ## Frontend
 
@@ -641,8 +655,9 @@ npm run dev        # VITE_API_PROXY_TARGET overrides the proxy target
 .venv/bin/mypy                    # strict type checking
 ```
 
-Each backend test runs against a fresh in-memory SQLite database created with the real
-Alembic migrations, through the real FastAPI application (`TestClient`). The tests cover
+Each backend test runs against a fresh SQLite database (in memory; a temporary file for
+the restart and outage tests) created with the real Alembic migrations, through the real
+FastAPI application (`TestClient`). The tests cover
 registration, login, current user, token validation (missing, malformed, expired, tampered,
 wrong key, wrong issuer, deleted user), client-side-only logout semantics, input
 validation without echoing input, error mapping, database-outage behaviour, settings,
@@ -665,6 +680,20 @@ every status, `updated_at`, other fields unchanged, invalid statuses, missing
 applications), retention after closing a job, the foreign keys, and the complete
 evaluation scenario (publish, search, apply, duplicate, review, track, close).
 
+Integrated tests across modules (M5):
+
+| File | Verifies |
+| --- | --- |
+| `tests/test_evaluation_scenarios.py` | One test per SRS evaluation scenario, including persistence across a backend restart (two application instances on the same database file). |
+| `tests/test_authorization_matrix.py` | Every endpoint for every kind of caller (anonymous, invalid token, applicant, other candidate, other employer, owner). |
+| `tests/test_api_contract.py` | Exactly the 13 SRS endpoints, the fields of user, job and application objects (no credentials), list format and pagination defaults on all four lists, invalid pagination, integer identifiers, ISO 8601 timestamps with time zone, malformed JSON, JSON error bodies. |
+| `tests/test_database_recovery.py` | During an outage every database-backed endpoint returns 503 with a generic message; afterwards the backend recovers without a restart, nothing attempted during the outage was stored, and existing data, accounts and new writes work; a connection lost during a write stores nothing. |
+| `tests/test_architecture.py` | The module rules above, including the table accesses observed during a complete workflow. |
+
+Restart and outage tests use a SQLite database file whose connections can be refused
+(`tests/support.py`, `DatabaseFile`); the same scenarios against PostgreSQL in Docker
+Compose are covered by `scripts/check-db-recovery.sh` and `scripts/check-persistence.sh`.
+
 Or in Docker, without a local Python installation:
 
 ```bash
@@ -685,9 +714,15 @@ npm run build       # production bundle (type-check + vite build)
 
 ```bash
 docker compose config --quiet       # validate docker-compose.yml with .env
-scripts/smoke-test.sh               # HTTP smoke test (stack must be running)
-scripts/check-db-recovery.sh        # health 200 -> 503 (db stopped) -> 200 (db restarted)
+scripts/lib/test-http.sh            # offline self-test of the script helpers (no stack needed)
+scripts/smoke-test.sh               # HTTP smoke test of all endpoints (stack must be running)
+scripts/check-db-recovery.sh        # stops/starts db: 503 during the outage, recovery, no data loss
+scripts/check-persistence.sh        # restarts backend, recreates containers: data is kept
 ```
+
+`check-db-recovery.sh` stops and starts the `db` service; `check-persistence.sh` runs
+`docker compose restart backend`, `docker compose down` and `docker compose up -d --wait`
+(the volume is kept). Both leave the stack running.
 
 Frontend tests run the real pages, router and API client against an in-memory fake of
 the backend (`src/test/fakeBackend.ts`: health, account, job and application endpoints
@@ -708,11 +743,22 @@ closed job, existing application, retry), the candidate dashboard (own applicati
 closed jobs, sent details, pagination, empty and error states, access) and the
 applicants list (details, résumé links, every status change, unchanged status, errors,
 closed jobs, pagination, empty state, not found, other employers, candidates, session
-ending on 401) and axe-core audits of the pages.
+ending on 401) and axe-core audits of the pages. `src/app/workflows.test.tsx` runs the
+complete workflows in one rendering of the application, using only its links and forms:
+an employer registers and publishes a job, a guest finds it with keywords and filters,
+creates a candidate account from the job page and applies, the employer reviews the
+application, the candidate sees the new status, and after the employer closes the job it
+disappears from the search while the candidate keeps the application.
 
-The repeatable frontend smoke-test procedure (automated and manual steps, including
-keyboard, screen-reader and responsive checks) is described in
-[`docs/smoke-test.md`](docs/smoke-test.md).
+The repeatable frontend smoke-test procedure (scripted checks, an end-to-end browser
+walkthrough of the evaluation scenarios, and detailed keyboard, screen-reader and
+responsive checks) is described in [`docs/smoke-test.md`](docs/smoke-test.md).
+
+**Verification against the SRS:** [`docs/srs-verification.md`](docs/srs-verification.md)
+maps every SRS requirement, API convention, non-functional requirement, evaluation
+scenario and architecture compliance criterion to its implementation and its evidence
+(automated test, script, or manual step), including the checks that need a running
+stack.
 
 ## Technical decisions
 
@@ -762,6 +808,9 @@ keyboard, screen-reader and responsive checks) is described in
 | Applicants page loads the job and its applications in parallel and lets the API decide 403/404 | Fast page load; the backend stays authoritative for ownership. |
 | Shared `StatusBadge` and `Panel` components | Job and application statuses and the cards of the job page look and behave alike (UI-02). |
 | Document title set in a layout effect | The title changes in the same commit as the page content (also removes a timing dependence in tests). |
+| Restart and outage tests on a SQLite file with refusable connections and `NullPool` | Two independent application instances share only the database file, so nothing can survive in memory; outages take effect immediately. PostgreSQL itself is exercised by the scripts in Compose. |
+| Table ownership also checked at run time from the executed SQL | Static import rules cannot see which tables a query touches; attributing every statement of a full workflow to the module on the call stack verifies compliance criterion 4 directly. |
+| Shared shell helper library for the scripts, with an offline self-test | One implementation of request/verify for all three scripts; its parsing is tested with a `curl` stub without a running stack. |
 
 ## Known limitations
 
@@ -787,7 +836,12 @@ keyboard, screen-reader and responsive checks) is described in
 - If another tab logs in, an already open tab shows the logged-in state only after a
   reload (logout, however, is followed immediately).
 - **Runtime verification** of the Docker images and the running stack (Compose startup,
-  persistence across restarts, database outage/recovery, browser checks) is performed by
-  the independent evaluation runner; see the milestone report for what was verified locally.
+  the smoke, recovery and persistence scripts against PostgreSQL, browser checks) is
+  performed by the independent evaluation runner; the implementation sandbox has no
+  container runtime. The same behaviour is covered by the automated tests against SQLite
+  (see [`docs/srs-verification.md`](docs/srs-verification.md) for which evidence is
+  automated and which is deferred).
+- `check-persistence.sh` recreates all containers (`docker compose down` / `up -d --wait`),
+  so it interrupts other users of a shared local stack for a short time.
 - Docker image tags (`python:3.12-slim`, `node:24-alpine`, `nginx:1.28-alpine`,
   `postgres:17-alpine`) are pinned to minor/major versions, not digests.

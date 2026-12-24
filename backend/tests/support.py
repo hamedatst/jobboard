@@ -1,12 +1,18 @@
 """Constants and helpers shared by the test modules (imported as ``tests.support``)."""
 
-from dataclasses import dataclass
+import sqlite3
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import Connection
+from sqlalchemy import Connection, Engine, create_engine
+from sqlalchemy.pool import NullPool
+
+from app.main import create_app
+from shared.database import get_engine
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 TEST_ACCESS_TOKEN_SECRET = "test-access-token-secret-0123456789abcdef"
@@ -21,6 +27,49 @@ def alembic_config(connection: Connection | None = None) -> Config:
     if connection is not None:
         config.attributes["connection"] = connection
     return config
+
+
+@dataclass
+class DatabaseFile:
+    """A migrated SQLite database file whose server can "go down" and come back.
+
+    Each :meth:`engine` call creates an independent engine, as a newly started
+    backend process does. While ``available`` is false, opening a connection
+    fails like an unreachable PostgreSQL server. ``NullPool`` opens a new
+    connection for every session, so outages and recovery take effect
+    immediately and nothing is kept in process memory between requests.
+    """
+
+    path: Path
+    available: bool = True
+    _engines: list[Engine] = field(default_factory=list)
+
+    def connect(self) -> sqlite3.Connection:
+        if not self.available:
+            raise sqlite3.OperationalError(f"connection to {self.path} refused")
+        connection = sqlite3.connect(self.path, check_same_thread=False)
+        connection.execute("PRAGMA foreign_keys=ON")
+        return connection
+
+    def engine(self) -> Engine:
+        engine = create_engine("sqlite://", creator=self.connect, poolclass=NullPool)
+        self._engines.append(engine)
+        return engine
+
+    def migrate(self) -> None:
+        with self.engine().begin() as connection:
+            command.upgrade(alembic_config(connection), "head")
+
+    def dispose(self) -> None:
+        for engine in self._engines:
+            engine.dispose()
+
+
+def start_backend(engine: Engine) -> TestClient:
+    """A new instance of the complete application that uses ``engine``."""
+    app = create_app()
+    app.dependency_overrides[get_engine] = lambda: engine
+    return TestClient(app)
 
 
 @dataclass

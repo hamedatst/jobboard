@@ -10,20 +10,31 @@ See docs/architecture-modular-monolith.md, sections 3, 4, 5 and 7:
 * dependencies between modules contain no cycle;
 * every table is owned by exactly one module;
 * each implemented module separates API, service and data-access layers, and
-  its API layer does not access persistence directly.
+  its API layer does not access persistence directly;
+* each table is read and written only by its owning module (checked
+  statically and by observing the SQL issued during a complete workflow);
+* modules communicate in process: no HTTP clients, message brokers or event
+  systems, and one backend application with the services of section 2.
 """
 
 import ast
 import inspect
+import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 from functools import cache
 from graphlib import CycleError, TopologicalSorter
 from importlib import import_module
 from pathlib import Path
+from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, event
 from sqlalchemy.orm import Session
 
 from shared.database import Base
+from tests.support import Accounts, ApplicationDesk, JobBoard
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 MODULES = ("identity", "jobs", "applications")
@@ -40,6 +51,37 @@ SQL_CONSTRUCTS = {"select", "insert", "update", "delete", "text"}
 
 # Table ownership from the architecture specification (section 3).
 TABLE_OWNERS = {"users": "identity", "jobs": "jobs", "applications": "applications"}
+
+# Raw SQL and ad hoc table constructs would bypass the mapped models of a module.
+RAW_SQL_CONSTRUCTS = {"text", "table", "Table", "literal_column", "exec_driver_sql"}
+TABLE_REFERENCE = re.compile(r'\b(?:FROM|JOIN|INTO|UPDATE)\s+"?([A-Za-z_]\w*)', re.IGNORECASE)
+
+# Section 6: modules call each other in process; no broker or event system.
+HTTP_CLIENTS = (
+    "httpx",
+    "requests",
+    "aiohttp",
+    "urllib3",
+    "pycurl",
+    "http.client",
+    "urllib.request",
+)
+MESSAGING_PACKAGES = {
+    "aio-pika",
+    "aiokafka",
+    "celery",
+    "confluent-kafka",
+    "dramatiq",
+    "faststream",
+    "kafka-python",
+    "kombu",
+    "nats-py",
+    "pika",
+    "pyzmq",
+    "redis",
+    "rq",
+}
+COMPOSE_SERVICES = {"frontend", "backend", "db"}
 
 # Module dependencies documented in the README ("Modules and dependencies").
 DOCUMENTED_DEPENDENCIES: dict[str, set[str]] = {
@@ -255,3 +297,164 @@ def test_import_resolution_covers_supported_import_forms() -> None:
         "jobs.repository.JobRepository",
         "applications.models",
     }
+
+
+# --- Table ownership: each table is read and written only by its module ------------------
+
+
+@pytest.mark.parametrize("module", implemented_modules())
+def test_modules_access_tables_only_through_their_mapped_models(module: str) -> None:
+    """No raw SQL or ad hoc tables, which the ownership checks could not see."""
+    violations = [
+        describe(path, target)
+        for path, target in imports_of(module)
+        if top_level(target) == "sqlalchemy" and target.rsplit(".", 1)[-1] in RAW_SQL_CONSTRUCTS
+    ]
+    violations += [
+        f"{path.relative_to(BACKEND_ROOT)} calls {name}()"
+        for path in python_files(module)
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(node, ast.Call)
+        and (name := getattr(node.func, "attr", getattr(node.func, "id", ""))) in RAW_SQL_CONSTRUCTS
+    ]
+
+    assert violations == []
+
+
+def issuing_module() -> str | None:
+    """The innermost business module on the current call stack."""
+    frame = inspect.currentframe()
+    while frame is not None:
+        path = Path(frame.f_code.co_filename)
+        if path.is_relative_to(BACKEND_ROOT):
+            package = path.relative_to(BACKEND_ROOT).parts[0]
+            if package in MODULES:
+                return package
+        frame = frame.f_back
+    return None
+
+
+@contextmanager
+def observed_table_accesses(engine: Engine) -> Iterator[set[tuple[str | None, str]]]:
+    """Collects (issuing module, table) for every SQL statement run on ``engine``."""
+    accesses: set[tuple[str | None, str]] = set()
+
+    def record(_: Any, __: Any, statement: str, *___: Any) -> None:
+        module = issuing_module()
+        accesses.update((module, table.lower()) for table in TABLE_REFERENCE.findall(statement))
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        yield accesses
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+
+
+def ownership_violations(accesses: set[tuple[str | None, str]]) -> list[str]:
+    return sorted(
+        f"{module or 'code outside the modules'} accesses table {table}"
+        for module, table in accesses
+        if TABLE_OWNERS.get(table) != module
+    )
+
+
+def test_each_table_is_read_and_written_only_by_its_owning_module(
+    client: TestClient, engine: Engine
+) -> None:
+    """Observes every SQL statement of a workflow that uses all endpoints."""
+    with observed_table_accesses(engine) as accesses:
+        accounts, board, desk = Accounts(client), JobBoard(client), ApplicationDesk(client)
+        employer = accounts.auth_headers("employer@example.com", role="Employer")
+        candidate = accounts.auth_headers("candidate@example.com")
+        assert client.get("/api/auth/me", headers=candidate).status_code == 200
+        job = board.create(employer)
+        board.update(employer, job["id"], title="Platform Engineer")
+        assert client.get("/api/jobs?q=platform&location=berlin&page=1").json()["total"] == 1
+        assert client.get(f"/api/jobs/{job['id']}").status_code == 200
+        assert client.get("/api/employer/jobs", headers=employer).status_code == 200
+        application = desk.submit(candidate, job["id"])
+        desk.mine(candidate)
+        desk.applicants(employer, job["id"])
+        desk.set_status(employer, application["id"], "Reviewed")
+        board.close(employer, job["id"])
+        assert client.get(f"/api/jobs/{job['id']}", headers=employer).status_code == 200
+        assert client.get("/api/health").status_code == 200
+
+    assert ownership_violations(accesses) == []
+    assert {table for _, table in accesses} == set(TABLE_OWNERS)
+
+
+def test_table_access_observation_reports_access_outside_the_owner(engine: Engine) -> None:
+    """Guards the observer itself: a query issued here is not made by the owner."""
+    with observed_table_accesses(engine) as accesses, engine.connect() as connection:
+        connection.exec_driver_sql('SELECT u.id FROM "users" u JOIN jobs j ON j.employer_id = u.id')
+
+    assert ownership_violations(accesses) == [
+        "code outside the modules accesses table jobs",
+        "code outside the modules accesses table users",
+    ]
+
+
+# --- Communication and deployment -------------------------------------------------------
+
+
+@pytest.mark.parametrize("package", [*MODULES, COMPOSITION_ROOT, SHARED])
+def test_backend_code_makes_no_http_calls(package: str) -> None:
+    """Modules call each other's public interfaces in process, never over HTTP."""
+    violations = [
+        describe(path, target)
+        for path, target in imports_of(package)
+        if any(target == client or target.startswith(f"{client}.") for client in HTTP_CLIENTS)
+    ]
+
+    assert violations == []
+
+
+def requirement_names(path: Path) -> set[str]:
+    names = set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        requirement = line.split("#", 1)[0].strip()
+        if requirement and not requirement.startswith("-"):
+            names.add(re.split(r"[\[<>=!~; ]", requirement, maxsplit=1)[0].lower())
+    return names
+
+
+@pytest.mark.parametrize("requirements", ["requirements.txt", "requirements-dev.txt"])
+def test_no_message_broker_or_event_system_is_used(requirements: str) -> None:
+    names = requirement_names(BACKEND_ROOT / requirements)
+
+    assert names, f"no requirements found in {requirements}"
+    assert names & MESSAGING_PACKAGES == set()
+
+
+def test_requirement_name_parsing() -> None:
+    path = BACKEND_ROOT / "requirements.txt"
+
+    assert {"fastapi", "sqlalchemy", "psycopg", "alembic"} <= requirement_names(path)
+
+
+def test_one_backend_application_is_created_by_the_composition_root() -> None:
+    creators = [
+        str(path.relative_to(BACKEND_ROOT))
+        for package in (*MODULES, COMPOSITION_ROOT, SHARED)
+        for path in python_files(package)
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(node, ast.Call)
+        and getattr(node.func, "id", getattr(node.func, "attr", "")) == "FastAPI"
+    ]
+
+    assert creators == ["app/main.py"]
+
+
+def test_docker_compose_runs_one_backend_with_its_frontend_and_database() -> None:
+    compose_file = BACKEND_ROOT.parent / "docker-compose.yml"
+    if not compose_file.is_file():  # e.g. in the backend test image (context: backend/)
+        pytest.skip("docker-compose.yml is outside the backend directory")
+    compose = compose_file.read_text(encoding="utf-8")
+    services_block = compose.split("\nservices:\n", 1)[1].split("\nvolumes:\n", 1)[0]
+
+    services = set(re.findall(r"^  ([A-Za-z][\w-]*):\s*$", services_block, re.MULTILINE))
+    images = re.findall(r"^\s+image:\s*(\S+)", services_block, re.MULTILINE)
+
+    assert services == COMPOSE_SERVICES
+    assert [image.split(":", 1)[0] for image in images] == ["postgres"]

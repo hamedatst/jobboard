@@ -1,0 +1,16 @@
+.form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.select {
+  flex: 1 1 10rem;
+}
+
+@media (max-width: 30rem) {
+  .form > * {
+    flex: 1 1 100%;
+  }
+}

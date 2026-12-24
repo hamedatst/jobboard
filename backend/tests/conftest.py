@@ -5,6 +5,7 @@ schema is created by the Alembic migrations (no PostgreSQL server required).
 """
 
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -22,6 +23,7 @@ from tests.support import (
     TEST_DATABASE_PASSWORD,
     Accounts,
     ApplicationDesk,
+    DatabaseFile,
     JobBoard,
     alembic_config,
 )
@@ -77,6 +79,15 @@ def engine() -> Iterator[Engine]:
         command.upgrade(alembic_config(connection), "head")
     yield engine
     engine.dispose()
+
+
+@pytest.fixture
+def database_file(tmp_path: Path) -> Iterator[DatabaseFile]:
+    """Migrated database file for restart and outage tests (see ``DatabaseFile``)."""
+    database = DatabaseFile(tmp_path / "jobboard.db")
+    database.migrate()
+    yield database
+    database.dispose()
 
 
 @pytest.fixture

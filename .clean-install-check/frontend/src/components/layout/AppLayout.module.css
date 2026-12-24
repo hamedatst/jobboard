@@ -1,0 +1,15 @@
+.shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.main {
+  flex: 1;
+}
+
+/* The main landmark receives focus programmatically; it is not a control. */
+.main:focus {
+  outline: none;
+}
