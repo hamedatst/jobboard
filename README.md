@@ -9,7 +9,8 @@ modular monolith style defined in
 > Compose, PostgreSQL, migrations, health endpoint, frontend shell), the `identity`
 > module provides registration, login, current-user lookup and access tokens, and the
 > frontend provides the registration and login pages, the account area in the header,
-> client-side logout and a route guard for protected pages. The `jobs` and
+> client-side logout and a route guard for protected pages. The home page shows the
+> current backend health result ("Service status"). The `jobs` and
 > `applications` modules are scaffolded and follow in later milestones.
 > Milestone reports: [`M1`](docs/milestones/M1-local-startup.md),
 > [`M2`](docs/milestones/M2-accounts-and-access.md).
@@ -64,7 +65,7 @@ modular monolith style defined in
 │   │   ├── api/              # HTTP client, response decoding, account endpoints
 │   │   ├── app/              # router and route table
 │   │   ├── auth/             # session state (AuthProvider), route guard, validation
-│   │   ├── components/       # layout, ui, forms, feedback and brand components
+│   │   ├── components/       # layout, ui, forms, feedback, status and brand components
 │   │   ├── hooks/            # reusable React hooks (document title, focus, forms)
 │   │   ├── navigation/       # typed router location state (redirect target, notices)
 │   │   ├── pages/            # route-level pages (auth/ for login and registration)
@@ -200,7 +201,8 @@ modules.
 | Backend running, PostgreSQL unavailable | `503 Service Unavailable` | `{"status": "unavailable", "database": "unavailable"}` |
 
 The check runs `SELECT 1` on every request (`Cache-Control: no-store`) and never returns
-error details. Connection failures are bounded by `DATABASE_CONNECT_TIMEOUT_SECONDS`.
+error details. The frontend home page shows the current result in a **Service status**
+panel (see [Frontend](#frontend)). Connection failures are bounded by `DATABASE_CONNECT_TIMEOUT_SECONDS`.
 The connection pool uses `pool_pre_ping`, so connections broken by an outage are replaced
 transparently: once PostgreSQL is back, health and database operations recover without
 restarting the backend. Compose uses the endpoint as the backend health check.
@@ -323,8 +325,18 @@ imports in the API layer and no web-framework imports in the service layer.
 
 - **Structure:** route table in `src/app/routes.tsx`; route-level components in
   `src/pages/`; reusable components grouped by purpose in `src/components/`
-  (`layout`, `ui`, `forms`, `feedback`, `brand`); hooks in `src/hooks/`; helpers in
-  `src/utils/`; shared types in `src/types/`.
+  (`layout`, `ui`, `forms`, `feedback`, `status`, `brand`); hooks in `src/hooks/`;
+  helpers in `src/utils/`; shared types in `src/types/`.
+- **Service status (health workflow):** the home page shows the current result of
+  `GET /api/health` in a "Service status" panel: an overall summary ("All systems
+  operational", "Database unavailable", "Service unavailable" or "Status unknown"), the
+  availability of the backend and the database (icon + text), and the time of the last
+  check. It is checked when the page opens, every 30 seconds while it stays open, and on
+  "Check again". `src/api/health.ts` maps the responses: `200` → both available; `503`
+  with the health body → backend available, database unavailable; network errors and
+  other server errors (e.g. `502` from nginx while the backend is down) → backend
+  unavailable. The panel is a labelled region; result changes are announced through a
+  polite live region, the check time is not.
 - **Separation of concerns:** API communication in `src/api/` (`apiRequest` sends JSON,
   attaches the bearer token and turns every failure into an `ApiError` with a
   user-facing message; responses are checked at runtime by small decoders instead of
@@ -424,7 +436,10 @@ scripts/check-db-recovery.sh        # health 200 -> 503 (db stopped) -> 200 (db 
 ```
 
 Frontend tests run the real pages, router and API client against an in-memory fake of
-the account endpoints (`src/test/fakeBackend.ts`, installed as `fetch`). They cover
+the backend (`src/test/fakeBackend.ts`: health and account endpoints, with a switchable
+database outage), installed as `fetch` before every test so that no test reaches the
+network. They cover the service status (healthy, database unavailable, backend
+unreachable, unexpected response, periodic and manual re-checks), and
 registration and login (success, validation, duplicate email, wrong credentials, server
 and network errors, busy state), session restore, expiry and cross-tab logout, logout,
 the route guard (redirect to login and back, wrong role, login required again after

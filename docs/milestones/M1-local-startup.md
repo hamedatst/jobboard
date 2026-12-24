@@ -77,3 +77,11 @@ Per the execution boundaries, no containers, PostgreSQL instances or browsers we
 - No M1 criterion is known to be unmet. Every runtime criterion (Compose startup, health
   against real PostgreSQL, outage recovery, persistence, browser behaviour) is
   **unverified locally** and deferred to the external evaluation runner.
+
+## Erratum (recorded during M2 correction round 1)
+
+The M1 frontend did not display the backend health result; only the endpoint and the
+application shell were delivered, and this report did not list the missing frontend health
+workflow as unmet. The evaluation of M2 (criterion M2-14, regression testing) detected it.
+The home page "Service status" panel was added in M2 correction round 1; see
+[`M2-accounts-and-access.md`](M2-accounts-and-access.md#correction-round-1--m2-14-regression-testing-frontend-health-workflow).

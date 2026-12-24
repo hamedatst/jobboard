@@ -38,15 +38,23 @@ interface RequestOptions {
   signal?: AbortSignal;
 }
 
+/** An HTTP response of the API, whatever its status. */
+export interface ApiResponse {
+  status: number;
+  ok: boolean;
+  /** The parsed JSON body; `null` if the body is empty or not JSON. */
+  payload: unknown;
+}
+
 /**
- * Sends a JSON request to the API and decodes the response with `decode`.
- * Throws {@link ApiError} with a user-facing message for every failure.
+ * Sends a JSON request to the API and returns the response without judging
+ * its status. Throws {@link ApiError} with status 0 when the server cannot be
+ * reached, and rethrows the error of an aborted request.
  */
-export async function apiRequest<T>(
+export async function sendRequest(
   path: string,
-  decode: (data: unknown) => T,
   { method = 'GET', body, accessToken, signal }: RequestOptions = {},
-): Promise<T> {
+): Promise<ApiResponse> {
   const headers = new Headers({ Accept: 'application/json' });
   if (body !== undefined) {
     headers.set('Content-Type', 'application/json');
@@ -70,14 +78,27 @@ export async function apiRequest<T>(
     throw new ApiError(0, NETWORK_ERROR_MESSAGE);
   }
 
-  const payload = await readPayload(response);
-  if (!response.ok) {
-    throw errorFromResponse(response.status, payload);
+  return { status: response.status, ok: response.ok, payload: await readPayload(response) };
+}
+
+/**
+ * Sends a JSON request to the API and decodes a successful response with
+ * `decode`. Throws {@link ApiError} with a user-facing message for every
+ * failure, including error statuses.
+ */
+export async function apiRequest<T>(
+  path: string,
+  decode: (data: unknown) => T,
+  options: RequestOptions = {},
+): Promise<T> {
+  const { status, ok, payload } = await sendRequest(path, options);
+  if (!ok) {
+    throw errorFromResponse(status, payload);
   }
   try {
     return decode(payload);
   } catch {
-    throw new ApiError(response.status, UNEXPECTED_ERROR_MESSAGE);
+    throw new ApiError(status, UNEXPECTED_ERROR_MESSAGE);
   }
 }
 

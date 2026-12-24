@@ -49,6 +49,11 @@ scripts/check-db-recovery.sh
 Expected: health is 200, becomes 503 after `docker compose stop db`, and returns to 200
 after `docker compose start db`, without restarting the backend.
 
+Frontend view of the same outage (steps F11–F12 below): with the home page open, the
+"Service status" panel changes to "Database unavailable" while the database is stopped
+and back to "All systems operational" after it is started (within 30 seconds, or
+immediately with "Check again").
+
 Optional manual addition: while the database is stopped (`docker compose stop db`), a login
 request (see section 4) must return 503 with a generic message and no internal details,
 and the login page must show "JobBoard is temporarily unavailable. Please try again in a
@@ -93,6 +98,10 @@ Open <http://localhost:8080> in a current browser.
 | F7 | Using the browser's responsive mode, check widths 320, 375, 768 and 1280 px on the home and not-found pages. | No horizontal page scrolling, no overlapping or clipped content, all controls reachable. |
 | F8 | Zoom to 200 %. | Content reflows; text remains readable and nothing is cut off. |
 | F9 | Enable "reduce motion" in the OS. | No animated transitions (e.g. skip link appears instantly). |
+| F10 | With all services healthy, load the home page and look at the "Service status" panel below the introduction. | "All systems operational", "Backend: Available", "Database: Available" (each value with an icon), and "Last checked at <time>". |
+| F11 | Keep the page open, run `docker compose stop db`, then choose "Check again" (or wait up to 30 seconds). | "Database unavailable", "Backend: Available", "Database: Unavailable"; the check time is updated. |
+| F12 | Run `docker compose start db`, then choose "Check again" (or wait up to 30 seconds). | "All systems operational" again, without reloading the page. |
+| F13 | Run `docker compose stop backend`, reload the home page; afterwards `docker compose start backend`. | While stopped: "Service unavailable", "Backend: Unavailable", "Database: Unknown" (no technical error text). After the start and "Check again": "All systems operational". |
 
 ### Accounts and access (M2)
 

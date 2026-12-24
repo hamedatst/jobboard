@@ -131,3 +131,56 @@ See the README sections "Accounts and authentication" and "Technical decisions".
   running stack and PostgreSQL, and all browser checks listed above, including responsive
   layouts at 320/375/768/1280 px, colour contrast in a real browser and screen-reader
   behaviour. jsdom-based tests cannot measure layout, overflow or rendered colours.
+
+## Correction round 1 — M2-14 regression testing (frontend health workflow)
+
+**Reported result.** M2-14 failed: with all services healthy, no page of the frontend
+showed a health result, although `GET /api/health` returned 200 directly and through the
+frontend. All other M2 criteria passed (API criteria, password storage, service startup,
+named volume, and the browser workflows for registration, login, account identity and
+role, duplicate email rejection, logout and reload).
+
+**Cause.** The M1 frontend health workflow (the frontend shows the current health result
+of the backend) had never been implemented: M1 delivered the endpoint and the application
+shell, but no frontend view of the health result. M2 therefore could not preserve it, and
+the regression tests did not cover it.
+
+**Changes.**
+
+| File | Change |
+| --- | --- |
+| `frontend/src/api/client.ts` | New `sendRequest` returns status and parsed body without treating error statuses as failures; `apiRequest` now builds on it (behaviour unchanged). |
+| `frontend/src/api/health.ts` (new) | `fetchServiceHealth`: `200` → backend and database available; `503` with health body → backend available, database unavailable; network error or other `5xx` (e.g. nginx `502`) → backend unavailable; other responses → unknown. Only aborts reject. |
+| `frontend/src/types/health.ts` (new) | `Availability`, `ServiceHealth`. |
+| `frontend/src/hooks/useServiceHealth.ts` (new) | Checks on mount, 30 s after each completed check and on `refresh()`; cancels the running check on refresh/unmount. |
+| `frontend/src/components/status/ServiceStatus.tsx` + CSS (new) | "Service status" region: summary with icon, backend and database availability (icon + text), "Last checked at", "Check again" button (busy state); result changes announced via a polite live region. |
+| `frontend/src/pages/HomePage.tsx` + CSS | Shows the panel below the introduction. |
+| `frontend/src/test/fakeBackend.ts`, `src/test/setup.ts` | Fake backend answers `GET /api/health` (200/503, switchable database outage; account endpoints return 503 during it) and is installed before every test, so no test reaches the network. |
+| Tests (new) | `src/api/health.test.ts` (8), `src/hooks/useServiceHealth.test.ts` (5), `src/components/status/ServiceStatus.test.tsx` (7, through the real home page, incl. axe audits). `AccountNav.test.tsx` now counts account requests only (the home page also checks the health). |
+| Docs | README (health endpoint, frontend, testing), `docs/smoke-test.md` (steps F10–F13, frontend view of the outage), M1 report erratum, this section. |
+
+No backend, API contract, Compose or nginx changes were needed: the endpoint already
+returned the result, and nginx already proxies `/api/health` (verified by the evaluation).
+
+**Verification in the implementation sandbox.**
+
+| Command (working directory) | Result |
+| --- | --- |
+| `npm run typecheck` (`frontend/`) | Passed |
+| `npm run lint` (`frontend/`) | Passed |
+| `npm test` (`frontend/`) | **138 passed** (17 files; was 118); repeated twice more: 138 passed each time; no React `act()` warnings |
+| `npm run build` (`frontend/`) | Built: JS 108.19 kB gzip, CSS 3.41 kB gzip |
+| `npm audit` (`frontend/`) | 0 vulnerabilities |
+| `.venv/bin/python -m pytest -q -W error` (`backend/`) | 133 passed (unchanged) |
+| `ruff check .`, `ruff format --check .`, `mypy` (`backend/`) | All passed / 32 files formatted / no issues |
+| `docker-compose --env-file .env.example config --quiet` | Valid |
+| `bash -n scripts/smoke-test.sh scripts/check-db-recovery.sh` | Syntax valid |
+
+**Deferred to external evaluation.** M2-14 re-run in a browser against the running stack:
+home page shows "All systems operational" with backend and database available
+(`docs/smoke-test.md` F10); the panel follows a database outage and recovery (F11–F12)
+and a stopped backend (F13); the remaining M2 browser workflows still pass.
+
+**Remaining failures.** None known. The health display is verified only with jsdom tests
+against the fake backend; its rendering in a real browser, against PostgreSQL and through
+nginx, is deferred to external evaluation.

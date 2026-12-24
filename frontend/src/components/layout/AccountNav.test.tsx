@@ -71,7 +71,7 @@ describe('AccountNav', () => {
   it('logs out on the client, confirms it and moves focus to the confirmation', async () => {
     const { backend, router, user } = renderLoggedIn('/');
     const { logOut } = await restoredAccountNav();
-    const requestCount = backend.requests.length;
+    const requestCount = backend.accountRequests().length;
 
     await user.click(logOut);
 
@@ -85,7 +85,7 @@ describe('AccountNav', () => {
     expect(within(accountNav()).getByRole('link', { name: 'Log in' })).toBeInTheDocument();
     expect(screen.queryByText('grace@example.com')).not.toBeInTheDocument();
     // Logout is client-side only: no request is sent.
-    expect(backend.requests).toHaveLength(requestCount);
+    expect(backend.accountRequests()).toHaveLength(requestCount);
   });
 
   it('lets the user dismiss the confirmation and returns focus to the main content', async () => {

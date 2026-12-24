@@ -5,9 +5,10 @@ import { SESSION_STORAGE_KEY } from '../auth/sessionStore';
 import { ROLES, type Role } from '../types/user';
 
 /**
- * In-memory stand-in for the account endpoints of the backend, installed as
- * the global `fetch`. Responses mirror the real API contract (status codes and
- * `{"detail": ...}` bodies), so tests exercise the real API client.
+ * In-memory stand-in for the backend (health and account endpoints), installed
+ * as the global `fetch`. Responses mirror the real API contract (status codes
+ * and bodies), so tests exercise the real API client. The test setup installs
+ * a fresh instance before every test, so no test reaches the network.
  */
 
 export const DEFAULT_PASSWORD = 'correct-horse-battery';
@@ -17,6 +18,7 @@ export const DUPLICATE_EMAIL_DETAIL = 'An account with this email address alread
 export const INVALID_CREDENTIALS_DETAIL = 'Incorrect email address or password.';
 export const INVALID_TOKEN_DETAIL = 'Your session is invalid or has expired. Please log in again.';
 const AUTHENTICATION_REQUIRED_DETAIL = 'Authentication is required. Please log in.';
+const SERVICE_UNAVAILABLE_DETAIL = 'The service is temporarily unavailable. Please try again shortly.';
 
 export interface FakeAccount {
   id: number;
@@ -71,6 +73,7 @@ export class FakeBackend {
   private readonly tokens = new Map<string, number>();
   private readonly overrides = new Map<string, RouteHandler>();
   private nextTokenNumber = 1;
+  private databaseAvailable = true;
 
   addAccount({
     email,
@@ -104,6 +107,11 @@ export class FakeBackend {
     this.tokens.clear();
   }
 
+  /** Simulates a database outage (health 503, account endpoints 503) or its end. */
+  setDatabaseAvailable(available: boolean): void {
+    this.databaseAvailable = available;
+  }
+
   /** Replaces the response of one route, e.g. `respondWith('POST /api/auth/login', ...)`. */
   respondWith(route: string, handler: RouteHandler): void {
     this.overrides.set(route, handler);
@@ -111,6 +119,11 @@ export class FakeBackend {
 
   requestsTo(route: string): RecordedRequest[] {
     return this.requests.filter(({ method, path }) => `${method} ${path}` === route);
+  }
+
+  /** Requests to the account endpoints (`/api/auth/...`). */
+  accountRequests(): RecordedRequest[] {
+    return this.requests.filter(({ path }) => path.startsWith('/api/auth/'));
   }
 
   readonly fetch = async (input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> => {
@@ -128,6 +141,12 @@ export class FakeBackend {
     if (override) {
       return override(request);
     }
+    if (route === 'GET /api/health') {
+      return this.health();
+    }
+    if (!this.databaseAvailable) {
+      return jsonResponse(503, { detail: SERVICE_UNAVAILABLE_DETAIL });
+    }
     switch (route) {
       case 'POST /api/auth/register':
         return this.register(request);
@@ -139,6 +158,12 @@ export class FakeBackend {
         return jsonResponse(404, { detail: 'Not Found' });
     }
   };
+
+  private health(): Response {
+    return this.databaseAvailable
+      ? jsonResponse(200, { status: 'ok', database: 'ok' })
+      : jsonResponse(503, { status: 'unavailable', database: 'unavailable' });
+  }
 
   private findByEmail(email: string): FakeAccount | undefined {
     const normalized = email.trim().toLowerCase();
