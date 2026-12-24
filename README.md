@@ -304,6 +304,15 @@ and ownership in their own service layer.
   API rejects the token of a request with 401 (e.g. after the server secret changed):
   `useAuthorizedRequest` (`src/auth/useAuthorizedRequest.ts`) ends the session, and
   protected pages lead to the login page.
+- **Returning after logging in:** the login and registration pages return to the page
+  they were opened from (header links, "Log in to apply", "Create an account", route
+  guard). That page also gets back the state it was opened with, so a job opened from the
+  search results still leads "Back to search results" — to the same filters and page —
+  after the guest has logged in or created an account there
+  (`src/navigation/locationState.ts`: `returnStateFor`, `redirectTargetState`). Switching
+  between the login and registration pages replaces the history entry, so after the
+  round trip the browser's Back button leads to the job as it was opened and then to the
+  results.
 - **Route guard:** `RequireAuth` (`src/auth/RequireAuth.tsx`) protects pages: guests are
   redirected to `/login` and returned to the requested page after logging in; accounts
   with a role that is not allowed see an "Access denied" page. The employer pages
@@ -544,7 +553,8 @@ root, and exactly the Compose services `frontend`, `backend` and `db`.
   the action with a notice. The frontend checks ownership only to explain early that a
   job belongs to another employer; the backend enforces it.
 - **Applying (job details page):** a panel next to the job adapts to the viewer. Guests
-  get "Log in to apply" and "Create an account" (both return to the job afterwards).
+  get "Log in to apply" and "Create an account" (both return to the job afterwards, with
+  its "Back to search results" link to the same results page and filters).
   Candidates get the application form — cover letter with a character counter and the
   allowed length as a hint, optional résumé URL (`type="url"`) — validated before sending
   with the backend's rules; server validation errors appear on the fields and refusals
@@ -748,7 +758,11 @@ complete workflows in one rendering of the application, using only its links and
 an employer registers and publishes a job, a guest finds it with keywords and filters,
 creates a candidate account from the job page and applies, the employer reviews the
 application, the candidate sees the new status, and after the employer closes the job it
-disappears from the search while the candidate keeps the application.
+disappears from the search while the candidate keeps the application. It also checks the
+way back to the search results: a guest opens a job from page 2 of a search with all four
+filters, logs in or creates an account (from the job's panel, the login page or the
+header) and returns to the job with the application form; "Back to search results" and
+the browser history lead to the same page with the same filters.
 
 The repeatable frontend smoke-test procedure (scripted checks, an end-to-end browser
 walkthrough of the evaluation scenarios, and detailed keyboard, screen-reader and
@@ -808,6 +822,8 @@ stack.
 | Applicants page loads the job and its applications in parallel and lets the API decide 403/404 | Fast page load; the backend stays authoritative for ownership. |
 | Shared `StatusBadge` and `Panel` components | Job and application statuses and the cards of the job page look and behave alike (UI-02). |
 | Document title set in a layout effect | The title changes in the same commit as the page content (also removes a timing dependence in tests). |
+| Login and registration pass on the returned-to page's own origin (`fromState`), restricted to one internal path | A page's way back (e.g. a job's search results) lives in its router state; without it the round trip through the login page lost it (M5-04). Only an internal `from` is kept, so no external URL can be injected. |
+| Login ↔ registration links replace the history entry | They are alternatives for the same step; the history after logging in contains the job and the results, not the authentication pages. |
 | Restart and outage tests on a SQLite file with refusable connections and `NullPool` | Two independent application instances share only the database file, so nothing can survive in memory; outages take effect immediately. PostgreSQL itself is exercised by the scripts in Compose. |
 | Table ownership also checked at run time from the executed SQL | Static import rules cannot see which tables a query touches; attributing every statement of a full workflow to the module on the call stack verifies compliance criterion 4 directly. |
 | Shared shell helper library for the scripts, with an offline self-test | One implementation of request/verify for all three scripts; its parsing is tested with a `curl` stub without a running stack. |

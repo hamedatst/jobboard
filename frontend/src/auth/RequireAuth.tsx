@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 
 import { LoadingState } from '../components/feedback/LoadingState';
-import { pathOf, type AppLocationState } from '../navigation/locationState';
+import { returnStateFor, type AppLocationState } from '../navigation/locationState';
 import { AccessDeniedPage } from '../pages/AccessDeniedPage';
 import type { Role } from '../types/user';
 import { useAuth } from './useAuth';
@@ -28,7 +28,7 @@ export function RequireAuth({ allowedRoles, children }: RequireAuthProps) {
   }
 
   if (state.status === 'anonymous') {
-    const loginState: AppLocationState = { from: pathOf(location), loginRequired: true };
+    const loginState: AppLocationState = { ...returnStateFor(location), loginRequired: true };
     return <Navigate to="/login" replace state={loginState} />;
   }
 

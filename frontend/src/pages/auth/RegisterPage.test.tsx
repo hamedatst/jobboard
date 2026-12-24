@@ -113,6 +113,29 @@ describe('RegisterPage', () => {
     });
   });
 
+  it('restores where the original page was opened from after registering', async () => {
+    const results = '/jobs?q=engineer&location=berlin&page=2';
+    const { router, user } = setUp({ from: '/jobs/3', fromState: { from: results } });
+
+    await fillIn(user, { role: 'Candidate' });
+    await user.click(submitButton());
+
+    await screen.findByText(ACCOUNT_CREATED_NOTICE);
+    expect(router.state.location.pathname).toBe('/jobs/3');
+    expect(router.state.location.state).toEqual({ from: results, notice: ACCOUNT_CREATED_NOTICE });
+  });
+
+  it('switches to the login page in place, keeping the return information', async () => {
+    const state = { from: '/jobs/3', fromState: { from: '/jobs?page=2' } };
+    const { router, user } = setUp(state);
+
+    await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Log in' }));
+
+    expect(router.state.location.pathname).toBe('/login');
+    expect(router.state.historyAction).toBe('REPLACE');
+    expect(router.state.location.state).toEqual(state);
+  });
+
   it('validates every field before sending and focuses the first invalid one', async () => {
     const { backend, user } = setUp();
 
@@ -214,5 +237,19 @@ describe('RegisterPage', () => {
     expect(await screen.findByText(ACCOUNT_CREATED_LOGIN_NOTICE)).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/login');
     expect(screen.getByRole('heading', { level: 1, name: 'Log in' })).toBeInTheDocument();
+  });
+
+  it('keeps the return information when it asks the user to log in', async () => {
+    const state = { from: '/jobs/3', fromState: { from: '/jobs?page=2' } };
+    const { backend, router, user } = setUp(state);
+    backend.respondWith('POST /api/auth/login', () => {
+      throw new TypeError('Failed to fetch');
+    });
+
+    await fillIn(user, { role: 'Candidate' });
+    await user.click(submitButton());
+
+    await screen.findByText(ACCOUNT_CREATED_LOGIN_NOTICE);
+    expect(router.state.location.state).toEqual({ ...state, notice: ACCOUNT_CREATED_LOGIN_NOTICE });
   });
 });

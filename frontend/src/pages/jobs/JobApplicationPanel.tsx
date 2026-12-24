@@ -17,7 +17,7 @@ import { Button } from '../../components/ui/Button';
 import { ButtonLink } from '../../components/ui/ButtonLink';
 import { Spinner } from '../../components/ui/Spinner';
 import { useApiResource } from '../../hooks/useApiResource';
-import { pathOf, type AppLocationState } from '../../navigation/locationState';
+import { returnStateFor } from '../../navigation/locationState';
 import type { Application } from '../../types/application';
 import type { Job } from '../../types/job';
 import { formatDate } from '../../utils/format';
@@ -28,7 +28,8 @@ const APPLY_TITLE = 'Apply for this job';
 /** Guests are invited to log in (or register) and come back to this job. */
 function GuestPrompt() {
   const location = useLocation();
-  const returnState: AppLocationState = { from: pathOf(location) };
+  // Return to this job after logging in, and keep its way back to the search results.
+  const returnState = returnStateFor(location);
   return (
     <Panel title={APPLY_TITLE}>
       <p>Log in with a candidate account to apply. New to JobBoard? Create an account first.</p>

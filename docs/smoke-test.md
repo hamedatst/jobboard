@@ -11,7 +11,7 @@ manual browser checks.
 | 2 | HTTP checks of all endpoints, roles and the proxy | `scripts/smoke-test.sh` (60 checks) | < 1 min |
 | 3 | Database outage and recovery | `scripts/check-db-recovery.sh` (22 checks) | 1–2 min |
 | 4 | Persistence across restarts and container recreation | `scripts/check-persistence.sh` (30 checks) | 1–3 min |
-| 5 | End-to-end workflows in the browser (guest, candidate, employer) | Steps W1–W14 | 10 min |
+| 5 | End-to-end workflows in the browser (guest, candidate, employer) | Steps W1–W16 | 15 min |
 | 6 | Detailed page checks per milestone (keyboard, screen reader, responsive) | Steps F, A, J, AP | 45–60 min |
 
 The scripts need `bash`, `curl` and `sed`, run from the repository root against the
@@ -174,6 +174,16 @@ backend in `frontend/src/app/workflows.test.tsx` and, against the API, in
 | W13 | As a guest, search for the job and open its URL. | Not in the results; "Job not found". |
 | W14 | Log in as the candidate, "My applications". | The application is still listed with "Reviewed" and "This job has been closed by the employer."; the title is no longer a link. |
 
+Return to the search results after logging in (M5-04). Preparation: at least eleven
+published jobs that match one search with all four filters (e.g. the jobs of the J-step
+preparation in section 6, or eleven jobs titled "Platform Engineer <n>" in "Berlin,
+Germany", Remote, Full-time), so that the results have two pages.
+
+| # | Step | Expected result |
+| --- | --- | --- |
+| W15 | As a guest, open "Find jobs", search with keywords, location, a work mode and an employment type, go to page 2 and open a job there. Choose "Log in to apply", then "Create an account" on the login page, and register a new **Candidate** account. Choose "Back to search results". | After registering: logged in, on the same job page with "Your account has been created and you are now logged in." and the application form; the link at the top reads "Back to search results" (not "Browse all jobs"). Following it shows page 2 of the same search: the URL contains the four filters and `page=2`, the four fields are filled in and "Page 2" is the current page. |
+| W16 | Log out. Repeat W15 up to the registration (with another new address), then use the browser's Back button twice instead of the link. | The first Back shows the job page again (as it was opened, still with "Back to search results"), the second one page 2 of the same search with the four filters. The login and registration pages do not reappear. |
+
 ## 6. Manual frontend checks per milestone
 
 Open <http://localhost:8080> in a current browser.
@@ -260,7 +270,7 @@ two candidate accounts (C1, C2) from the steps above.
 | # | Step | Expected result |
 | --- | --- | --- |
 | AP1 | As a guest, open J's details page. | Next to the description: "Apply for this job" with "Log in to apply" and "Create an account". |
-| AP2 | Choose "Log in to apply" and log in as C1. | Back on J's page with the application form: "Cover letter" (hint with 20–1,000 characters, counter "0 / 1,000 characters") and "Résumé URL (optional)". The header shows "My applications". |
+| AP2 | Choose "Log in to apply" and log in as C1. | Back on J's page with the application form: "Cover letter" (hint with 20–1,000 characters, counter "0 / 1,000 characters") and "Résumé URL (optional)". The header shows "My applications". If J was opened from the search results, its link still reads "Back to search results" and leads to the same results. |
 | AP3 | Submit the empty form; then enter a 10-character cover letter and `example.com/cv`. | "Write a cover letter." (focus on the cover letter); then "Cover letter must be at least 20 characters." and "Enter a valid web address starting with http:// or https://, or leave this field empty."; no request is sent. |
 | AP4 | Enter a valid cover letter (with a line break) and `https://example.com/cv.pdf`; choose "Submit application". | The button shows "Submitting application…"; the panel changes to "Your application" with "Your application has been submitted. …" (focused), the date and the badge "Submitted" with "Waiting for the employer to review your application.". |
 | AP5 | Reload J's page. | Still "Your application" with "You have already applied for this job."; no form. (`POST /api/jobs/<id>/applications` again with C1's token returns 409.) |
@@ -299,7 +309,7 @@ Record each run of the procedure for an evaluation:
 | `scripts/smoke-test.sh` | passed / failed checks |
 | `scripts/check-db-recovery.sh` | passed / failed checks |
 | `scripts/check-persistence.sh` | passed / failed checks |
-| W1–W14 | result per step; deviations |
+| W1–W16 | result per step; deviations |
 | F, A, J, AP steps | result per step; deviations |
 
 Failed steps are recorded with the observed behaviour, not corrected silently.

@@ -1,6 +1,22 @@
 import { describe, expect, it } from 'vitest';
 
-import { isLoginRequired, pathOf, readNotice, redirectTarget } from './locationState';
+import {
+  forwardedReturnState,
+  isLoginRequired,
+  pathOf,
+  readNotice,
+  redirectTarget,
+  redirectTargetState,
+  returnStateFor,
+} from './locationState';
+
+const RESULTS =
+  '/jobs?q=engineer&location=berlin&work_mode=Remote&employment_type=Full-time&page=2';
+
+function locationAt(path: string, state: unknown) {
+  const url = new URL(path, 'http://localhost');
+  return { pathname: url.pathname, search: url.search, hash: url.hash, state };
+}
 
 describe('redirectTarget', () => {
   it('returns the internal path stored in `from`', () => {
@@ -36,6 +52,50 @@ describe('location state readers', () => {
   });
 
   it('combines path, query and fragment', () => {
-    expect(pathOf({ pathname: '/jobs', search: '?q=react', hash: '#top' })).toBe('/jobs?q=react#top');
+    expect(pathOf({ pathname: '/jobs', search: '?q=react', hash: '#top' })).toBe(
+      '/jobs?q=react#top',
+    );
+  });
+});
+
+describe('return to a page after logging in', () => {
+  it('returns to the current page and keeps where it was opened from', () => {
+    expect(returnStateFor(locationAt('/jobs/7', { from: RESULTS, notice: 'Saved.' }))).toEqual({
+      from: '/jobs/7',
+      fromState: { from: RESULTS },
+    });
+  });
+
+  it('returns to the current page alone if its origin is unknown', () => {
+    expect(returnStateFor(locationAt('/jobs/7?x=1#top', null))).toEqual({
+      from: '/jobs/7?x=1#top',
+    });
+    expect(returnStateFor(locationAt('/jobs/7', { from: 'https://evil.example' }))).toEqual({
+      from: '/jobs/7',
+    });
+  });
+
+  it('restores the origin of the target page after logging in', () => {
+    const loginState = returnStateFor(locationAt('/jobs/7', { from: RESULTS }));
+
+    expect(redirectTarget(loginState)).toBe('/jobs/7');
+    expect(redirectTargetState(loginState)).toEqual({ from: RESULTS });
+  });
+
+  it.each([
+    ['no state', null],
+    ['no `fromState`', { from: '/jobs/7' }],
+    ['a non-object `fromState`', { fromState: RESULTS }],
+    ['an absolute URL', { fromState: { from: 'https://evil.example/phish' } }],
+    ['a protocol-relative URL', { fromState: { from: '//evil.example/phish' } }],
+  ])('restores nothing for %s', (_case, state) => {
+    expect(redirectTargetState(state)).toEqual({});
+  });
+
+  it('passes the return information on between the login and registration pages', () => {
+    expect(
+      forwardedReturnState({ from: '/jobs/7', fromState: { from: RESULTS }, notice: 'x' }),
+    ).toEqual({ from: '/jobs/7', fromState: { from: RESULTS } });
+    expect(forwardedReturnState({ loginRequired: true })).toEqual({ from: '/' });
   });
 });

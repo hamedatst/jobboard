@@ -2,7 +2,11 @@ import { useLocation, useNavigate } from 'react-router';
 
 import { LOGGED_OUT_NOTICE } from '../../auth/messages';
 import { useAuth } from '../../auth/useAuth';
-import { pathOf, redirectTarget, type AppLocationState } from '../../navigation/locationState';
+import {
+  forwardedReturnState,
+  returnStateFor,
+  type AppLocationState,
+} from '../../navigation/locationState';
 import { Button } from '../ui/Button';
 import { ButtonLink } from '../ui/ButtonLink';
 import styles from './AccountNav.module.css';
@@ -24,12 +28,12 @@ export function AccountNav() {
   }
 
   if (state.status === 'anonymous') {
-    // Return to the current page after logging in; keep the original target
-    // when switching between the login and registration pages.
-    const from = AUTH_PAGES.has(location.pathname)
-      ? redirectTarget(location.state)
-      : pathOf(location);
-    const linkState: AppLocationState = { from };
+    // Return to the current page after logging in, together with where it was
+    // opened from; keep the original target when switching between the login
+    // and registration pages.
+    const linkState = AUTH_PAGES.has(location.pathname)
+      ? forwardedReturnState(location.state)
+      : returnStateFor(location);
     return (
       <nav aria-label="Account" className={styles.nav}>
         <ButtonLink to="/login" state={linkState} variant="secondary" className={styles.action}>

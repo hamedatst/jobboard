@@ -27,7 +27,7 @@ evaluation and refinement (UI-01 to UI-13) are part of M6.
 | Test support | `tests/support.py`: `DatabaseFile` (migrated SQLite file, independent engines per "process", refusable connections with `NullPool`) and `start_backend`; `tests/conftest.py`: `database_file` fixture. |
 | Frontend workflows | `frontend/src/app/workflows.test.tsx`: the complete guest → employer → candidate workflow in one rendering of the application, using only links and forms (register, publish, log out, search with keyword, location and work mode, open the job, register from the job page and return to it, apply, track, log in as employer, review, candidate sees Reviewed), and closing a job (hidden from search, kept and marked closed for the candidate) (2 tests). |
 | Scripts | `scripts/lib/http.sh`: the request/verify helpers of the smoke test, now shared (moved unchanged; checked by comparing the function bodies), plus `wait_for_health` and `finish`. `scripts/lib/test-http.sh`: offline self-test of the helpers with a `curl` stub (16 checks). `scripts/check-db-recovery.sh` extended from 3 health checks to 22 checks (data created before the outage, 503 for login, search, applications and registration with no internals, recovery without data loss, refused registration not stored, writes after recovery). New `scripts/check-persistence.sh` (30 checks): data created, `docker compose restart backend`, then `docker compose down` + `up -d --wait` (volume kept), each followed by logins and read-back of all records. |
-| Documentation | New `docs/srs-verification.md` (traceability of every SRS requirement, API convention, NFR, evaluation scenario, exclusion, completion criterion and architecture compliance criterion to implementation and evidence; 132 cited test names checked to exist). `docs/smoke-test.md` consolidated: overview, scripted sections 2–4 with expected output, new browser walkthrough W1–W14 of the evaluation scenarios, results record. README: M5 status, layout, health/outage behaviour, persistence script, integrated tests, workflow test, scripts, verification section, decisions, limitations. This report. |
+| Documentation | New `docs/srs-verification.md` (traceability of every SRS requirement, API convention, NFR, evaluation scenario, exclusion, completion criterion and architecture compliance criterion to implementation and evidence; 132 cited test names checked to exist). `docs/smoke-test.md` consolidated: overview, scripted sections 2–4 with expected output, new browser walkthrough W1–W14 (W15–W16 added in correction round 1) of the evaluation scenarios, results record. README: M5 status, layout, health/outage behaviour, persistence script, integrated tests, workflow test, scripts, verification section, decisions, limitations. This report. |
 
 ## Verification against the SRS
 
@@ -127,7 +127,7 @@ Per the execution boundaries, no containers, PostgreSQL instances or browsers we
 | HTTP checks through nginx against PostgreSQL | `scripts/smoke-test.sh` (60 checks) |
 | Database outage and recovery on PostgreSQL | `scripts/check-db-recovery.sh` (22 checks) |
 | Persistence across backend restart and container recreation | `scripts/check-persistence.sh` (30 checks) |
-| Browser workflows W1–W14 and the detailed F, A, J, AP steps (keyboard, screen reader, 320/375/768/1280 px) | `docs/smoke-test.md`, sections 5–6 |
+| Browser workflows W1–W16 and the detailed F, A, J, AP steps (keyboard, screen reader, 320/375/768/1280 px) | `docs/smoke-test.md`, sections 5–6 |
 | Backend tests in the Docker test image | `docker build --target test -t jobboard-backend-test ./backend && docker run --rm jobboard-backend-test` |
 
 ## Technical decisions
@@ -189,5 +189,81 @@ Per the execution boundaries, no containers, PostgreSQL instances or browsers we
 - **M6:** UI-01 to UI-13 (NFR-08), completion criteria 8 (frontend requirements
   evaluated) and 9 (final regression after frontend improvements).
 - **Not measured:** backend and frontend test coverage.
-- **Clean-up pending:** the untracked scratch directory `.clean-install-check/` could not
-  be deleted from the sandbox and must be removed manually.
+- **Clean-up pending:** the scratch directory `.clean-install-check/` could not be deleted
+  from the sandbox and was committed with round 0 (`79bb9ae`, 286 tracked files); it must be
+  removed manually (see correction round 1).
+
+## Correction round 1 — M5-04 candidate workflow (return to the search results)
+
+**Reported result.** M5-04 failed. A guest searched with all four filters, went to page 2
+of 2 and opened a job there, followed "Log in to apply" and then "Create an account" on the
+login page. Registration of a new Candidate account succeeded, logged the account in and
+returned to the same job page with the application form, but the link back on that page
+was "Browse all jobs": it showed "Latest jobs" with empty search fields and all 13 jobs on
+page 1. Page 2 and the four filters were not restored. All other M5 criteria passed (M2–M4
+API criteria, database integrity and foreign keys, password storage, M2–M4 browser
+workflows, candidate and employer screens, layouts at 320/375/768/1280 px, logout and
+private routes for both roles, backend restart, database outage and recovery, container
+recreation).
+
+**Cause.** The job page knows the search it was opened from only through its router
+location state (`from: "/jobs?…&page=2"`), which drives the "Back to search results" link.
+"Log in to apply" sent the login page only the job's own address (`from: "/jobs/7"`), and
+the login and registration pages returned to that address with a notice but no further
+state. The job page was therefore rendered as if opened directly and fell back to "Browse
+all jobs". The existing workflow test opened the job from an unfiltered first page and did
+not check the back link after registering, so it did not catch this.
+
+**Changes.** Frontend only; no backend, API, Compose or nginx changes.
+
+| File | Change |
+| --- | --- |
+| `frontend/src/navigation/locationState.ts` | `AppLocationState.fromState`: the location state of the return target (only its `from`, validated as an internal path like `from`). New `returnStateFor(location)` (return address of the current page plus its own `from`), `redirectTargetState(state)` (state to restore on the return target) and `forwardedReturnState(state)` (passes both on between the login and registration pages). `redirectTarget` unchanged in behaviour. |
+| `frontend/src/pages/jobs/JobApplicationPanel.tsx` | "Log in to apply" / "Create an account" links use `returnStateFor`, so they carry the search results address. |
+| `frontend/src/components/layout/AccountNav.tsx` | Header "Log in" / "Create account" links: `returnStateFor` on normal pages, `forwardedReturnState` on the login and registration pages. |
+| `frontend/src/auth/RequireAuth.tsx` | The route guard also keeps the guarded page's `from`. |
+| `frontend/src/pages/auth/LoginPage.tsx`, `RegisterPage.tsx` | After logging in or registering (and when already logged in), the return target is opened with its restored state plus the notice. The switch between login and registration forwards the return information and **replaces** the current history entry, so after the round trip the history is: results page 2 → job page → job page with form; Back no longer leads through the login or registration page. The fallback from registration to the login page keeps the return information. |
+| `frontend/src/app/workflows.test.tsx` | New group "returning to the search results after logging in" (4 tests, 13 jobs, all four filters, page 2 of 2): "Log in to apply" → "Create an account" → register (the M5-04 path; the back link and then the results page, filter fields, current page and "Showing 11–12 of 12 jobs." are checked); an existing candidate logs in through "Log in to apply"; header "Log in" → header "Create account" → register; browser history after the round trip (Back twice: job page, then page 2 of the results). |
+| `frontend/src/navigation/locationState.test.ts` | +9 tests for the new functions, including rejection of external and protocol-relative `fromState` values. |
+| `frontend/src/pages/auth/LoginPage.test.tsx`, `RegisterPage.test.tsx` | +3 tests each: state restored after login/registration, login↔registration switch replaces the history entry and keeps the state, already logged-in redirect (login), fallback to the login page keeps the return information (registration). |
+| `README.md` | Frontend session handling ("Returning after logging in"), applying, workflow tests, two technical decisions. |
+| `docs/smoke-test.md` | New browser steps W15 (the M5-04 path) and W16 (Back button twice); AP2 expected result; overview and results record now W1–W16. |
+| `docs/srs-verification.md` | Coherent workflows row (new evidence, MB W1–W16); W1–W16 references. |
+
+**Regression proof.** The new workflow tests were first run against the unchanged source
+files (the six changed source files were set aside with `git stash push -- <files>` and
+restored with `git stash pop`): 4 of the new tests failed, the M5-04 test because the job
+page showed "Browse all jobs" instead of "Back to search results", which reproduces the
+reported result. With the fix, all pass.
+
+**Verification in the implementation sandbox.**
+
+| Command (working directory) | Result |
+| --- | --- |
+| `npm run typecheck` (`frontend/`) | Passed |
+| `npm run lint` (`frontend/`) | Passed |
+| `npm test` (`frontend/`) | **342 passed** (36 files; was 323: +4 workflow, +9 location state, +3 login, +3 registration); run three times, no failures, no `act()` warnings or console output |
+| `npm run build` (`frontend/`) | Built: JS 390.90 kB (122.21 kB gzip), CSS 30.18 kB (5.68 kB gzip) |
+| `npm audit` (`frontend/`) | 0 vulnerabilities |
+| `npx prettier@3.10.3 --single-quote --print-width 100 --check` on `workflows.test.tsx`, `locationState.ts`, `locationState.test.ts` | Formatted |
+| `.venv/bin/python -m pytest -q -W error` (`backend/`) | 439 passed (unchanged) |
+| `ruff check .`, `ruff format --check .`, `mypy` (`backend/`) | All checks passed / 58 files formatted / no issues in 58 files |
+| `bash scripts/lib/test-http.sh` | All helper tests passed |
+| `docker-compose --env-file .env.example config --quiet` | Valid |
+| Python check of `docs/srs-verification.md` | All cited frontend files exist |
+
+**Deferred to external evaluation.** M5-04 re-run in a browser against the running stack
+(`docs/smoke-test.md` W15 and W16), and the remaining M5 browser and stack checks listed
+above, which passed in the external evaluation of round 0 and are not affected by this
+frontend-only change.
+
+**Remaining failures.** None known. The return to the search results is verified with jsdom
+tests against the fake backend (memory router); the behaviour of the real browser history
+is deferred to external evaluation.
+
+**Known issue — committed scratch directory.** The clean-installation scratch copy
+`.clean-install-check/` (see "Commands refused by the sandbox permissions") was committed
+with round 0 (`79bb9ae`, 286 tracked files: a stale copy of the sources and docs, no `.env`,
+`.venv` or `node_modules`). It could not be deleted from the sandbox in round 0, and the
+refused command was not retried. It should be removed from the repository root with
+`git rm -r -q .clean-install-check && rm -rf .clean-install-check`.

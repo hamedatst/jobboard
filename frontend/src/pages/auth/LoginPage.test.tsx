@@ -98,6 +98,34 @@ describe('LoginPage', () => {
     expect(router.state.location.search).toBe('?tab=apply');
   });
 
+  it('restores where the target page was opened from and passes it on to registration', async () => {
+    const results = '/jobs?q=engineer&page=2';
+    const { router, user } = setUp('/login', { from: '/jobs/7', fromState: { from: results } });
+
+    expect(screen.getByRole('link', { name: 'Create an account' })).toHaveAttribute(
+      'href',
+      '/register',
+    );
+    await user.type(emailField(), EMAIL);
+    await user.type(passwordField(), DEFAULT_PASSWORD);
+    await user.click(submitButton());
+
+    await screen.findByText(LOGGED_IN_NOTICE);
+    expect(router.state.location.pathname).toBe('/jobs/7');
+    expect(router.state.location.state).toEqual({ from: results, notice: LOGGED_IN_NOTICE });
+  });
+
+  it('switches to registration in place, keeping the return information', async () => {
+    const state = { from: '/jobs/7', fromState: { from: '/jobs?page=2' } };
+    const { router, user } = setUp('/login', state);
+
+    await user.click(screen.getByRole('link', { name: 'Create an account' }));
+
+    expect(router.state.location.pathname).toBe('/register');
+    expect(router.state.historyAction).toBe('REPLACE');
+    expect(router.state.location.state).toEqual(state);
+  });
+
   it('never redirects to another site after logging in', async () => {
     const { router, user } = setUp('/login', { from: '//evil.example/phish' });
 
@@ -234,5 +262,20 @@ describe('LoginPage', () => {
       expect(router.state.location.pathname).toBe('/');
     });
     expect(screen.queryByText(LOGGED_IN_NOTICE)).not.toBeInTheDocument();
+  });
+
+  it('keeps where the target page was opened from for an already logged-in user', async () => {
+    const backend = installFakeBackend();
+    const account = backend.addAccount({ email: EMAIL, role: 'Candidate' });
+    storeSessionFor(backend, account);
+
+    const { router } = renderRoute('/login', {
+      state: { from: '/jobs/7', fromState: { from: '/jobs?page=2' } },
+    });
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/jobs/7');
+    });
+    expect(router.state.location.state).toEqual({ from: '/jobs?page=2' });
   });
 });

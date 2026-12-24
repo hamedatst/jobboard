@@ -5,11 +5,12 @@
  * in-memory fake backend. The same workflows are checked against the real
  * stack by the manual smoke test (docs/smoke-test.md).
  */
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { APPLICATION_SUBMITTED_NOTICE, CLOSED_JOB_ITEM_NOTICE } from '../applications/messages';
 import { ACCOUNT_CREATED_NOTICE, LOGGED_IN_NOTICE, LOGGED_OUT_NOTICE } from '../auth/messages';
+import { pathOf } from '../navigation/locationState';
 import {
   DEFAULT_PASSWORD,
   installFakeBackend,
@@ -201,3 +202,172 @@ describe('integrated workflows', { timeout: WORKFLOW_TIMEOUT_MS }, () => {
     expect(within(application).queryByRole('link', { name: JOB_TITLE })).not.toBeInTheDocument();
   });
 });
+
+/**
+ * A guest opens a job from page 2 of a search with all four filters and then
+ * logs in or creates an account to apply (M5-04). The job page must keep its
+ * way back to exactly those results.
+ */
+describe(
+  'returning to the search results after logging in',
+  { timeout: WORKFLOW_TIMEOUT_MS },
+  () => {
+    const MATCHING_JOBS = 12;
+    const OPENED_JOB = 'Platform Engineer 02';
+
+    /** Twelve jobs that match the search (two pages) and one that does not: 13 jobs. */
+    function setUp() {
+      const backend = installFakeBackend();
+      const employer = backend.addAccount({ email: EMPLOYER, role: 'Employer' });
+      for (let number = 1; number <= MATCHING_JOBS; number++) {
+        backend.addJob(employer, {
+          title: `Platform Engineer ${String(number).padStart(2, '0')}`,
+          location: 'Berlin, Germany',
+          workMode: 'Remote',
+          employmentType: 'Full-time',
+        });
+      }
+      backend.addJob(employer, { title: 'Office Manager', workMode: 'On-site' });
+      return { backend, ...renderRoute('/jobs') };
+    }
+
+    type Rendered = ReturnType<typeof setUp>;
+
+    function searchForm() {
+      return screen.getByRole('search', { name: 'Jobs' });
+    }
+
+    async function resultTitles() {
+      const results = await screen.findByRole('region', { name: 'Search results' });
+      await within(results).findAllByRole('article');
+      return within(results)
+        .getAllByRole('heading', { level: 3 })
+        .map((heading) => heading.textContent);
+    }
+
+    /** Searches with all four filters, moves to page 2 and opens a job there. */
+    async function openJobFromSecondPage({ user, router }: Rendered): Promise<string> {
+      const form = await screen.findByRole('search', { name: 'Jobs' });
+      await user.type(within(form).getByRole('searchbox', { name: 'Keywords' }), 'engineer');
+      await user.type(within(form).getByRole('searchbox', { name: 'Location' }), 'berlin');
+      await user.selectOptions(within(form).getByRole('combobox', { name: 'Work mode' }), 'Remote');
+      await user.selectOptions(
+        within(form).getByRole('combobox', { name: 'Employment type' }),
+        'Full-time',
+      );
+      await user.click(within(form).getByRole('button', { name: 'Search jobs' }));
+      const pages = await screen.findByRole('navigation', { name: 'Search results pages' });
+      await user.click(within(pages).getByRole('link', { name: 'Page 2' }));
+      await screen.findByRole('article', { name: OPENED_JOB });
+      const resultsPath = pathOf(router.state.location);
+      expect(resultsPath).toContain('page=2');
+
+      const card = screen.getByRole('article', { name: OPENED_JOB });
+      await user.click(within(card).getByRole('link', { name: OPENED_JOB }));
+      await screen.findByRole('heading', { level: 1, name: OPENED_JOB });
+      expect(screen.getByRole('link', { name: 'Back to search results' })).toHaveAttribute(
+        'href',
+        resultsPath,
+      );
+      return resultsPath;
+    }
+
+    /** The job page after logging in: the application form and the way back. */
+    async function expectJobPageWithFormAndWayBack(resultsPath: string) {
+      await screen.findByRole('heading', { level: 1, name: OPENED_JOB });
+      const panel = await screen.findByRole('region', { name: 'Apply for this job' });
+      expect(
+        await within(panel).findByRole('textbox', { name: 'Cover letter' }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Browse all jobs' })).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Back to search results' })).toHaveAttribute(
+        'href',
+        resultsPath,
+      );
+    }
+
+    /** The search results of page 2 with the four filters filled in. */
+    async function expectSecondPageOfFilteredResults(rendered: Rendered, resultsPath: string) {
+      expect(pathOf(rendered.router.state.location)).toBe(resultsPath);
+      expect(await resultTitles()).toEqual(['Platform Engineer 02', 'Platform Engineer 01']);
+      const form = searchForm();
+      expect(within(form).getByRole('searchbox', { name: 'Keywords' })).toHaveValue('engineer');
+      expect(within(form).getByRole('searchbox', { name: 'Location' })).toHaveValue('berlin');
+      expect(within(form).getByRole('combobox', { name: 'Work mode' })).toHaveValue('Remote');
+      expect(within(form).getByRole('combobox', { name: 'Employment type' })).toHaveValue(
+        'Full-time',
+      );
+      const pages = screen.getByRole('navigation', { name: 'Search results pages' });
+      expect(within(pages).getByRole('link', { name: 'Page 2' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      expect(screen.getByText('Showing 11–12 of 12 jobs.')).toBeInTheDocument();
+    }
+
+    it('creates a candidate account from the login page and returns to the same results', async () => {
+      const rendered = setUp();
+      const { user } = rendered;
+      const resultsPath = await openJobFromSecondPage(rendered);
+
+      await user.click(screen.getByRole('link', { name: 'Log in to apply' }));
+      await screen.findByRole('heading', { level: 1, name: 'Log in' });
+      await user.click(screen.getByRole('link', { name: 'Create an account' }));
+      await register(user, CANDIDATE, 'Candidate');
+
+      expect(accountNav()).toHaveTextContent(CANDIDATE);
+      await expectJobPageWithFormAndWayBack(resultsPath);
+      await user.click(screen.getByRole('link', { name: 'Back to search results' }));
+      await expectSecondPageOfFilteredResults(rendered, resultsPath);
+    });
+
+    it('logs in with an existing account and returns to the same results', async () => {
+      const rendered = setUp();
+      rendered.backend.addAccount({ email: CANDIDATE, role: 'Candidate' });
+      const { user } = rendered;
+      const resultsPath = await openJobFromSecondPage(rendered);
+
+      await user.click(screen.getByRole('link', { name: 'Log in to apply' }));
+      await screen.findByRole('heading', { level: 1, name: 'Log in' });
+      await user.type(screen.getByRole('textbox', { name: 'Email address' }), CANDIDATE);
+      await user.type(screen.getByLabelText('Password'), DEFAULT_PASSWORD);
+      await user.click(screen.getByRole('button', { name: 'Log in' }));
+
+      expect(await screen.findByText(LOGGED_IN_NOTICE)).toBeInTheDocument();
+      await expectJobPageWithFormAndWayBack(resultsPath);
+      await user.click(screen.getByRole('link', { name: 'Back to search results' }));
+      await expectSecondPageOfFilteredResults(rendered, resultsPath);
+    });
+
+    it('keeps the way back when the header links are used to register', async () => {
+      const rendered = setUp();
+      const { user } = rendered;
+      const resultsPath = await openJobFromSecondPage(rendered);
+
+      await user.click(within(accountNav()).getByRole('link', { name: 'Log in' }));
+      await screen.findByRole('heading', { level: 1, name: 'Log in' });
+      await user.click(within(accountNav()).getByRole('link', { name: 'Create account' }));
+      await register(user, CANDIDATE, 'Candidate');
+
+      await expectJobPageWithFormAndWayBack(resultsPath);
+    });
+
+    it('leads back to the same results with the browser history', async () => {
+      const rendered = setUp();
+      const { user, router } = rendered;
+      const resultsPath = await openJobFromSecondPage(rendered);
+      await user.click(screen.getByRole('link', { name: 'Log in to apply' }));
+      await screen.findByRole('heading', { level: 1, name: 'Log in' });
+      await user.click(screen.getByRole('link', { name: 'Create an account' }));
+      await register(user, CANDIDATE, 'Candidate');
+      await expectJobPageWithFormAndWayBack(resultsPath);
+
+      // The login and registration pages are not kept in the history: one step
+      // back is the job as it was opened, the next one the results.
+      await act(() => router.navigate(-1));
+      await expectJobPageWithFormAndWayBack(resultsPath);
+      await act(() => router.navigate(-1));
+      await expectSecondPageOfFilteredResults(rendered, resultsPath);
+    });
+  },
+);

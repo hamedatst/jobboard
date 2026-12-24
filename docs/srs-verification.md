@@ -121,7 +121,7 @@ for the commands and results.
 | 5. Employer job management dashboard | `EmployerJobsPage.tsx` | FT `EmployerJobsPage.test.tsx`; MB J11–J16 | Verified, runtime deferred |
 | 6. Create/edit job form | `CreateJobPage.tsx`, `EditJobPage.tsx` | FT `CreateJobPage.test.tsx`, `EditJobPage.test.tsx`; MB J3–J4, J11 | Verified, runtime deferred |
 | 7. Applicants list per employer-owned job | `JobApplicantsPage.tsx` | FT `JobApplicantsPage.test.tsx`; MB AP7–AP12 | Verified, runtime deferred |
-| Coherent guest, candidate and employer workflows | Navigation, route guard, return to the job after login/registration | FT `src/app/workflows.test.tsx` (complete workflow through the UI); MB W1–W14 | Verified, runtime deferred |
+| Coherent guest, candidate and employer workflows | Navigation, route guard, return to the job after login/registration with its way back to the same search results (filters and page) | FT `src/app/workflows.test.tsx` (complete workflow through the UI; M5-04: job opened from page 2 of a four-filter search, "Log in to apply" → "Create an account" or login or header links, back link and browser history restore the results), `src/navigation/locationState.test.ts`, `src/pages/auth/LoginPage.test.tsx`, `src/pages/auth/RegisterPage.test.tsx`; MB W1–W16 | Verified, runtime deferred (M5-04 corrected in round 1) |
 | UI-01 to UI-13 | Design tokens, CSS Modules, shared components, axe-core audits in tests, keyboard and focus handling | FT `src/test/axe.test.tsx` and per-page axe audits; ST `npm run lint` (jsx-a11y), `npm run typecheck`; MB F7–F9, A15–A17, J19–J21, AP18–AP20 | **M6** (evaluated and refined in M6; the automated parts pass) |
 
 ## 9. Data model and database constraints
@@ -203,7 +203,7 @@ libraries), the route table `frontend/src/app/routes.tsx`. Status: **Verified**.
 | 1 | Starts using documented commands | ST Compose configuration valid; dependency installation, tests and frontend build followed from the README in a clean copy. **Docker build and startup deferred to external evaluation.** |
 | 2 | Frontend communicates correctly with the backend | FT against a fake backend that follows the API contract; BT for the contract; ST nginx `/api` proxy configuration. **Real communication deferred** (`smoke-test.sh` checks the proxy). |
 | 3 | PostgreSQL stores all persistent data | ST migrations generate the PostgreSQL schema offline; all data in three tables. **Runtime deferred** (`check-persistence.sh`). |
-| 4 | Required workflows operational | Verified with BT and FT (sections 1–8, 12). **Runtime deferred** (`smoke-test.sh`, W1–W14). |
+| 4 | Required workflows operational | Verified with BT and FT (sections 1–8, 12). **Runtime deferred** (`smoke-test.sh`, W1–W16). |
 | 5 | Core automated tests execute; results recorded | Verified; results in the M5 report. |
 | 6 | Known limitations and failed requirements documented | README "Known limitations", M5 report. |
 | 7 | Architecture specification satisfied | Verified (section 15). |
@@ -240,6 +240,6 @@ external evaluation runner:
 3. `scripts/check-db-recovery.sh` (22 checks; PostgreSQL stopped and started).
 4. `scripts/check-persistence.sh` (30 checks; backend restart and container recreation
    with the volume kept).
-5. The browser steps of [`smoke-test.md`](smoke-test.md) (W1–W14 and the detailed F, A, J
+5. The browser steps of [`smoke-test.md`](smoke-test.md) (W1–W16 and the detailed F, A, J
    and AP steps, including responsive, keyboard and screen-reader checks).
 6. `docker build --target test ./backend` and running the test image.

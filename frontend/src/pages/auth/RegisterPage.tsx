@@ -15,7 +15,12 @@ import { TextField } from '../../components/forms/TextField';
 import { Button } from '../../components/ui/Button';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { useForm } from '../../hooks/useForm';
-import { redirectTarget, type AppLocationState } from '../../navigation/locationState';
+import {
+  forwardedReturnState,
+  redirectTarget,
+  redirectTargetState,
+  type AppLocationState,
+} from '../../navigation/locationState';
 import type { Role } from '../../types/user';
 import styles from './AuthForm.module.css';
 import { AuthLayout } from './AuthLayout';
@@ -41,6 +46,9 @@ export function RegisterPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const target = redirectTarget(location.state);
+  // Restores where the target page was opened from, e.g. a job's search results.
+  const targetState = redirectTargetState(location.state);
+  const returnState = forwardedReturnState(location.state);
 
   const form = useForm({
     initialValues: INITIAL_VALUES,
@@ -55,11 +63,14 @@ export function RegisterPage() {
         await logIn(credentials);
       } catch {
         // The account exists; let the user log in on the login page.
-        const loginState: AppLocationState = { notice: ACCOUNT_CREATED_LOGIN_NOTICE, from: target };
+        const loginState: AppLocationState = {
+          ...returnState,
+          notice: ACCOUNT_CREATED_LOGIN_NOTICE,
+        };
         await navigate('/login', { replace: true, state: loginState });
         return;
       }
-      const nextState: AppLocationState = { notice: ACCOUNT_CREATED_NOTICE };
+      const nextState: AppLocationState = { ...targetState, notice: ACCOUNT_CREATED_NOTICE };
       await navigate(target, { replace: true, state: nextState });
     },
     // A duplicate email address (409) belongs to the email field.
@@ -71,10 +82,8 @@ export function RegisterPage() {
   }
   // Opened while already logged in: continue to the target page.
   if (state.status === 'authenticated' && form.submitCount === 0) {
-    return <Navigate to={target} replace />;
+    return <Navigate to={target} replace state={targetState} />;
   }
-
-  const loginState: AppLocationState = { from: target };
 
   return (
     <AuthLayout
@@ -83,7 +92,8 @@ export function RegisterPage() {
       footer={
         <>
           Already have an account?{' '}
-          <Link to="/login" state={loginState}>
+          {/* Replaces this page: logging in and registering are alternatives. */}
+          <Link to="/login" replace state={returnState}>
             Log in
           </Link>
         </>

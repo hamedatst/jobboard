@@ -16,8 +16,10 @@ import { Button } from '../../components/ui/Button';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { useForm } from '../../hooks/useForm';
 import {
+  forwardedReturnState,
   isLoginRequired,
   redirectTarget,
+  redirectTargetState,
   type AppLocationState,
 } from '../../navigation/locationState';
 import styles from './AuthForm.module.css';
@@ -39,13 +41,15 @@ export function LoginPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const target = redirectTarget(location.state);
+  // Restores where the target page was opened from, e.g. a job's search results.
+  const targetState = redirectTargetState(location.state);
 
   const form = useForm({
     initialValues: INITIAL_VALUES,
     validate: validateLogin,
     onSubmit: async ({ email, password }) => {
       await logIn({ email: email.trim(), password });
-      const nextState: AppLocationState = { notice: LOGGED_IN_NOTICE };
+      const nextState: AppLocationState = { ...targetState, notice: LOGGED_IN_NOTICE };
       await navigate(target, { replace: true, state: nextState });
     },
   });
@@ -55,11 +59,11 @@ export function LoginPage() {
   }
   // Opened while already logged in: continue to the target page.
   if (state.status === 'authenticated' && form.submitCount === 0) {
-    return <Navigate to={target} replace />;
+    return <Navigate to={target} replace state={targetState} />;
   }
 
   const reason = reasonForLogin(state, location.state);
-  const registerState: AppLocationState = { from: target };
+  const registerState = forwardedReturnState(location.state);
 
   return (
     <AuthLayout
@@ -68,7 +72,8 @@ export function LoginPage() {
       footer={
         <>
           New to JobBoard?{' '}
-          <Link to="/register" state={registerState}>
+          {/* Replaces this page: logging in and registering are alternatives. */}
+          <Link to="/register" replace state={registerState}>
             Create an account
           </Link>
         </>
