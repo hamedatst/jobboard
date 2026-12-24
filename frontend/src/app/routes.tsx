@@ -1,0 +1,25 @@
+import type { RouteObject } from 'react-router';
+
+import { AppLayout } from '../components/layout/AppLayout';
+import { HomePage } from '../pages/HomePage';
+import { NotFoundPage } from '../pages/NotFoundPage';
+import { RouteErrorPage } from '../pages/RouteErrorPage';
+
+/**
+ * Route table of the application. The pathless child route places the error
+ * boundary inside the layout, so the header stays usable if a page fails.
+ */
+export const routes: RouteObject[] = [
+  {
+    element: <AppLayout />,
+    children: [
+      {
+        errorElement: <RouteErrorPage />,
+        children: [
+          { index: true, element: <HomePage /> },
+          { path: '*', element: <NotFoundPage /> },
+        ],
+      },
+    ],
+  },
+];
