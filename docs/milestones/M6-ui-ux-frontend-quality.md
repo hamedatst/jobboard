@@ -13,10 +13,10 @@
 | Area | Delivered in M6 |
 | ---- | --------------- |
 | Review | Three read-only audits of the M5 frontend (code organisation, UX and accessibility, CSS and responsive layout), followed by an independent review of the M6 changes (section 8.3). Findings and their resolution are summarised in section 4. |
-| Design system | Control-height tokens, a header offset token and a stronger control border (`--color-border-strong` `#8792a6` → `#7a8599`, now at least 3:1 on every background); one shared surface definition (`src/styles/card.module.css`) composed by every card, panel, form section and empty state (previously repeated in ten stylesheets); icons inside buttons sized by `Button` instead of by each caller; empty-state heading sizes by level. |
+| Design system | Control-height tokens and a stronger control border (`--color-border-strong` `#8792a6` → `#7a8599`, now at least 3:1 on every background); one shared surface definition (`src/styles/card.module.css`) composed by every card, panel, form section and empty state (previously repeated in ten stylesheets); icons inside buttons sized by `Button` instead of by each caller; empty-state heading sizes by level. |
 | Components and code | `src/app/paths.ts` (all route paths in one place); `PageMessage`, `PageLoading`, `ListSection`, `SaveFeedback`; `JobLoader`, `NotYourJob`, `isJobOwner` and `JobStatusControl` in `features/jobs`; `useAuthorizedResource`, `authorizedRequest`, `useResource().update`, `useFocusTarget`, `useRouteFocus`; shared API response helpers (`src/api/responses.ts`). The three job pages, the three dashboards, the job search results, the account page and the application panel were rewritten on these, removing repeated loading, ownership, list, error-page and authorised-request code. |
 | UX and accessibility | Focus moves to the main content after a page change; *Sign in again* (session ended) returns to the page; the employer's edit, applicants and post pages return to the dashboard page they were opened from, also after saving; *Clear search* whenever criteria are active; document titles while pages load and for searches and result pages; radio-group errors announced with every option; the route error page offers *Reload page*; the session notice uses standard buttons; clearer wording ("Applied" instead of a second "Submitted" in the application summary; the missing-email note no longer mentions internal services). |
-| Responsive layout | Single-row header on tablets (the email appears from 1,024 px, the account area stays right-aligned, the navigation may wrap); arrow-only pagination below 384 px; long words wrap in alerts, field errors, notes and empty states; scroll padding below the sticky header; the skip link is clipped in place instead of being moved above the viewport. |
+| Responsive layout | Single-row header on tablets (the email appears from 1,024 px, the account area stays right-aligned, the navigation may wrap); arrow-only pagination below 384 px; long words wrap in alerts, field errors, notes and empty states; the skip link is clipped in place instead of being moved above the viewport; the header scrolls with the page instead of staying over the content (correction of round 1, section 12). |
 | Tests | Frontend tests from 403 to 449 (37 files): navigation flows, stylesheet conventions, the radio group, `useResource().update`, navigation helpers, *Clear search*, new contrast pairs and four more axe-core states (section 6). |
 | Documentation | README: milestone status, a rewritten [Frontend](../../README.md#frontend) section (design approach and its justification, design system, pages, states, accessibility, responsive strategy, code organisation, dependencies), manual procedure steps 36–41 and updated steps 8 and 19, M6 test coverage and technical decisions. This record. |
 | Dependencies | **None added or changed.** Runtime: `react`, `react-dom`, `react-router`. |
@@ -128,16 +128,18 @@ the SRS defines no token refresh, so the warning could not offer a way to extend
 - **Overflow guards.** `min-width: 0` and `overflow-wrap: anywhere` on alert text, field errors,
   application notes and empty-state text, so long emails and words wrap instead of widening the
   page.
-- **Sticky header.** `scroll-padding-top` (7.5rem below 768 px, 5rem above) keeps anchored and
-  focused content visible below the header.
+- **Header in the page flow.** The header scrolls with the page. Until round 1 it was sticky,
+  with scroll padding to keep focused content below it; a sticky header still covers the content
+  scrolling beneath it, which the external layout check reported (section 12).
 - **Skip link.** Clipped to 1px in place until focused (previously translated above the viewport,
   which a geometric "inside the viewport" check would report).
 - **Consistency.** One surface definition shared by every card, panel, form section and empty
   state; empty states sized by
   heading level (page-level 28px, in-section 18px) and without extra margins inside sections; the
   job form's *Status* legend styled like the other section titles; the session notice's *Dismiss*
-  is a standard small button (it was an underlined text button); the header background uses
-  `color-mix` on the surface token instead of a raw `rgb()` value.
+  is a standard small button (it was an underlined text button); the header uses the surface token
+  instead of a translucent raw `rgb()` value; unavailable pagination steps and busy buttons no
+  longer use opacity (section 12).
 - **Contrast.** `--color-border-strong` (inputs, secondary buttons, pagination, radio cards) was
   2.93:1 on the page background; `#7a8599` gives 3.47:1 (page), 3.72:1 (surface) and 3.29:1
   (muted surface). Six more pairs are tested.
@@ -157,10 +159,11 @@ padding) and are guarded by static tests. Browser verification is deferred (sect
 | Forms (sign in, register, job form) | Single column; radio cards stacked below 480 px; the password *Show* button beside the input | Two-column field rows in the job form | Same |
 | Messages and empty states | Full width, text wraps | Centred, at most 36rem | Same |
 
-Static guards (`styleConventions.test.ts`): absolute or fixed positioning appears only in
-visually hidden text and in transparent pseudo-elements that enlarge a link's click area (so no
-control can be placed over another), nothing is hidden by moving it off-screen, and colours and
-type sizes come from the tokens. `Field.styles.test.ts` keeps the password toggle beside its input
+Static guards (`styleConventions.test.ts`): absolute positioning appears only in visually hidden
+text and in transparent pseudo-elements that enlarge a link's click area (so no control can be
+placed over another), nothing is sticky or fixed (nothing stays in place over scrolling content),
+nothing is hidden by moving it off-screen, no opacity lowers contrast, and colours and type sizes
+come from the tokens. `Field.styles.test.ts` keeps the password toggle beside its input
 with a 44px target.
 
 ## 6. Accessibility checks
@@ -251,7 +254,7 @@ following checks are **deferred to external evaluation**:
 - The responsive layouts at 320, 375, 768 and 1280 px (no page-level horizontal overflow, controls
   inside the viewport, no overlap), including the header at 768 px and the pagination at 320 px.
 - Keyboard-only and screen reader walkthroughs, and focus visibility in browsers.
-- Colour contrast as rendered (tokens are verified; anti-aliasing and translucency are not).
+- Colour contrast as rendered (tokens are verified, and no opacity or translucency is used).
 - The complete workflows against the running system (manual procedure steps 1–41 and the automated
   smoke test, which needs the containers).
 
@@ -270,6 +273,9 @@ following checks are **deferred to external evaluation**:
   job page and back (*View job posting* → *Back to applicants* → *Back to your jobs* leads to the
   first dashboard page).
 - **Localisation:** the interface is English only (dates use the browser's locale).
+- **The header is not visible while scrolled down:** since round 1 it scrolls with the page so
+  that it never covers content. On long pages the navigation is reached by scrolling up or with
+  <kbd>Shift</kbd>+<kbd>Tab</kbd>.
 - **`403` reasons** are distinguished by the documented message text, because the SRS defines no
   error codes for them.
 - Limitations of M1–M5 that concern the backend and operations are unchanged (M5 §9).
@@ -279,3 +285,59 @@ following checks are **deferred to external evaluation**:
 None identified within the sandbox. The browser-based responsive, visual, keyboard and screen
 reader checks of UI-01, UI-02, UI-04, UI-07 and UI-13, and the runtime regression of UI-12, are
 deferred to external evaluation and could not be confirmed here.
+
+## 12. External evaluation (round 1) and corrections
+
+Two criteria failed in the first external evaluation; all other M6 criteria and the regression
+checks of M2–M5 passed. Both causes were found in the stylesheets and corrected; the browser
+checks themselves remain deferred to external evaluation.
+
+### M6-04 Responsive design
+
+- **Observed:** after an invalid application (a five-character cover letter and an `ftp:`
+  résumé address) the page scrolled to the form, and the layout check reported header links
+  overlapping values of the job's *Overview* (e.g. *Find jobs* and *Remote* at 320 px, the account
+  link and the posting date at 1280 px). The other 68 captures had no findings.
+- **Cause:** the site header was `position: sticky`. When the page scrolls to the first invalid
+  field (where focus moves), the overview passes beneath the header, so their boxes overlap. The
+  translucent header background made the covered text faintly visible as well. Any capture taken
+  with the page scrolled would show the same overlap.
+- **Correction:** the header is part of the page flow and scrolls away with it
+  (`SiteHeader.module.css`), with an opaque surface background. The scroll padding and the
+  `--header-offset` token that compensated for the sticky header were removed (`global.css`,
+  `tokens.css`). No other element is sticky or fixed.
+- **Guard:** `styleConventions.test.ts` fails if any rule uses `position: sticky` or `fixed`.
+  Checked against the round-1 stylesheet: it reports `SiteHeader.module.css .header`.
+
+### M6-07 Accessibility
+
+- **Observed:** on the first page of the public results (768 and 1280 px), axe reported a
+  colour-contrast violation for "Previous" in the pagination: 3.61:1 (`#7d8694` on `#fcfdfe`).
+- **Cause:** on the first page *Previous* is an unavailable placeholder, styled with
+  `opacity: 0.7`. The opacity blends the muted text (`#4a5568`) and the white surface into the
+  page background (`#f5f7fb`), which gives exactly the reported colours and ratio. (At 320 and
+  375 px the word is visually hidden, so only the arrow remains.)
+- **Correction:** the placeholder (and *Next* on the last page) uses the muted surface fill with
+  the muted text colour and a light border, without opacity: 6.65:1, a pair already covered by
+  `tokens.test.ts`. Busy buttons also used opacity (0.8, measured 4.74:1 at worst, passing but with
+  little margin); it was removed, as the spinner and the changed label already show the busy state.
+- **Guard:** `styleConventions.test.ts` fails if any rule sets an opacity below 1. Checked against
+  the round-1 stylesheets: it reports `Pagination.module.css .unavailable` and
+  `Button.module.css .button[aria-disabled='true']`.
+
+### Documentation
+
+README: the *Design system* description (tokens and global styles), *Responsive layout* (the
+header scrolls with the page) and a technical decision on the header. This record: sections 1,
+4.3, 5, 9 and 10, and this section.
+
+### Checks after the corrections
+
+| Command | Result |
+| ------- | ------ |
+| `cd frontend && npx tsc -b`, `npx eslint .`, `npx prettier --check .` | clean |
+| `cd frontend && npx vitest run` | 37 files, 451 tests passed (the two new stylesheet guards) |
+| `scripts/run-checks.sh` | exit 0: Identity 116, Jobs 138, Applications 143, gateway 27 and system tests 155 passed (ruff, format and mypy clean); frontend lint, format, type check, 451 tests and build passed; Compose configuration valid. 1,030 tests in total |
+
+The responsive capture after an invalid application and the axe audit of the first results page
+are **deferred to external evaluation**.

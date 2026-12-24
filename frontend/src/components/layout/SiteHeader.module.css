@@ -1,11 +1,10 @@
+/*
+ * The header scrolls with the page (it is not sticky): a header that stays in place covers the
+ * content scrolling beneath it, e.g. the job overview when the page moves to an invalid field.
+ */
 .header {
-  position: sticky;
-  top: 0;
-  z-index: 10;
   border-bottom: 1px solid var(--color-border);
-  /* Slightly translucent, so content scrolling underneath stays faintly visible. */
-  background: color-mix(in srgb, var(--color-surface) 95%, transparent);
-  backdrop-filter: saturate(180%) blur(8px);
+  background: var(--color-surface);
 }
 
 .inner {

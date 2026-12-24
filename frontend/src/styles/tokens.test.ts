@@ -36,6 +36,7 @@ const TEXT_PAIRS: [string, string][] = [
   ['color-text', 'color-surface-muted'],
   ['color-text-muted', 'color-bg'],
   ['color-text-muted', 'color-surface'],
+  // Also the unavailable "Previous"/"Next" steps of the pagination (no opacity applied).
   ['color-text-muted', 'color-surface-muted'],
   ['color-primary', 'color-surface'],
   ['color-primary', 'color-bg'],

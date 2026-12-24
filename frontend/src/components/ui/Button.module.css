@@ -66,7 +66,7 @@
   height: 1rem;
 }
 
+/* Busy: the spinner and the changed label show it; the colours (and their contrast) stay. */
 .button[aria-disabled='true'] {
   cursor: progress;
-  opacity: 0.8;
 }

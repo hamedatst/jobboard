@@ -781,14 +781,14 @@ built page by page in M1–M4 and reviewed as a whole in M6 against UI-01 to UI-
 
 - **Tokens** (`src/styles/tokens.css`): colours (neutrals, brand, five feedback tones), a type scale
   (13–28px plus a fluid display size for the home page), weights and line heights, a 4px spacing
-  scale, radii, two shadows, control heights (44px, compact 36px), the content width, the header
-  offset and the focus ring. `tokens.test.ts` checks the text/background pairs the components use
+  scale, radii, two shadows, control heights (44px, compact 36px), the content width and the focus
+  ring. `tokens.test.ts` checks the text/background pairs the components use
   against WCAG AA (4.5:1) and the border and focus colours against 3:1.
 - **Shared surfaces** (`src/styles/card.module.css`): the surface, the list card and its header,
   title, subtitle and date rows. Components use these classes or `composes` them, so every card,
   panel, form section and empty state looks the same.
 - **Global styles** (`src/styles/global.css`): element defaults, the focus ring, a
-  `visually-hidden` utility, scroll padding below the sticky header and reduced-motion support.
+  `visually-hidden` utility and reduced-motion support.
 - **Reusable components.**
   - `components/layout`: `AppLayout` (skip link, header, main landmark, footer, focus after page
     changes), `SiteHeader`, `MainNav`, `SiteFooter`, `PageHeader`.
@@ -860,11 +860,12 @@ form in two columns, page numbers in the pagination), 48rem (768px: single-row h
 result grid, roomier cards) and 64rem (1024px: job details in two columns, search form in one row,
 the email in the header). Below 384px the pagination shows only its arrows (the links keep their
 names); below 400px the brand shows only its mark. Long words (emails, titles) wrap instead of
-widening the page. The representative pages are meant to be checked at **320, 375, 768 and 1280
+widening the page. The header scrolls with the page rather than staying in place, so it never
+covers content (for example the job overview when the page moves to an invalid form field). The representative pages are meant to be checked at **320, 375, 768 and 1280
 px** (steps 6, 15, 25, 35 and 36–41 of the
 [manual procedure](#frontend-smoke-test-procedure-manual-repeatable)). Static tests guard the CSS
-conventions that keep layouts from overlapping (no absolutely positioned controls, no off-screen
-hiding).
+conventions that keep layouts from overlapping (no absolutely positioned controls, nothing sticky
+or fixed, no off-screen hiding) and contrast from being reduced (no opacity).
 
 ### Code organisation and state management
 
@@ -1234,6 +1235,7 @@ UI/UX and frontend quality (M6). Use the accounts and jobs from the steps above:
 | **Shared list, page and job components** (frontend) | The job search and the three dashboards share `ListSection`/`PaginatedList` (heading, live summary, states, pagination and focus); the three job pages share `JobLoader` (loading, not found, failed to load) and `isJobOwner`; whole-page messages share `PageMessage`. This keeps behaviour and appearance consistent and removes duplicated code (M6). |
 | **CSS Modules + design tokens, no CSS framework** (frontend) | Consistent visuals from one token file, component-scoped styles, no runtime cost and no extra dependencies; full control over markup and accessibility. Alternatives and the trade-offs are described in [Design approach](#design-approach). |
 | **Focus moves to the main content after a page change** (frontend) | A client-side navigation otherwise leaves focus on a link that may no longer exist; screen reader and keyboard users then continue from the new page. Query-string changes (pagination, searches) are excluded because those pages move focus to the updated list themselves. |
+| **The header scrolls with the page** (frontend) | A sticky header covers the content scrolling beneath it; the M6 external layout check reported it overlapping the job overview after the page moved to an invalid field. Pages are short enough that scrolling up (or <kbd>Shift</kbd>+<kbd>Tab</kbd>) to the navigation is acceptable. |
 | **Saved changes update the loaded list in place** (frontend) | After a status change the card shows the saved status without reloading the page, so the list keeps its order and the user's position; the next load shows the server's state. |
 | **Applications publishes no events** | No other service needs application data in SRS v1.0; adding events without consumers would be unused complexity. |
 | **TypeScript 6.0 and ESLint 9** (not the newest majors) | `typescript-eslint` supports TypeScript < 6.1, and `eslint-plugin-jsx-a11y` does not yet support ESLint 10. npm warns that ESLint 9 is deprecated; this is expected. |

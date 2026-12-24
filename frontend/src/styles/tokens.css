@@ -81,15 +81,6 @@
   /* Layout and motion */
   --content-max-width: 72rem;
   --header-height: 4rem;
-  /* Space kept free under the sticky header when the page scrolls to a target or focus. */
-  --header-offset: 7.5rem;
   --focus-ring: 3px solid var(--color-focus);
   --transition-fast: 150ms ease;
-}
-
-/* From tablet width the header is a single row. */
-@media (min-width: 48rem) {
-  :root {
-    --header-offset: 5rem;
-  }
 }

@@ -47,11 +47,15 @@ a.current:hover {
   color: var(--color-primary-contrast);
 }
 
+/*
+ * "Previous" on the first page and "Next" on the last: a muted fill and light border mark them as
+ * unavailable. No opacity is used, so the text keeps its full contrast (6.6:1).
+ */
 .unavailable {
   border-color: var(--color-border);
+  background: var(--color-surface-muted);
   color: var(--color-text-muted);
   cursor: default;
-  opacity: 0.7;
 }
 
 .icon {

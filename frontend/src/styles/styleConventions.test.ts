@@ -2,8 +2,9 @@
 /*
  * Static checks of the stylesheets, guarding the design conventions that a visual review
  * would otherwise have to catch: colours and type sizes come from the design tokens, nothing is
- * hidden by moving it off-screen, and absolute positioning is never used to place controls
- * (which could make them overlap other content at some viewport widths).
+ * hidden by moving it off-screen, absolute positioning is never used to place controls (which
+ * could make them overlap other content at some viewport widths), nothing stays in place over
+ * scrolling content, and contrast is never reduced with opacity.
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -86,6 +87,24 @@ describe('stylesheet conventions', () => {
       const isStretchedTarget = rule.selector.endsWith('::after') && /inset:\s*0/.test(rule.body);
       return !isVisuallyHidden && !isStretchedTarget;
     });
+    expect(offenders.map(describeRule)).toEqual([]);
+  });
+
+  it('keeps everything in the flow of the page (nothing sticky or fixed over the content)', () => {
+    // A sticky header covered the job overview once the page scrolled to an invalid field
+    // (external evaluation M6-04).
+    const offenders = ALL_RULES.filter((rule) => /position:\s*(?:sticky|fixed)/.test(rule.body));
+    expect(offenders.map(describeRule)).toEqual([]);
+  });
+
+  it('never reduces contrast with opacity', () => {
+    // Opacity blends text into its background: the unavailable pagination step measured 3.61:1
+    // (external evaluation M6-07). Muted states use token colours with tested contrast instead.
+    const offenders = ALL_RULES.filter((rule) =>
+      [...rule.body.matchAll(/(?:^|[;\s])opacity:\s*([^;]+)/g)].some(
+        ([, value]) => Number.parseFloat(value ?? '1') < 1,
+      ),
+    );
     expect(offenders.map(describeRule)).toEqual([]);
   });
 
