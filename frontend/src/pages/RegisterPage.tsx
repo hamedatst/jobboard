@@ -1,5 +1,6 @@
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 
+import { LOGIN_PATH } from '../app/paths';
 import { AuthCard } from '../features/auth/AuthCard';
 import { AccountCreatedError } from '../features/auth/authContext';
 import { RegisterForm } from '../features/auth/RegisterForm';
@@ -28,7 +29,7 @@ export function RegisterPage() {
         throw error;
       }
       const state: AuthNavigationState = { ...forwardReturn(target), notice: 'account-created' };
-      await navigate('/login', { replace: true, state });
+      await navigate(LOGIN_PATH, { replace: true, state });
     }
   }
 
@@ -47,7 +48,7 @@ export function RegisterPage() {
         footer={
           <p>
             Already have an account?{' '}
-            <Link to="/login" state={loginState}>
+            <Link to={LOGIN_PATH} state={loginState}>
               Sign in
             </Link>
           </p>

@@ -8,6 +8,8 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  /* Keeps anchored and focused content clear of the sticky header. */
+  scroll-padding-top: var(--header-offset);
 }
 
 body {

@@ -29,6 +29,13 @@ export interface ApiResponse {
   body: unknown;
 }
 
+/** Per-request options of the read endpoints: the signed-in user's token and cancellation. */
+export interface RequestContext {
+  /** Sent when the user is signed in; required by the protected endpoints. */
+  accessToken?: string;
+  signal?: AbortSignal;
+}
+
 export interface ApiRequestOptions {
   method?: 'GET' | 'POST' | 'PATCH';
   /** Serialised as JSON. */
@@ -42,6 +49,10 @@ export const NETWORK_ERROR_MESSAGE =
   'We couldn’t reach JobBoard. Check your connection and try again.';
 export const SERVER_ERROR_MESSAGE =
   'Something went wrong on our side. Please try again in a moment.';
+export const SESSION_INVALID_MESSAGE = 'Your session is no longer valid. Please sign in again.';
+/** Shown with field-level messages when the API rejects a form (HTTP 422). */
+export const INVALID_INPUT_MESSAGE =
+  'Some details are missing or invalid. Check the highlighted fields.';
 
 /**
  * Sends a request to the API and returns the status code with the parsed JSON body (or
@@ -74,11 +85,6 @@ export async function apiRequest(
     throw new ApiError(NETWORK_ERROR_MESSAGE, null, { cause: error });
   }
   return { status: response.status, body: await readJsonBody(response) };
-}
-
-/** Performs a GET request; see {@link apiRequest}. */
-export function apiGet(path: string, signal?: AbortSignal): Promise<ApiResponse> {
-  return apiRequest(path, { signal });
 }
 
 /**

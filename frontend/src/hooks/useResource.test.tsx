@@ -72,4 +72,60 @@ describe('useResource', () => {
     });
     expect(load).toHaveBeenCalledTimes(2);
   });
+
+  it('updates loaded data in place without loading it again', async () => {
+    const load = vi.fn(() => Promise.resolve([1, 2, 3]));
+    const { result } = renderHook(() => useResource('a', load));
+    await waitFor(() => {
+      expect(result.current.state.status).toBe('success');
+    });
+
+    act(() => {
+      result.current.update((items) => items.map((item) => item * 10));
+    });
+
+    expect(result.current.state).toEqual({ status: 'success', data: [10, 20, 30] });
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores updates while loading or after a failure', async () => {
+    const request = deferred<string>();
+    const { result } = renderHook(() => useResource('a', () => request.promise));
+
+    act(() => {
+      result.current.update(() => 'too early');
+    });
+    expect(result.current.state).toEqual({ status: 'loading' });
+
+    await act(async () => {
+      request.reject(new Error('offline'));
+      await request.promise.catch(() => undefined);
+    });
+    act(() => {
+      result.current.update(() => 'too late');
+    });
+
+    expect(result.current.state.status).toBe('error');
+  });
+
+  it('drops updates made to data of a previous key', async () => {
+    const { result, rerender } = renderHook(
+      ({ key }: { key: string }) => useResource(key, () => Promise.resolve(key)),
+      { initialProps: { key: 'a' } },
+    );
+    await waitFor(() => {
+      expect(result.current.state).toEqual({ status: 'success', data: 'a' });
+    });
+    const updateA = result.current.update;
+
+    rerender({ key: 'b' });
+    await waitFor(() => {
+      expect(result.current.state).toEqual({ status: 'success', data: 'b' });
+    });
+    act(() => {
+      updateA(() => 'changed a');
+    });
+
+    expect(result.current.state).toEqual({ status: 'success', data: 'b' });
+  });
 });

@@ -9,22 +9,23 @@ import {
   submitApplication,
 } from '../../api/applicationsApi';
 import { errorMessage } from '../../api/httpClient';
+import { HOME_PATH, LOGIN_PATH, MY_APPLICATIONS_PATH, REGISTER_PATH } from '../../app/paths';
 import { Alert } from '../../components/ui/Alert';
 import { ButtonLink } from '../../components/ui/ButtonLink';
 import { FormattedDate } from '../../components/ui/FormattedDate';
 import { LoadingIndicator } from '../../components/ui/LoadingIndicator';
 import { Panel } from '../../components/ui/Panel';
 import { RetryAlert } from '../../components/ui/RetryAlert';
-import { useResource } from '../../hooks/useResource';
+import type { ResourceState } from '../../hooks/useResource';
 import type { Application } from '../../types/applications';
 import type { Job } from '../../types/jobs';
 import { returnTo } from '../auth/redirects';
 import { useAccessToken } from '../auth/useAccessToken';
 import { useAuth } from '../auth/useAuth';
+import { useAuthorizedResource } from '../auth/useAuthorizedResource';
 import { ApplicationForm } from './ApplicationForm';
 import { ApplicationStatusBadge } from './ApplicationStatusBadge';
 import styles from './ApplyPanel.module.css';
-import { MY_APPLICATIONS_PATH } from './applicationNavigation';
 import { type ApplicationDraft, submissionFromDraft } from './applicationValidation';
 
 const APPLY_TITLE = 'Apply for this job';
@@ -62,10 +63,10 @@ function GuestPrompt() {
         Sign in with a candidate account to apply. All you need is a short cover letter.
       </p>
       <div className={styles.actions}>
-        <ButtonLink to="/login" state={back}>
+        <ButtonLink to={LOGIN_PATH} state={back}>
           Sign in to apply
         </ButtonLink>
-        <ButtonLink to="/register" state={back} variant="secondary">
+        <ButtonLink to={REGISTER_PATH} state={back} variant="secondary">
           Create an account
         </ButtonLink>
       </div>
@@ -78,11 +79,9 @@ type Outcome =
   | { kind: 'conflict'; conflict: ApplicationConflict };
 
 function CandidateApplyPanel({ job }: { job: Job }) {
-  const { accessToken, handleAuthError } = useAccessToken();
-  const { state, retry } = useResource(
-    `${job.id}|${accessToken ?? ''}`,
-    (signal) => findMyApplication(job.id, { accessToken, signal }),
-    { onError: handleAuthError },
+  const { authorizedRequest } = useAccessToken();
+  const existing = useAuthorizedResource(`my-application|${job.id}`, (context) =>
+    findMyApplication(job.id, context),
   );
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -90,10 +89,11 @@ function CandidateApplyPanel({ job }: { job: Job }) {
   async function apply(draft: ApplicationDraft) {
     let next: Outcome;
     try {
-      const application = await submitApplication(job.id, submissionFromDraft(draft), accessToken);
+      const application = await authorizedRequest((accessToken) =>
+        submitApplication(job.id, submissionFromDraft(draft), accessToken),
+      );
       next = { kind: 'submitted', application };
     } catch (error) {
-      handleAuthError(error);
       if (!(error instanceof ApplicationConflictError)) {
         throw error; // shown by the form
       }
@@ -106,65 +106,94 @@ function CandidateApplyPanel({ job }: { job: Job }) {
     heading.current?.focus();
   }
 
+  function retry() {
+    heading.current?.focus();
+    existing.retry();
+  }
+
+  // One panel for every state, so its heading keeps focus while the content changes.
+  return (
+    <Panel title={panelTitle(outcome, existing.state)} headingRef={heading}>
+      <CandidatePanelContent
+        outcome={outcome}
+        existing={existing.state}
+        onApply={apply}
+        onRetry={retry}
+      />
+    </Panel>
+  );
+}
+
+/** "Your application" once the candidate has applied, "Apply for this job" otherwise. */
+function panelTitle(outcome: Outcome | null, existing: ResourceState<Application | null>): string {
+  if (outcome) {
+    return outcome.kind === 'submitted' || outcome.conflict === 'already-applied'
+      ? APPLIED_TITLE
+      : APPLY_TITLE;
+  }
+  return existing.status === 'success' && existing.data ? APPLIED_TITLE : APPLY_TITLE;
+}
+
+interface CandidatePanelContentProps {
+  /** The result of submitting the form, once submitted. */
+  outcome: Outcome | null;
+  /** The candidate's existing application for this job, if any. */
+  existing: ResourceState<Application | null>;
+  onApply: (draft: ApplicationDraft) => Promise<void>;
+  onRetry: () => void;
+}
+
+function CandidatePanelContent({
+  outcome,
+  existing,
+  onApply,
+  onRetry,
+}: CandidatePanelContentProps) {
   if (outcome?.kind === 'submitted') {
     return (
-      <Panel title={APPLIED_TITLE} headingRef={heading}>
+      <>
         <Alert tone="success" title="Application submitted">
           The employer can now review it. You can follow its status in your applications.
         </Alert>
         <ApplicationSummary application={outcome.application} />
-      </Panel>
+      </>
     );
   }
   if (outcome?.kind === 'conflict') {
     return outcome.conflict === 'already-applied' ? (
-      <Panel title={APPLIED_TITLE} headingRef={heading}>
+      <>
         <Alert tone="info" title="You’ve already applied for this job">
           Each job accepts one application per candidate.
         </Alert>
         <MyApplicationsLink />
-      </Panel>
+      </>
     ) : (
-      <Panel title={APPLY_TITLE} headingRef={heading}>
+      <>
         <Alert tone="warning" title="This job is no longer accepting applications">
           The employer has closed it, so your application wasn’t sent.
         </Alert>
-        <ButtonLink to="/" variant="secondary">
+        <ButtonLink to={HOME_PATH} variant="secondary">
           Find other jobs
         </ButtonLink>
-      </Panel>
+      </>
     );
   }
-
-  switch (state.status) {
+  switch (existing.status) {
     case 'loading':
-      return (
-        <Panel title={APPLY_TITLE} headingRef={heading}>
-          <LoadingIndicator label="Checking your applications…" />
-        </Panel>
-      );
+      return <LoadingIndicator label="Checking your applications…" />;
     case 'error':
       return (
-        <Panel title={APPLY_TITLE} headingRef={heading}>
-          <RetryAlert
-            title="We couldn’t check whether you’ve applied"
-            message={errorMessage(state.error)}
-            onRetry={() => {
-              heading.current?.focus();
-              retry();
-            }}
-          />
-        </Panel>
+        <RetryAlert
+          title="We couldn’t check whether you’ve applied"
+          message={errorMessage(existing.error)}
+          onRetry={onRetry}
+        />
       );
     case 'success':
-      return state.data ? (
-        <Panel title={APPLIED_TITLE} headingRef={heading}>
-          <ApplicationSummary application={state.data} />
-        </Panel>
+      return existing.data ? (
+        <ApplicationSummary application={existing.data} />
       ) : (
-        <Panel title={APPLY_TITLE} headingRef={heading}>
-          <ApplicationForm onSubmit={apply} />
-        </Panel>
+        <ApplicationForm onSubmit={onApply} />
       );
   }
 }
@@ -174,7 +203,7 @@ function ApplicationSummary({ application }: { application: Application }) {
     <>
       <dl className={styles.summary}>
         <div>
-          <dt>Submitted</dt>
+          <dt>Applied</dt>
           <dd>
             <FormattedDate value={application.createdAt} />
           </dd>

@@ -6,9 +6,11 @@ import styles from './AppLayout.module.css';
 import { SiteFooter } from './SiteFooter';
 import { SiteHeader } from './SiteHeader';
 import { SkipLink } from './SkipLink';
+import { useRouteFocus } from './useRouteFocus';
 
 /** Page shell shared by every route: skip link, header, main landmark and footer. */
 export function AppLayout() {
+  useRouteFocus();
   return (
     <div className={styles.shell}>
       <SkipLink targetId={MAIN_CONTENT_ID} />

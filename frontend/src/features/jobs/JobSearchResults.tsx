@@ -1,17 +1,15 @@
 import type { Ref } from 'react';
-import type { To } from 'react-router';
+import { Link, type To } from 'react-router';
 
+import { HOME_PATH } from '../../app/paths';
 import { ButtonLink } from '../../components/ui/ButtonLink';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { LoadingIndicator } from '../../components/ui/LoadingIndicator';
-import { Pagination } from '../../components/ui/Pagination';
-import { RetryAlert } from '../../components/ui/RetryAlert';
+import { ListSection } from '../../components/ui/ListSection';
 import { SearchIcon } from '../../components/ui/icons';
 import type { ResourceState } from '../../hooks/useResource';
-import { errorMessage } from '../../api/httpClient';
 import type { Job } from '../../types/jobs';
 import type { Page } from '../../types/pagination';
-import { pageCount, pageRange } from '../../utils/pagination';
+import { pageRange } from '../../utils/pagination';
 import { JobCard } from './JobCard';
 import styles from './JobSearchResults.module.css';
 
@@ -40,62 +38,36 @@ export function JobSearchResults({
   onResultsChange,
 }: JobSearchResultsProps) {
   return (
-    <section className={styles.results} aria-labelledby="job-results-title">
-      <div className={styles.header}>
-        <h2 id="job-results-title" ref={headingRef} tabIndex={-1} className={styles.title}>
-          {isFiltered ? 'Search results' : 'Latest jobs'}
-        </h2>
-        {/* A persistent live region, so screen readers announce each new result count. */}
-        <p role="status" className={styles.summary}>
-          {state.status === 'success' && resultSummary(state.data)}
-        </p>
-      </div>
-      <ResultsBody
-        state={state}
-        isFiltered={isFiltered}
-        listUrl={listUrl}
-        linkToPage={linkToPage}
-        retry={() => {
-          retry();
-          onResultsChange();
-        }}
-        onResultsChange={onResultsChange}
-      />
-    </section>
-  );
-}
-
-function ResultsBody({
-  state,
-  isFiltered,
-  listUrl,
-  linkToPage,
-  retry,
-  onResultsChange,
-}: Omit<JobSearchResultsProps, 'headingRef'>) {
-  switch (state.status) {
-    case 'loading':
-      return <LoadingIndicator label="Loading jobs…" />;
-    case 'error':
-      return (
-        <RetryAlert
-          title="We couldn’t load jobs"
-          message={errorMessage(state.error)}
-          onRetry={retry}
-        />
-      );
-    case 'success': {
-      const { items, page, pageSize, total } = state.data;
-      if (total === 0) {
-        return isFiltered ? (
+    <ListSection
+      title={isFiltered ? 'Search results' : 'Latest jobs'}
+      summarize={resultSummary}
+      headingRef={headingRef}
+      actions={
+        isFiltered && (
+          <Link
+            to={HOME_PATH}
+            preventScrollReset
+            className={styles.clear}
+            onClick={onResultsChange}
+          >
+            Clear search
+          </Link>
+        )
+      }
+      state={state}
+      loadingLabel="Loading jobs…"
+      errorTitle="We couldn’t load jobs"
+      onRetry={retry}
+      emptyState={
+        isFiltered ? (
           <EmptyState
             headingLevel="h3"
             icon={<SearchIcon />}
             title="No jobs match your search"
             description="Try other keywords, check the spelling or remove some filters."
             action={
-              <ButtonLink to="/" preventScrollReset onClick={onResultsChange}>
-                Clear search
+              <ButtonLink to={HOME_PATH} preventScrollReset onClick={onResultsChange}>
+                Show all jobs
               </ButtonLink>
             }
           />
@@ -106,43 +78,18 @@ function ResultsBody({
             title="No jobs have been published yet"
             description="New openings appear here as soon as employers publish them."
           />
-        );
+        )
       }
-      if (items.length === 0) {
-        return (
-          <EmptyState
-            headingLevel="h3"
-            icon={<SearchIcon />}
-            title="This page has no results"
-            description="There are fewer results than this page number suggests."
-            action={
-              <ButtonLink to={linkToPage(1)} preventScrollReset onClick={onResultsChange}>
-                Go to the first page
-              </ButtonLink>
-            }
-          />
-        );
-      }
-      return (
-        <>
-          <ul className={styles.list}>
-            {items.map((job) => (
-              <li key={job.id}>
-                <JobCard job={job} from={listUrl} />
-              </li>
-            ))}
-          </ul>
-          <Pagination
-            label="Search results pages"
-            page={page}
-            pageCount={pageCount(total, pageSize)}
-            linkTo={linkToPage}
-            onNavigate={onResultsChange}
-          />
-        </>
-      );
-    }
-  }
+      itemsNoun="results"
+      icon={<SearchIcon />}
+      paginationLabel="Search results pages"
+      onNavigate={onResultsChange}
+      linkToPage={linkToPage}
+      layout="grid"
+      itemKey={(job) => job.id}
+      renderItem={(job) => <JobCard job={job} from={listUrl} />}
+    />
+  );
 }
 
 function resultSummary({ items, page, pageSize, total }: Page<Job>): string {

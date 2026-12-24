@@ -87,11 +87,6 @@
   gap: var(--space-3);
 }
 
-.actionIcon {
-  width: 1.125rem;
-  height: 1.125rem;
-}
-
 @media (min-width: 64rem) {
   .columns {
     grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);

@@ -4,6 +4,7 @@ import type { To } from 'react-router';
 import { errorMessage } from '../../api/httpClient';
 import type { ResourceState } from '../../hooks/useResource';
 import type { Page } from '../../types/pagination';
+import { cx } from '../../utils/classNames';
 import { pageCount } from '../../utils/pagination';
 import { ButtonLink } from './ButtonLink';
 import { EmptyState } from './EmptyState';
@@ -12,7 +13,7 @@ import { Pagination } from './Pagination';
 import styles from './PaginatedList.module.css';
 import { RetryAlert } from './RetryAlert';
 
-interface PaginatedListProps<T> {
+export interface PaginatedListProps<T> {
   state: ResourceState<Page<T>>;
   /** e.g. "Loading your jobs…" */
   loadingLabel: string;
@@ -29,13 +30,19 @@ interface PaginatedListProps<T> {
   paginationLabel: string;
   /** Called when the user replaces the list (another page), e.g. to move focus to it. */
   onNavigate: () => void;
+  /** Link to another page of the list; by default `?page=n` on the current path. */
+  linkToPage?: (page: number) => To;
+  /** History state kept when moving between pages, e.g. the target of the page's back link. */
+  linkState?: unknown;
+  /** One column (default) or, on wider screens, a two-column grid of cards. */
+  layout?: 'stack' | 'grid';
   itemKey: (item: T) => number;
   renderItem: (item: T) => ReactNode;
 }
 
 /**
  * One page of a list loaded from the API, with its loading, error, empty and out-of-range
- * states and links to the other pages (`?page=n` on the current URL).
+ * states and links to the other pages.
  */
 export function PaginatedList<T>({
   state,
@@ -47,6 +54,9 @@ export function PaginatedList<T>({
   icon,
   paginationLabel,
   onNavigate,
+  linkToPage = pageLink,
+  linkState,
+  layout = 'stack',
   itemKey,
   renderItem,
 }: PaginatedListProps<T>) {
@@ -70,7 +80,12 @@ export function PaginatedList<T>({
             title={`This page has no ${itemsNoun}`}
             description={`There are fewer ${itemsNoun} than this page number suggests.`}
             action={
-              <ButtonLink to={pageLink(1)} preventScrollReset onClick={onNavigate}>
+              <ButtonLink
+                to={linkToPage(1)}
+                state={linkState}
+                preventScrollReset
+                onClick={onNavigate}
+              >
                 Go to the first page
               </ButtonLink>
             }
@@ -79,7 +94,7 @@ export function PaginatedList<T>({
       }
       return (
         <>
-          <ul className={styles.list}>
+          <ul className={cx(styles.list, layout === 'grid' && styles.grid)}>
             {items.map((item) => (
               <li key={itemKey(item)}>{renderItem(item)}</li>
             ))}
@@ -88,7 +103,8 @@ export function PaginatedList<T>({
             label={paginationLabel}
             page={page}
             pageCount={pageCount(total, pageSize)}
-            linkTo={pageLink}
+            linkTo={linkToPage}
+            linkState={linkState}
             onNavigate={onNavigate}
           />
         </>

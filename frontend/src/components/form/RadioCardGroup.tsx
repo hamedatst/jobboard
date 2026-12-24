@@ -17,13 +17,16 @@ interface RadioCardGroupProps<T extends string> {
   value: T | null;
   onValueChange: (value: T) => void;
   error?: string;
+  /** Styles the legend differently, e.g. as a form section title. */
+  legendClassName?: string;
   /** Receives the first radio button, e.g. to move focus to the group. */
   ref?: Ref<HTMLInputElement>;
 }
 
 /**
  * A group of native radio buttons presented as selectable cards. The whole card is clickable;
- * keyboard users move between options with the arrow keys as usual.
+ * keyboard users move between options with the arrow keys as usual. An error is announced with
+ * every option, since screen readers do not reliably read a fieldset's description.
  */
 export function RadioCardGroup<T extends string>({
   legend,
@@ -32,6 +35,7 @@ export function RadioCardGroup<T extends string>({
   value,
   onValueChange,
   error,
+  legendClassName,
   ref,
 }: RadioCardGroupProps<T>) {
   const groupId = useId();
@@ -39,7 +43,7 @@ export function RadioCardGroup<T extends string>({
 
   return (
     <fieldset className={styles.fieldset} aria-describedby={errorId}>
-      <legend className={styles.label}>{legend}</legend>
+      <legend className={cx(styles.label, legendClassName)}>{legend}</legend>
       <div className={styles.cards}>
         {options.map((option, index) => {
           const optionId = `${groupId}-${option.value}`;
@@ -60,7 +64,7 @@ export function RadioCardGroup<T extends string>({
                   onValueChange(option.value);
                 }}
                 className={styles.radio}
-                aria-describedby={`${optionId}-description`}
+                aria-describedby={[`${optionId}-description`, errorId].filter(Boolean).join(' ')}
                 required
               />
               <label htmlFor={optionId} className={styles.cardLabel}>

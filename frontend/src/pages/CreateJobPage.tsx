@@ -1,11 +1,12 @@
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 
 import { createJob } from '../api/jobsApi';
+import { EMPLOYER_JOBS_PATH } from '../app/paths';
 import { PageHeader } from '../components/layout/PageHeader';
 import { BackLink } from '../components/ui/BackLink';
 import { useAccessToken } from '../features/auth/useAccessToken';
 import { JobForm } from '../features/jobs/JobForm';
-import { EMPLOYER_JOBS_PATH, type JobNavigationState } from '../features/jobs/jobNavigation';
+import { type JobNavigationState, readDashboardLink } from '../features/jobs/jobNavigation';
 import {
   EMPTY_JOB_DRAFT,
   type JobDraft,
@@ -17,24 +18,25 @@ import styles from './JobFormPage.module.css';
 /** Form for publishing a new job; new jobs are published immediately. */
 export function CreateJobPage() {
   const navigate = useNavigate();
-  const { accessToken, handleAuthError } = useAccessToken();
+  const location = useLocation();
+  const { authorizedRequest } = useAccessToken();
+  // Back and Cancel return to the dashboard page the form was opened from.
+  const dashboardLink = readDashboardLink(location.state);
 
   async function publish(draft: JobDraft) {
-    try {
-      const job = await createJob(jobDetailsFromDraft(draft), accessToken);
-      const state: JobNavigationState = { notice: { kind: 'created', title: job.title } };
-      void navigate(EMPLOYER_JOBS_PATH, { state });
-    } catch (error) {
-      handleAuthError(error);
-      throw error;
-    }
+    const job = await authorizedRequest((accessToken) =>
+      createJob(jobDetailsFromDraft(draft), accessToken),
+    );
+    // The dashboard lists the newest jobs first, so the new job is at the top of page one.
+    const state: JobNavigationState = { notice: { kind: 'created', title: job.title } };
+    void navigate(EMPLOYER_JOBS_PATH, { state });
   }
 
   return (
     <div className={styles.page}>
       <title>{pageTitle('Post a job')}</title>
       <PageHeader
-        back={<BackLink to={EMPLOYER_JOBS_PATH}>Back to your jobs</BackLink>}
+        back={<BackLink to={dashboardLink}>Back to your jobs</BackLink>}
         title="Post a job"
         description="Describe the opening. It’s published in job search as soon as you submit it."
       />
@@ -42,7 +44,7 @@ export function CreateJobPage() {
         initialDraft={EMPTY_JOB_DRAFT}
         submitLabel="Publish job"
         submittingLabel="Publishing…"
-        cancelTo={EMPLOYER_JOBS_PATH}
+        cancelTo={dashboardLink}
         onSubmit={publish}
       />
     </div>

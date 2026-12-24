@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
 
+import { LOGIN_PATH } from '../../app/paths';
 import type { Role } from '../../types/auth';
 import { AccessDenied } from './AccessDenied';
 import { returnTo } from './redirects';
@@ -21,7 +22,7 @@ export function RequireAuth({ children, roles }: RequireAuthProps) {
   const location = useLocation();
 
   if (!user) {
-    return <Navigate to="/login" replace state={returnTo(location)} />;
+    return <Navigate to={LOGIN_PATH} replace state={returnTo(location)} />;
   }
   if (roles && !roles.includes(user.role)) {
     return <AccessDenied allowedRoles={roles} role={user.role} />;

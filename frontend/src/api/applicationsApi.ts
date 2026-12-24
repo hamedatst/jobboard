@@ -8,17 +8,26 @@ import {
 } from '../types/applications';
 import { JOB_STATUSES } from '../types/jobs';
 import type { Page } from '../types/pagination';
+import { isOneOf } from '../utils/isOneOf';
 import { isRecord } from '../utils/isRecord';
-import { SESSION_INVALID_MESSAGE } from './authApi';
 import {
   ApiError,
   type ApiResponse,
+  INVALID_INPUT_MESSAGE,
+  type RequestContext,
   SERVER_ERROR_MESSAGE,
+  SESSION_INVALID_MESSAGE,
   apiRequest,
-  invalidFieldsOf,
 } from './httpClient';
-import { JOB_NOT_FOUND_MESSAGE, type RequestContext } from './jobsApi';
-import { isOneOf, isTimestamp, parsePage } from './parse';
+import { JOB_NOT_FOUND_MESSAGE } from './jobsApi';
+import {
+  errorDetail,
+  expectItem,
+  expectPage,
+  invalidFormFields,
+  isTimestamp,
+  pageQuery,
+} from './responses';
 
 export const ALREADY_APPLIED_MESSAGE = 'You have already applied for this job.';
 export const JOB_CLOSED_MESSAGE = 'This job is closed and no longer accepts applications.';
@@ -27,8 +36,7 @@ export const NOT_CANDIDATE_MESSAGE =
 export const NOT_EMPLOYER_MESSAGE = 'Only employer accounts can review applications.';
 export const NOT_JOB_OWNER_MESSAGE = 'You can only review applications to your own job postings.';
 export const APPLICATION_NOT_FOUND_MESSAGE = 'This application no longer exists.';
-export const INVALID_APPLICATION_MESSAGE =
-  'Some details are missing or invalid. Check the highlighted fields.';
+export const INVALID_APPLICATION_MESSAGE = INVALID_INPUT_MESSAGE;
 export const INVALID_STATUS_MESSAGE = 'Choose Submitted, Reviewed or Rejected as the status.';
 
 /** API field names of the application form, mapped to the frontend's names. */
@@ -65,6 +73,7 @@ export async function submitApplication(
     return expectItem(response, parseApplication);
   }
   if (response.status === 409) {
+    // The API tells the two conflicts apart with a machine-readable code.
     const closed = isRecord(response.body) && response.body.code === 'job_closed';
     throw new ApplicationConflictError(closed ? 'job-closed' : 'already-applied');
   }
@@ -80,9 +89,10 @@ export async function fetchMyApplications(
   page: number,
   context: RequestContext,
 ): Promise<Page<CandidateApplication>> {
-  const query = page > 1 ? `?page=${page}` : '';
-  const response = await apiRequest(`/me/applications${query}`, context);
-  return expectPage(response, parseCandidateApplication, { 403: NOT_CANDIDATE_MESSAGE });
+  const response = await apiRequest(`/me/applications${pageQuery(page)}`, context);
+  return expectPage(response, parseCandidateApplication, (failed) =>
+    failure(failed, { 403: NOT_CANDIDATE_MESSAGE }),
+  );
 }
 
 /** The signed-in candidate's application to one job, or `null` if they have not applied. */
@@ -91,7 +101,9 @@ export async function findMyApplication(
   context: RequestContext,
 ): Promise<CandidateApplication | null> {
   const response = await apiRequest(`/me/applications?job_id=${jobId}`, context);
-  const page = expectPage(response, parseCandidateApplication, { 403: NOT_CANDIDATE_MESSAGE });
+  const page = expectPage(response, parseCandidateApplication, (failed) =>
+    failure(failed, { 403: NOT_CANDIDATE_MESSAGE }),
+  );
   return page.items[0] ?? null;
 }
 
@@ -101,12 +113,10 @@ export async function fetchJobApplicants(
   page: number,
   context: RequestContext,
 ): Promise<Page<Applicant>> {
-  const query = page > 1 ? `?page=${page}` : '';
-  const response = await apiRequest(`/jobs/${jobId}/applications${query}`, context);
-  return expectPage(response, parseApplicant, {
-    403: permissionMessage(response.body),
-    404: JOB_NOT_FOUND_MESSAGE,
-  });
+  const response = await apiRequest(`/jobs/${jobId}/applications${pageQuery(page)}`, context);
+  return expectPage(response, parseApplicant, (failed) =>
+    failure(failed, { 403: permissionMessage(failed.body), 404: JOB_NOT_FOUND_MESSAGE }),
+  );
 }
 
 /** `PATCH /api/applications/{id}/status`: the job's employer changes an application's status. */
@@ -187,34 +197,12 @@ function parseApplicant(value: unknown): Applicant | null {
   return { ...application, candidateEmail: value.candidate_email };
 }
 
-/** The API's reason for an HTTP 403 on the employer endpoints. */
+/**
+ * The API's reason for an HTTP 403 on the employer endpoints, told apart by its documented
+ * message (README "Applications and review").
+ */
 function permissionMessage(body: unknown): string {
-  return isRecord(body) && body.detail === NOT_EMPLOYER_MESSAGE
-    ? NOT_EMPLOYER_MESSAGE
-    : NOT_JOB_OWNER_MESSAGE;
-}
-
-function expectItem<T>(response: ApiResponse, parse: (value: unknown) => T | null): T {
-  const item = parse(response.body);
-  if (item === null) {
-    throw new ApiError(SERVER_ERROR_MESSAGE, response.status);
-  }
-  return item;
-}
-
-function expectPage<T>(
-  response: ApiResponse,
-  parseItem: (value: unknown) => T | null,
-  messages: FailureMessages,
-): Page<T> {
-  if (response.status !== 200) {
-    throw failure(response, messages);
-  }
-  const page = parsePage(response.body, parseItem);
-  if (!page) {
-    throw new ApiError(SERVER_ERROR_MESSAGE, response.status);
-  }
-  return page;
+  return errorDetail(body) === NOT_EMPLOYER_MESSAGE ? NOT_EMPLOYER_MESSAGE : NOT_JOB_OWNER_MESSAGE;
 }
 
 /** User-facing messages for the statuses an endpoint can answer with. */
@@ -228,11 +216,7 @@ function failure({ status, body }: ApiResponse, messages: FailureMessages): ApiE
   if (status === 403 || status === 404 || status === 422) {
     const message = messages[status];
     if (message !== undefined) {
-      const invalidFields = invalidFieldsOf(body).flatMap((field) => {
-        const name = FIELD_NAMES[field];
-        return name ? [name] : [];
-      });
-      return new ApiError(message, status, { invalidFields });
+      return new ApiError(message, status, { invalidFields: invalidFormFields(body, FIELD_NAMES) });
     }
   }
   return new ApiError(SERVER_ERROR_MESSAGE, status);

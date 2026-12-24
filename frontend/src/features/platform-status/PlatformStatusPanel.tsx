@@ -1,7 +1,7 @@
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { LoadingIndicator } from '../../components/ui/LoadingIndicator';
-import { formatTime } from '../../utils/formatTime';
+import { formatTime } from '../../utils/dateFormat';
 import styles from './PlatformStatusPanel.module.css';
 import { ServiceStatusList } from './ServiceStatusList';
 import { type PlatformHealthState, usePlatformHealth } from './usePlatformHealth';

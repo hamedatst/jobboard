@@ -264,4 +264,52 @@ describe('accessibility (axe-core)', () => {
 
     expect(await axeViolations()).toEqual([]);
   });
+
+  it('another employer’s job management page has no detectable violations', async () => {
+    storeSession(EMPLOYER);
+    mockApi({
+      'GET /api/auth/me': signedInEmployer,
+      'GET /api/jobs/7': () => jsonResponse(200, apiJob({ employer_id: 99 })),
+    });
+    renderRoute('/employer/jobs/7/edit');
+    await screen.findByRole('heading', { level: 1, name: 'You can’t edit this job' });
+
+    expect(await axeViolations()).toEqual([]);
+  });
+
+  it('job page that failed to load has no detectable violations', async () => {
+    mockApi({ 'GET /api/jobs/7': () => jsonResponse(503, { detail: 'Service unavailable.' }) });
+    renderRoute('/jobs/7');
+    await screen.findByRole('heading', { level: 1, name: 'We couldn’t load this job' });
+
+    expect(await axeViolations()).toEqual([]);
+  });
+
+  it('employer dashboard after changing a job’s status has no detectable violations', async () => {
+    storeSession(EMPLOYER);
+    const job = apiJob({ status: 'Closed' });
+    mockApi({
+      'GET /api/auth/me': signedInEmployer,
+      'GET /api/employer/jobs': pageOf([job], { page: 1, total: 11 }),
+      'PATCH /api/jobs/7': () => jsonResponse(200, { ...job, status: 'Published' }),
+    });
+    const user = userEvent.setup();
+    renderRoute('/employer/jobs');
+    await user.click(
+      await screen.findByRole('button', { name: 'Publish again: Backend Engineer' }),
+    );
+    await screen.findByText('Job published again. It appears in job search.');
+
+    expect(await axeViolations()).toEqual([]);
+  });
+
+  it('registration page with a missing account type has no detectable violations', async () => {
+    mockApi({});
+    const user = userEvent.setup();
+    renderRoute('/register');
+    await user.click(await screen.findByRole('button', { name: 'Create account' }));
+    await screen.findAllByText(/account type/i);
+
+    expect(await axeViolations()).toEqual([]);
+  });
 });

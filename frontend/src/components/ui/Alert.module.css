@@ -12,6 +12,12 @@
   margin-top: 0.125rem;
 }
 
+/* Lets long words (e.g. an email address) wrap instead of widening the page. */
+.content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .title {
   font-weight: var(--font-weight-semibold);
 }

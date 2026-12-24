@@ -1,13 +1,14 @@
 import { useId } from 'react';
 import { Link } from 'react-router';
 
+import { jobPath } from '../../app/paths';
 import { FormattedDate } from '../../components/ui/FormattedDate';
 import { BuildingIcon } from '../../components/ui/icons';
 import type { Job } from '../../types/jobs';
 import { excerpt } from '../../utils/text';
 import styles from './JobCard.module.css';
 import { JobFacts } from './JobFacts';
-import { type JobNavigationState, jobPath } from './jobNavigation';
+import type { JobNavigationState } from './jobNavigation';
 
 const EXCERPT_LENGTH = 180;
 

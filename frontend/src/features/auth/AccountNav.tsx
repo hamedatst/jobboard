@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 
+import { ACCOUNT_PATH, LOGIN_PATH, REGISTER_PATH } from '../../app/paths';
 import { Button } from '../../components/ui/Button';
 import { ButtonLink } from '../../components/ui/ButtonLink';
 import { UserIcon } from '../../components/ui/icons';
@@ -18,7 +19,7 @@ export function AccountNav() {
         <>
           {/* An explicit name: adjacent inline elements would otherwise run together. */}
           <Link
-            to="/account"
+            to={ACCOUNT_PATH}
             className={styles.account}
             aria-label={`Your account: ${user.email}, ${user.role}`}
           >
@@ -32,10 +33,10 @@ export function AccountNav() {
         </>
       ) : (
         <>
-          <ButtonLink to="/login" variant="secondary" size="small">
+          <ButtonLink to={LOGIN_PATH} variant="secondary" size="small">
             Sign in
           </ButtonLink>
-          <ButtonLink to="/register" size="small">
+          <ButtonLink to={REGISTER_PATH} size="small">
             Create account
           </ButtonLink>
         </>

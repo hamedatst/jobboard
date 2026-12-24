@@ -1,31 +1,36 @@
 import {
-  EMPLOYMENT_TYPES,
-  type EmploymentType,
   JOB_STATUSES,
   type Job,
   type JobChanges,
   type JobDetails,
   type JobSearch,
-  type JobStatus,
-  WORK_MODES,
-  type WorkMode,
+  isEmploymentType,
+  isWorkMode,
 } from '../types/jobs';
 import type { Page } from '../types/pagination';
+import { isOneOf } from '../utils/isOneOf';
 import { isRecord } from '../utils/isRecord';
-import { SESSION_INVALID_MESSAGE } from './authApi';
 import {
   ApiError,
   type ApiResponse,
+  INVALID_INPUT_MESSAGE,
+  type RequestContext,
   SERVER_ERROR_MESSAGE,
+  SESSION_INVALID_MESSAGE,
   apiRequest,
-  invalidFieldsOf,
 } from './httpClient';
-import { isOneOf, isTimestamp, parsePage } from './parse';
+import {
+  errorDetail,
+  expectItem,
+  expectPage,
+  invalidFormFields,
+  isTimestamp,
+  pageQuery,
+} from './responses';
 
 export const JOB_NOT_FOUND_MESSAGE = 'This job doesn’t exist or is no longer available.';
 export const NOT_EMPLOYER_MESSAGE = 'Only employer accounts can manage job postings.';
 export const NOT_OWNER_MESSAGE = 'You can only change your own job postings.';
-const INVALID_JOB_MESSAGE = 'Some details are missing or invalid. Check the highlighted fields.';
 export const INVALID_SEARCH_MESSAGE =
   'These search criteria can’t be used. Change or clear the search and try again.';
 
@@ -40,35 +45,28 @@ const FIELD_NAMES: Record<string, keyof JobChanges> = {
   status: 'status',
 };
 
-export interface RequestContext {
-  /** Sent when the user is signed in; required by the employer endpoints. */
-  accessToken?: string;
-  signal?: AbortSignal;
-}
-
 /** `GET /api/jobs`: published jobs matching the criteria, newest first. */
 export async function searchJobs(search: JobSearch, signal?: AbortSignal): Promise<Page<Job>> {
   const response = await apiRequest(`/jobs${searchQuery(search)}`, { signal });
   if (response.status === 422) {
     throw new ApiError(INVALID_SEARCH_MESSAGE, 422);
   }
-  return expectPage(response);
+  return expectPage(response, parseJob, failure);
 }
 
 /** `GET /api/jobs/{id}`: a published job, or a closed one when it belongs to the employer. */
 export async function fetchJob(id: number, context: RequestContext = {}): Promise<Job> {
   const response = await apiRequest(`/jobs/${id}`, context);
   if (response.status === 200) {
-    return expectJob(response);
+    return expectItem(response, parseJob);
   }
   throw failure(response);
 }
 
 /** `GET /api/employer/jobs`: the signed-in employer's jobs, published and closed. */
 export async function fetchEmployerJobs(page: number, context: RequestContext): Promise<Page<Job>> {
-  const query = page > 1 ? `?page=${page}` : '';
-  const response = await apiRequest(`/employer/jobs${query}`, context);
-  return expectPage(response);
+  const response = await apiRequest(`/employer/jobs${pageQuery(page)}`, context);
+  return expectPage(response, parseJob, failure);
 }
 
 /** `POST /api/jobs`: publishes a new job. */
@@ -82,7 +80,7 @@ export async function createJob(
     accessToken,
   });
   if (response.status === 201) {
-    return expectJob(response);
+    return expectItem(response, parseJob);
   }
   throw failure(response);
 }
@@ -99,7 +97,7 @@ export async function updateJob(
     accessToken,
   });
   if (response.status === 200) {
-    return expectJob(response);
+    return expectItem(response, parseJob);
   }
   throw failure(response);
 }
@@ -141,8 +139,8 @@ export function parseJob(value: unknown): Job | null {
     typeof value.company_name !== 'string' ||
     typeof value.description !== 'string' ||
     typeof value.location !== 'string' ||
-    !isOneOf(WORK_MODES, value.work_mode) ||
-    !isOneOf(EMPLOYMENT_TYPES, value.employment_type) ||
+    !isWorkMode(value.work_mode) ||
+    !isEmploymentType(value.employment_type) ||
     !isOneOf(JOB_STATUSES, value.status) ||
     !isTimestamp(value.created_at) ||
     !isTimestamp(value.updated_at)
@@ -164,18 +162,6 @@ export function parseJob(value: unknown): Job | null {
   };
 }
 
-export function isWorkMode(value: unknown): value is WorkMode {
-  return isOneOf(WORK_MODES, value);
-}
-
-export function isEmploymentType(value: unknown): value is EmploymentType {
-  return isOneOf(EMPLOYMENT_TYPES, value);
-}
-
-export function isJobStatus(value: unknown): value is JobStatus {
-  return isOneOf(JOB_STATUSES, value);
-}
-
 function toApiFields(changes: JobChanges): Record<string, string> {
   const body: Record<string, string> = {};
   for (const [apiName, name] of Object.entries(FIELD_NAMES)) {
@@ -187,46 +173,23 @@ function toApiFields(changes: JobChanges): Record<string, string> {
   return body;
 }
 
-function expectJob(response: ApiResponse): Job {
-  const job = parseJob(response.body);
-  if (!job) {
-    throw new ApiError(SERVER_ERROR_MESSAGE, response.status);
-  }
-  return job;
-}
-
-function expectPage(response: ApiResponse): Page<Job> {
-  if (response.status !== 200) {
-    throw failure(response);
-  }
-  const page = parsePage(response.body, parseJob);
-  if (!page) {
-    throw new ApiError(SERVER_ERROR_MESSAGE, response.status);
-  }
-  return page;
-}
-
 /** Maps a failed response to an error with a user-facing message. */
 function failure({ status, body }: ApiResponse): ApiError {
   switch (status) {
     case 401:
       return new ApiError(SESSION_INVALID_MESSAGE, 401);
     case 403:
+      // The two reasons are told apart by the API's documented message (README "Job postings").
       return new ApiError(
-        isRecord(body) && body.detail === NOT_OWNER_MESSAGE
-          ? NOT_OWNER_MESSAGE
-          : NOT_EMPLOYER_MESSAGE,
+        errorDetail(body) === NOT_OWNER_MESSAGE ? NOT_OWNER_MESSAGE : NOT_EMPLOYER_MESSAGE,
         403,
       );
     case 404:
       return new ApiError(JOB_NOT_FOUND_MESSAGE, 404);
-    case 422: {
-      const invalidFields = invalidFieldsOf(body).flatMap((field) => {
-        const name = FIELD_NAMES[field];
-        return name ? [name] : [];
+    case 422:
+      return new ApiError(INVALID_INPUT_MESSAGE, 422, {
+        invalidFields: invalidFormFields(body, FIELD_NAMES),
       });
-      return new ApiError(INVALID_JOB_MESSAGE, 422, { invalidFields });
-    }
     default:
       return new ApiError(SERVER_ERROR_MESSAGE, status);
   }

@@ -5,9 +5,9 @@ the **microservices** architectural style defined in
 [`docs/architecture-microservices.md`](docs/architecture-microservices.md) against the
 requirements in [`docs/SRS.md`](docs/SRS.md) (SRS v1.0).
 
-> **Milestone status — M5 (integrated functional evaluation).** All SRS functional
-> requirements are implemented (M1–M4); M5 verifies the complete system against the SRS and the
-> architecture and finalises the tests and documentation.
+> **Milestone status — M6 (UI/UX and frontend quality).** All SRS functional requirements are
+> implemented (M1–M4) and verified as a whole (M5); M6 reviews and refines the frontend against
+> UI-01 to UI-13.
 >
 > - **M1:** the complete system starts with Docker Compose: frontend, API gateway, the three
 >   business services with their own PostgreSQL databases, the message broker, migrations, the event
@@ -29,13 +29,19 @@ requirements in [`docs/SRS.md`](docs/SRS.md) (SRS v1.0).
 >   [end-to-end smoke test](#end-to-end-smoke-test-automated) of the evaluation scenarios, including
 >   restarts and database outages; outage-recovery and restart tests in every service; the
 >   complete SRS traceability and the consolidated limitations in the M5 record.
+> - **M6:** a frontend review against UI-01 to UI-13: a shared design system (tokens, card
+>   surfaces, control sizes), consolidated page, list and job-loading components, focus management
+>   after page changes, ways back that keep the user's place, responsive fixes for the tablet header
+>   and the narrowest screens, stronger control borders, and static style and accessibility tests.
+>   No dependencies were added. See the [Frontend](#frontend) section.
 >
 > Verification records and known limitations:
 > [`M1`](docs/milestones/M1-local-startup.md), [`M2`](docs/milestones/M2-accounts-and-access.md),
 > [`M3`](docs/milestones/M3-job-postings-and-search.md),
 > [`M4`](docs/milestones/M4-applications-and-review.md),
 > [`M5`](docs/milestones/M5-integrated-functional-evaluation.md) (final SRS and architecture
-> compliance record).
+> compliance record), [`M6`](docs/milestones/M6-ui-ux-frontend-quality.md) (UI-01 to UI-13
+> evaluation).
 
 ## Contents
 
@@ -142,7 +148,7 @@ All dependency versions are pinned (`requirements*.txt`, `package-lock.json`).
 ├── scripts/run-checks.sh       # all static checks and automated tests
 ├── docs/
 │   ├── SRS.md, architecture-microservices.md
-│   └── milestones/            # verification record per milestone (M1–M5)
+│   └── milestones/            # verification record per milestone (M1–M6)
 ├── system-tests/               # system-level checks and the end-to-end smoke test (smoke_test.py)
 ├── gateway/                    # API gateway (FastAPI)
 ├── services/
@@ -742,99 +748,162 @@ curl -s -X PATCH http://localhost:8000/api/applications/1/status -H "Authorizati
 
 ## Frontend
 
-- **M1 scope.** The application shell (header, skip link, main landmark, footer), the home route
-  with the **platform status** view (backed by `GET /api/health`, demonstrating frontend → gateway →
-  services connectivity), a not-found page and a route error page. The seven SRS pages follow in
-  later milestones together with their endpoints. Since M3 the status view is the *System status*
-  page (`/status`, linked in the footer), and the home page shows the job listings.
-- **M2 scope.** *Sign in* (`/login`), *Create account* (`/register`) and the protected *Your
-  account* page (`/account`, the interface for `GET /api/auth/me`). Header account navigation shows
-  *Sign in* / *Create account* for guests, or the account (email and role) and *Sign out*. A
-  "session ended" notice appears after expiry. Forms validate on submit, then live as fields change.
-  Each field shows its error under it (linked with `aria-describedby`), and focus moves to the first
-  invalid field. Server errors are mapped to friendly messages, and raw server text is never shown.
-  Buttons show their progress while a request runs. The password field has a *Show* toggle button
-  beside the input (never over it, so neither covers the other at narrow widths), and the account
-  type is chosen with radio cards. There is no "confirm password" field: the *Show* toggle
-  lets users check what they typed instead.
-- **M3 scope.**
-  - *Job search* is the home page (`/`). It has a keyword field (title or company), a location
-    field, and work mode and employment type selects. Results are cards (title, company, location,
-    work mode, employment type, a short excerpt and the posting date), newest first, with a live
-    result count ("Showing 11–20 of 35 jobs.") and pagination. Pagination shows previous/next and
-    page numbers, collapsing to "Page n of m" on narrow screens; changing page moves focus to the
-    results heading. The page has loading, empty ("No jobs match your search" with *Clear search*),
-    error (with *Try again*) and past-the-end states. The criteria live in the URL
-    (`?q=&location=&work_mode=&employment_type=&page=`, the API's names), so searches can be
-    bookmarked and shared, and Back/Forward restore them; invalid values are ignored.
-  - *Job details* (`/jobs/:id`) shows the complete description (line breaks kept) and an overview.
-    The back link returns to the list the job was opened from. The owning employer also sees the
-    status, *Edit job*, and a notice when the job is closed. Unknown or closed jobs show "This job
-    isn’t available".
-  - *Your job postings* (`/employer/jobs`, employers only) lists the employer's jobs, published and
-    closed, with status badges (icon + text), dates, *Edit*, *Close job* and *Publish again*.
-    Closing asks for confirmation inline and states that applications are kept. Focus moves to the
-    confirmation and back. The list is paginated, has an empty state with *Post your first job*,
-    and confirms each saved change.
-  - *Post a job* (`/employer/jobs/new`) and *Edit job* (`/employer/jobs/:id/edit`) share one form,
-    which applies the backend's rules. The description has a character counter, and the edit form
-    adds the status. Server errors are mapped to the fields, as in M2. The edit page loads the job
-    and offers the form only to its owner.
-  - The header has a main navigation: *Find jobs*, plus *My jobs* for employers. Current pages are
-    marked with `aria-current`.
-- **M4 scope.**
-  - *Job details* gains an application panel beside the overview. Guests see *Sign in to apply*
-    and *Create an account*. Either way, also when switching between the sign-in and registration
-    pages, the guest returns to the job afterwards, and the job's back link still leads to the same
-    results page and filters (M5 correction). Candidates see the application form:
-    a cover letter with a character counter and an optional résumé link, validated like the API
-    (20–1,000 characters; an absolute `http(s)` address). After submitting, the panel shows
-    "Application submitted", the date and the status, and focus moves to it. If the candidate has
-    already applied, the panel shows that application instead of the form. A `409` is explained
-    ("You’ve already applied" or "This job is no longer accepting applications"). Other employers see
-    that only candidates can apply; the owning employer gets *View applicants* next to *Edit job*.
-  - *Your applications* (`/applications`, candidates only; *My applications* in the header) lists
-    each application with the job title (linked while the job is open), company, application date,
-    last update and a status badge (icon + text + colour: *Submitted*, *Reviewed*, *Rejected*).
-    Applications to closed jobs stay listed with a note. The cover letter and résumé link can be
-    expanded. The list has loading, empty (*Browse jobs*), error (*Try again*) and past-the-end
-    states, a live count and pagination that moves focus to the list heading.
-  - *Applicants* (`/employer/jobs/:id/applications`, the job's employer only; *Applicants* on each
-    job card of *Your job postings* and *View applicants* on the job page) shows the job, its status
-    and a notice when it is closed, then each application: the candidate's email (a `mailto:` link,
-    or an explanation while it is not available yet), dates, the full cover letter, the résumé link
-    (opens in a new tab and says so) and a status control (*Application status* select + *Save
-    status*) with a confirmation or an error message. The page loads the job first and offers the
-    list only to its owner; it has the same list states and pagination as the other dashboards.
-- **Structure.** `src/api` (HTTP client and typed API functions), `src/types` (shared types),
-  `src/features/<feature>` (feature components and hooks; `features/auth` holds the session
-  provider, guard, forms and account navigation), `src/components/ui` and `src/components/form`
-  (reusable presentational components), `src/forms` (form state, validation flow and server-error
-  mapping), `src/hooks` (`useResource`: loading data for a key, aborting superseded requests,
-  retry), `src/components/layout`, `src/pages`, `src/app` (routes), `src/styles` (design tokens
-  and global styles), `src/utils`. `features/jobs` holds the job cards, search form, results, job
-  form, status badge, validation and URL/navigation helpers. `features/applications` holds the
-  application form and panel, the application and applicant cards, the status badge and control,
-  the résumé link and the application validation. Shared list behaviour (loading, error, empty,
-  past-the-end states and pagination) lives in `components/ui/PaginatedList`, and titled page
-  sections in `components/ui/Panel`.
-- **Styling.** CSS Modules co-located with components, plus a single design-token file
-  (`src/styles/tokens.css`) for colours, typography, spacing, radii and shadows. No CSS framework or
-  component library is used, which keeps dependencies minimal. System fonts are used, so no external
-  font requests are made.
-- **Accessibility.** Semantic landmarks, a skip link, visible `:focus-visible` rings, status
-  communicated with icon + text (never colour alone), `role="status"`/`role="alert"` feedback,
-  busy buttons that stay focusable (`aria-disabled`), reduced-motion support. Token colour pairs
-  are checked automatically against WCAG AA contrast ratios.
-- **Additional libraries.** `react-router` (routing). Development only: Vitest, Testing Library,
-  jsdom, axe-core, ESLint plugins, Prettier.
-- **Local development** (with the backend running in Docker):
+A React 19 + TypeScript (strict) single-page application built with Vite and served by nginx in
+the `frontend` container. It talks only to the API gateway under `/api`; it holds no business
+rules of its own beyond input checks that mirror the API, so that users get immediate feedback.
+Authorisation, ownership and every business rule are enforced by the services. The frontend was
+built page by page in M1–M4 and reviewed as a whole in M6 against UI-01 to UI-13 (see the
+[M6 record](docs/milestones/M6-ui-ux-frontend-quality.md)).
 
-  ```sh
-  cd frontend
-  npm ci
-  npm run dev      # http://localhost:5173, proxies /api to http://localhost:8000
-  ```
+### Design approach
+
+- **A small custom design system: CSS Modules and design tokens, no CSS framework or component
+  library.** The SRS leaves the choice open. With seven pages and about twenty reusable components, a
+  token file plus co-located CSS Modules gives one source of truth for colours, type, spacing and
+  shapes (UI-01, UI-02), class names scoped to their component (UI-10), no runtime styling cost and
+  no extra dependencies (UI-11). Every component's markup and keyboard behaviour stay under our
+  control, which keeps the accessibility work explicit. Alternatives considered: a utility
+  framework (Tailwind) would move the conventions into long class lists in the markup and add build
+  tooling; component libraries (e.g. MUI) bring their own design language, theming layer and a large
+  bundle for a handful of controls; CSS-in-JS adds a runtime cost. **M6 added no dependencies.**
+- **Visual language.** A cool light-grey page background with white "surfaces" (a 1px border, a
+  16px radius and a soft shadow) for cards, panels, forms and empty states; one brand blue for
+  primary actions, links, the current page and focus rings; semantic colours (success, warning,
+  danger, info, neutral) only for feedback and statuses, always together with an icon and text.
+  The system font stack keeps text native and avoids font downloads.
+- **Hierarchy.** Each page has one `h1` (the dashboards, forms and account pages use a shared page
+  header with an optional back link, description and primary actions), titled sections (`h2`) and
+  cards (`h3`). Primary actions use
+  the filled blue button, secondary ones the outlined button; destructive changes (closing a job)
+  ask for confirmation inline.
+
+### Design system
+
+- **Tokens** (`src/styles/tokens.css`): colours (neutrals, brand, five feedback tones), a type scale
+  (13–28px plus a fluid display size for the home page), weights and line heights, a 4px spacing
+  scale, radii, two shadows, control heights (44px, compact 36px), the content width, the header
+  offset and the focus ring. `tokens.test.ts` checks the text/background pairs the components use
+  against WCAG AA (4.5:1) and the border and focus colours against 3:1.
+- **Shared surfaces** (`src/styles/card.module.css`): the surface, the list card and its header,
+  title, subtitle and date rows. Components use these classes or `composes` them, so every card,
+  panel, form section and empty state looks the same.
+- **Global styles** (`src/styles/global.css`): element defaults, the focus ring, a
+  `visually-hidden` utility, scroll padding below the sticky header and reduced-motion support.
+- **Reusable components.**
+  - `components/layout`: `AppLayout` (skip link, header, main landmark, footer, focus after page
+    changes), `SiteHeader`, `MainNav`, `SiteFooter`, `PageHeader`.
+  - `components/ui`: `Button` and `ButtonLink` (primary/secondary, medium/small, busy state that
+    stays focusable), `Alert` (four tones; errors use `role="alert"`, others `role="status"`),
+    `StatusBadge` (icon + text + colour), `Panel` (titled section), `ListSection` (titled list with
+    a live summary) on top of `PaginatedList` (loading, error, empty and past-the-end states) and
+    `Pagination`, `EmptyState`, `PageMessage` (a whole-page message: not found, access denied, failed
+    to load), `PageLoading`, `LoadingIndicator`, `RetryAlert`, `SaveFeedback`, `BackLink`,
+    `FormattedDate` and an inline SVG icon set.
+  - `components/form`: `TextField`, `PasswordField` (with a *Show* toggle beside the input, never
+    over it), `SelectField`, `TextAreaField` (character counter), `RadioCardGroup` and
+    `FieldError`; `src/forms/useValidatedForm` holds the shared form behaviour.
+- **Status indicators.** Jobs: *Published* (green, check) and *Closed* (grey, lock). Applications:
+  *Submitted* (grey, clock), *Reviewed* (blue, eye) and *Rejected* (red, cross). The text is always
+  shown, so colour is never the only cue.
+
+### Pages and workflows
+
+| Page | Route | Who | Main content and actions |
+| ---- | ----- | --- | ------------------------ |
+| Job search (home) | `/` | everyone | Keyword (title or company), location, work mode and employment type; result cards, live result count, *Clear search*, pagination. The criteria live in the URL (`?q=&location=&work_mode=&employment_type=&page=`, the API's names), so searches can be bookmarked and Back/Forward restore them. |
+| Job details | `/jobs/:id` | everyone (closed jobs: owner only) | Full description and overview; back link to the list it was opened from. Application panel: guests get *Sign in to apply* / *Create an account* (and come back to the job afterwards), candidates the form or their existing application, other employers a note that only candidates apply. The owner gets *Edit job*, *View applicants* and *Manage your jobs* instead. |
+| Sign in, Create account | `/login`, `/register` | guests | Validated forms; registration signs the user in and returns them to where they came from. |
+| Your account | `/account` | signed-in users | Email, account type, session expiry, *Sign out*. |
+| Your applications | `/applications` | candidates | Each application with job, company, dates and status; expandable cover letter and résumé link. |
+| Your job postings | `/employer/jobs` | employers | Each job with status, dates, *Applicants*, *Edit*, *Close job* (with confirmation) / *Publish again*; *Post a job*. |
+| Post a job, Edit job | `/employer/jobs/new`, `/employer/jobs/:id/edit` | employers (edit: owner only) | One shared form; the edit form adds the status. |
+| Applicants | `/employer/jobs/:id/applications` | the job's employer | Each application with email, cover letter, résumé link and a status control. |
+| System status | `/status` (*Platform status* in the footer) | everyone | Availability of the services (`GET /api/health`). |
+
+The header shows *Find jobs* and, depending on the role, *My applications* or *My jobs*
+(`aria-current` marks the current page), and the account area (*Sign in* / *Create account*, or
+the account link and *Sign out*). Ways back keep the user's place: job pages lead back to the same
+search results, dashboard page or applicants list; the employer's edit and applicants pages (and
+saving a job) return to the same dashboard page; signing in, also after a session ended, returns to
+the page the user was on.
+
+### Application states
+
+- **Loading:** a spinner with text in a live region; whole-page loads also name the page in the
+  document title.
+- **Empty:** an explanation and the next step (*Post your first job*, *Browse jobs*, *Show all
+  jobs*), and a separate state for a page number past the end (*Go to the first page*).
+- **Validation:** forms validate on submit, then live as fields change; each error is shown under
+  its field and linked to it with `aria-describedby` (radio options included), and focus moves to
+  the first invalid field. Server `422` responses are mapped to the same fields.
+- **Errors:** plain-language messages that never show server details, with *Try again* where a
+  retry can help; whole-page failures show a page message, and an unexpected rendering error shows
+  *Something went wrong* with *Reload page*.
+- **Success:** confirmations in live regions ("Job published", "Changes saved", "Status changed to
+  Reviewed.", "Application submitted"), with focus moved to the result where the content changes.
+
+### Accessibility
+
+Semantic landmarks and headings; a skip link; visible `:focus-visible` rings on every control;
+labels for all form controls and explicit accessible names for repeated actions (e.g. *Edit
+Backend Engineer*); status conveyed by icon and text, never colour alone; `role="status"` and
+`role="alert"` feedback; busy buttons that stay focusable (`aria-disabled`); focus moved to the main
+content after a page change and to the updated content after pagination, retries and saves;
+buttons, form controls and navigation links at least 36px high (44px for the main controls; inline
+text links are exempt under WCAG 2.5.8); reduced-motion support; colour contrast checked on the
+tokens. axe-core runs on 25 rendered pages and states in the tests.
+
+### Responsive layout
+
+Mobile first, with breakpoints at 30rem (480px: radio cards side by side), 40rem (640px: search
+form in two columns, page numbers in the pagination), 48rem (768px: single-row header, two-column
+result grid, roomier cards) and 64rem (1024px: job details in two columns, search form in one row,
+the email in the header). Below 384px the pagination shows only its arrows (the links keep their
+names); below 400px the brand shows only its mark. Long words (emails, titles) wrap instead of
+widening the page. The representative pages are meant to be checked at **320, 375, 768 and 1280
+px** (steps 6, 15, 25, 35 and 36–41 of the
+[manual procedure](#frontend-smoke-test-procedure-manual-repeatable)). Static tests guard the CSS
+conventions that keep layouts from overlapping (no absolutely positioned controls, no off-screen
+hiding).
+
+### Code organisation and state management
+
+- `src/api`: the HTTP client (`httpClient.ts`), response parsing at the boundary
+  (`responses.ts`) and one typed module per service (`authApi`, `jobsApi`, `applicationsApi`,
+  `healthApi`). Responses are validated before use; errors become `ApiError`s with user-facing
+  messages.
+- `src/types`: the shared domain types. `src/utils`: small pure helpers. `src/hooks`:
+  `useResource` (data for a key, with aborts of superseded requests, retry and in-place updates
+  after a save) and `useFocusTarget`.
+- `src/features/<feature>`: feature components, hooks and helpers. `features/auth` holds the
+  session provider (React context), route guard, forms, account navigation, return targets and
+  `useAuthorizedResource` (loads with the access token; a rejected token ends the session).
+  `features/jobs` holds the job cards, search form and results, `JobLoader` (loads the job of a
+  `:jobId` page with its loading and error states), `JobStatusControl`, the job form, validation and
+  navigation helpers. `features/applications` holds the application form and panel, cards, status
+  form and validation.
+- `src/pages`: one component per route, composing features; `src/app`: the route table and the
+  application's paths (`app/paths.ts`).
+- **State.** Server data is loaded per page with `useResource` (no global cache is needed at this
+  size); the session lives in one context; search criteria and page numbers live in the URL; return
+  targets travel in the history state; forms keep local state through `useValidatedForm`.
+
+### Dependencies
+
+Runtime: `react`, `react-dom` and `react-router` (routing). Development only: Vite and its React
+plugin, TypeScript, Vitest, Testing Library, jsdom, axe-core, ESLint (with typescript-eslint,
+react-hooks, react-refresh and jsx-a11y) and Prettier. All versions are pinned in `package.json` and
+`package-lock.json`.
+
+### Local development
+
+With the backend running in Docker:
+
+```sh
+cd frontend
+npm ci
+npm run dev      # http://localhost:5173, proxies /api to http://localhost:8000
+```
 
 ## Testing and static checks
 
@@ -869,7 +938,7 @@ npm run build      # includes the TypeScript type-check (tsc -b)
 docker compose --env-file .env.example config --quiet
 ```
 
-What the automated tests cover (M1–M5):
+What the automated tests cover (M1–M6):
 
 | Component    | Coverage                                                                                         |
 | ------------ | ------------------------------------------------------------------------------------------------ |
@@ -878,7 +947,7 @@ What the automated tests cover (M1–M5):
 | applications | **M5:** a database outage and recovery without a restart (health, submission, both listings and status updates answer `503` meanwhile, also for an `OSError` while connecting; nothing is lost and a failed submission stores nothing), events that fail during the outage are applied when redelivered, applications and statuses survive a restart. Earlier: health, settings, migrations, unique `(job_id, candidate_id)`, event processing (read-model projection, duplicate delivery, out-of-order versions, unknown events, invalid payloads, rollback on failure), consumer acknowledgement policy (ack / dead-letter / requeue), queue topology. **M2:** the same token-verification tests as jobs. **M4:** submission (201 with trimmed values, stored row, optional/`null` résumé link, boundary lengths, URLs stored as entered; 21 invalid payloads → 422 without echoing values; invalid job ids → 422; employer → 403; anonymous/invalid token → 401; unknown job → 404; closed job → 409 `job_closed`; duplicate → 409 `duplicate_application` with one row, including a simulated concurrent race rejected by the unique constraint; reopened job accepts again); candidate listing (own only, newest first, `job_title`/`company_name`/`job_status`, `job_id` lookup, pagination without gaps, invalid parameters → 422, employer → 403, follows `job.updated`); retention after `job.closed` (both listings and review still work); applicant listing (owner only, emails, `null` email until `user.registered`, pagination, empty, other employer/candidate → 403, unknown job → 404); status updates (all transitions, no-op keeps `updated_at`, candidate/other employer → 403 with status unchanged, unknown → 404, invalid status/id → 422, candidate sees the new status); delete/put → 404/405; database down → 503; read-model catch-up (submission waits for a `job.closed` delivery in progress and then returns 409; bounded timeout); delivery tracker; the consumer applies deliveries one at a time in arrival order and reports them while they wait or run, but not while a failed one waits for redelivery |
 | system-tests | **M5.** *Architecture* (§4–§7, §10): no HTTP client and no address of another component in the business services, no other service's database named, own migrations, read models instead of foreign tables, the layered packages, no database access in route modules, a service layer independent of HTTP and the broker, repositories independent of upper layers, events only through the outbox, local token verification with a pinned algorithm, no role or ownership rule in route modules, a gateway without data access, a frontend that calls only its own origin, nginx forwarding only `/api`. *Compose*: the nine required services and no others, one database per service on a private network, separate credentials, named volumes, only the frontend and the gateway published, health checks and health-based start order, secrets without defaults, a complete `.env.example`. *Containers*: every copied file present and not excluded by `.dockerignore`, versioned image tags (no `latest`) and exactly pinned dependencies, unprivileged users, migrations before start, Compose health checks that call each service's real health route on its server port. *Documentation*: links and anchors, required sections, every SRS endpoint, configuration variable, event and Compose service documented, scripts executable, the check script covers every component. *Event contract*: Identity's registration and Jobs' create/update/close, run through their real APIs, produce messages that Applications validates, applies (a redelivery is ignored) and enforces (closed job → `409`, ownership → `200`/`403`). *Smoke test*: passes against an in-memory stand-in of the documented API (also with delayed event replication, which exercises its waits), uses the configured URLs, detects a violated requirement and a crashed service during an outage, drives Docker Compose as documented with a timeout, always restarts a stopped database, reports an unreachable system and a failing Compose command |
 | gateway      | (unchanged since M2; already covers the job and application paths) routing of every SRS endpoint, request/response forwarding (including `Authorization`), hop-by-hop header filtering, redirect `Location` rewriting, 404/503/504, `401` + `WWW-Authenticate` passed through, health aggregation (all up, database down, service unreachable, malformed payload) |
-| frontend     | health API parsing, status panel loading/success/degraded/error/retry states, routing and landmarks, skip link, not-found navigation, button behaviour, axe-core checks of rendered pages, WCAG contrast of design tokens. **M2:** HTTP client and auth API (status mapping, no server details shown), session store (expiry, malformed/unavailable storage), client validation, redirect safety (no open redirects), session provider (restore + `/me` confirmation, 401 → session ended, offline tolerance, expiry timer, cross-tab sync, sign-out), sign-in and registration flows (validation, focus management, 401/409/422/network errors, pending state, auto sign-in, password toggle), protected account page (redirect and return, retry, rejected token), logout (storage cleared, header updated, pages protected again), role guard (403 view), axe-core checks of the new pages and states. **M3:** jobs API client (query building, response parsing, status and field-name mapping, headers), pagination helpers and component, text excerpts, job validation (boundaries, trimming, code points), URL criteria and safe back links, `useResource` (key changes, aborts, retry); job search (listing, search and filters → URL and request, page reset, Back/Forward, invalid and over-long URL values, pagination with focus, empty/no-results/past-the-end/error states, focus kept after *Try again* and *Clear search*, rejected criteria, opening a job and returning); job details (full description, overview, 404, malformed id, retry, owner actions for a closed job, none for candidates or other employers, rejected token → anonymous reload); employer dashboard (guest redirect, candidate 403 view, list with badges, close with confirmation and focus, cancel, publish again, failed change, rejected token, pagination, empty, retry); post/edit forms (role guard, guidance, client validation and focus, request body, success notice shown once, server 422/403, prefill, status change, other employer's job, unknown job); main navigation per role; status page; axe-core checks of every new page and state. **M4:** applications API client (request bodies and headers, both `409` conflicts, `422` field mapping, `403`/`404`/`401` messages, response validation), application validation (lengths in code points, trimming, URL rules), back links from the new pages; job details (guest prompt with return, other employer's note, owner's *View applicants*, client validation and focus, submission and success focus, existing application, both conflicts, server 422 on a field, lookup retry, rejected token); *Your applications* (list with status badges and dates, closed job without link, expandable letter and résumé link, back link from the job page, empty, pagination with focus, retry, rejected token); *Applicants* (emails, letters, résumé links, missing email, status update with request body and confirmation, unchanged status not sent, failed update, rejected token, closed job, empty, pagination without reloading the job, other employer's job, unknown job, retry); employer job card *Applicants* link; route guards and navigation for both roles; axe-core checks of the form (with errors), existing application, both dashboards and the empty state. **M5:** the guest journey from page 2 of a filtered search to a job, through *Sign in to apply* (signing in, or creating an account from the sign-in page or the job page) and back to the job with the application form, whose back link restores the same results page and filters; return targets and their history state (safe in-app paths only); the password toggle (behaviour, order, and a stylesheet check that it sits beside the input, not over it); the character counter in English |
+| frontend     | health API parsing, status panel loading/success/degraded/error/retry states, routing and landmarks, skip link, not-found navigation, button behaviour, axe-core checks of rendered pages, WCAG contrast of design tokens. **M2:** HTTP client and auth API (status mapping, no server details shown), session store (expiry, malformed/unavailable storage), client validation, redirect safety (no open redirects), session provider (restore + `/me` confirmation, 401 → session ended, offline tolerance, expiry timer, cross-tab sync, sign-out), sign-in and registration flows (validation, focus management, 401/409/422/network errors, pending state, auto sign-in, password toggle), protected account page (redirect and return, retry, rejected token), logout (storage cleared, header updated, pages protected again), role guard (403 view), axe-core checks of the new pages and states. **M3:** jobs API client (query building, response parsing, status and field-name mapping, headers), pagination helpers and component, text excerpts, job validation (boundaries, trimming, code points), URL criteria and safe back links, `useResource` (key changes, aborts, retry); job search (listing, search and filters → URL and request, page reset, Back/Forward, invalid and over-long URL values, pagination with focus, empty/no-results/past-the-end/error states, focus kept after *Try again* and *Clear search*, rejected criteria, opening a job and returning); job details (full description, overview, 404, malformed id, retry, owner actions for a closed job, none for candidates or other employers, rejected token → anonymous reload); employer dashboard (guest redirect, candidate 403 view, list with badges, close with confirmation and focus, cancel, publish again, failed change, rejected token, pagination, empty, retry); post/edit forms (role guard, guidance, client validation and focus, request body, success notice shown once, server 422/403, prefill, status change, other employer's job, unknown job); main navigation per role; status page; axe-core checks of every new page and state. **M4:** applications API client (request bodies and headers, both `409` conflicts, `422` field mapping, `403`/`404`/`401` messages, response validation), application validation (lengths in code points, trimming, URL rules), back links from the new pages; job details (guest prompt with return, other employer's note, owner's *View applicants*, client validation and focus, submission and success focus, existing application, both conflicts, server 422 on a field, lookup retry, rejected token); *Your applications* (list with status badges and dates, closed job without link, expandable letter and résumé link, back link from the job page, empty, pagination with focus, retry, rejected token); *Applicants* (emails, letters, résumé links, missing email, status update with request body and confirmation, unchanged status not sent, failed update, rejected token, closed job, empty, pagination without reloading the job, other employer's job, unknown job, retry); employer job card *Applicants* link; route guards and navigation for both roles; axe-core checks of the form (with errors), existing application, both dashboards and the empty state. **M5:** the guest journey from page 2 of a filtered search to a job, through *Sign in to apply* (signing in, or creating an account from the sign-in page or the job page) and back to the job with the application form, whose back link restores the same results page and filters; return targets and their history state (safe in-app paths only); the password toggle (behaviour, order, and a stylesheet check that it sits beside the input, not over it); the character counter in English **M6:** focus moves to the main content after a page change (not after query-string changes); *Sign in again* returns to the page; the edit and applicants pages (and saving) return to the same dashboard page; *Clear search* whenever criteria are active; document titles while loading and for searches; `useResource` in-place updates; radio-group errors announced with each option; static stylesheet conventions (colours and font sizes from tokens, no off-screen hiding, absolute positioning only for hidden text and stretched click targets); new contrast pairs; axe-core checks of four more states (another employer's job, a job that failed to load, a saved status change, a missing account type) |
 
 ### End-to-end smoke test (automated)
 
@@ -966,8 +1035,8 @@ Accounts and access (M2). Use a fresh email address each time, e.g. `ada+1@examp
    `short`: the messages change to "Enter a valid email address…" and "Use at least 8 characters."
 8. Enter a valid email and the password `correct horse battery`. Choose *Show* to check it, choose
    **Candidate** (click the card, or use the arrow keys), and submit. The button reads "Creating
-   account…". You are signed in and taken to the home page, and the header shows your email (on narrow
-   screens only the role), a *Candidate* badge and **Sign out**.
+   account…". You are signed in and taken to the home page, and the header shows your email (below
+   1,024 px only the role), a *Candidate* badge and **Sign out**.
 9. Open the header account link (it shows your email and role; screen readers announce it as *Your
    account*). The page shows your email, the account type and
    "Signed in until" (one hour from now with the default lifetime).
@@ -1004,9 +1073,9 @@ created as in step 8:
     Search `ENGINEER`: only *Backend Engineer* remains, and the URL contains `?q=ENGINEER`. Search
     `acme` (company name): the job is found. Clear the keyword, set *Location* `lisbon` and *Work
     mode* **Remote**, and choose **Search jobs** (filters apply when the form is submitted): only
-    *Data Analyst*. Set **Employment type** *Internship* and search again: "No jobs match your
-    search" with **Clear search**. Use the browser's Back button: the previous criteria and
-    results return.
+    *Data Analyst*; *Clear search* appears beside the result count. Set **Employment type**
+    *Internship* and search again: "No jobs match your search" with **Show all jobs**. Use the
+    browser's Back button: the previous criteria and results return.
 20. Open *Backend Engineer*. The full description shows its paragraphs; the overview lists company,
     location, work mode, employment type and posting date; there is no *Edit job*. **Back to search
     results** returns to the same search.
@@ -1088,6 +1157,37 @@ second candidate *C2* (created in step 26):
     the application panel follows the description, the status select and *Save status* wrap, long
     emails wrap, and nothing overflows horizontally.
 
+UI/UX and frontend quality (M6). Use the accounts and jobs from the steps above:
+
+36. Keyboard and focus: as a guest on the home page, press <kbd>Tab</kbd> until a job title is
+    focused and press <kbd>Enter</kbd>. On the job page, the next <kbd>Tab</kbd> continues inside
+    the page content (focus moved to the main content), not in the header. Search for `engineer`,
+    then go to page 2: focus is on the results heading, and the document title reads "Search
+    results for “engineer”, page 2 · JobBoard". **Clear search** next to the result count shows
+    all jobs and keeps focus on the results heading.
+37. Keeping your place: as *E1*, open page 2 of *My jobs* (with more than 10 jobs; post more as in
+    step 21 if needed), choose **Edit** on a job and save without changes: the dashboard returns on
+    page 2 with "Changes saved". **Applicants** and the job title link lead back to page 2 as well,
+    and so do *Edit job* and *Manage your jobs* on a job page opened from page 2.
+38. Session end on a public page (optional, as in step 14 with a one-minute lifetime): sign in as
+    *C*, open a published job and wait until "Your session has ended" appears. **Sign in again**
+    and sign in: you return to the same job page.
+39. Status indicators: on *My jobs*, *Your applications* and *Applicants*, every status badge shows
+    an icon and its text (*Published*, *Closed*, *Submitted*, *Reviewed*, *Rejected*). In the
+    browser's developer tools, emulate a greyscale or "achromatopsia" vision deficiency: every
+    status stays distinguishable by its text and icon.
+40. Responsive layout: at 320, 375, 768 and 1280 px, visit the home page (with results and
+    pagination), a job page as a guest and as its employer, *Sign in*, *Create account* (submit it
+    empty to show the errors), *Your account*, *Your applications*, *My jobs* (with a close
+    confirmation open), *Post a job*, *Edit job* and *Applicants*. There is no horizontal scrolling,
+    no control is cut off or covered by another, and the header keeps to one row from 768 px (two
+    rows below, with the navigation on its own row). Below 384 px the pagination shows only its
+    arrows; from 1,024 px the header shows the account's email.
+41. Unexpected errors: open `/jobs/abc`: "This job isn’t available". Stop the jobs service
+    (`docker compose stop jobs`) and open a job page: "We couldn’t load this job" with **Try again**
+    and no technical details; start it again (`docker compose start jobs`) and choose **Try again**:
+    the job appears.
+
 ## Technical decisions
 
 | Decision | Rationale |
@@ -1131,7 +1231,10 @@ second candidate *C2* (created in step 26):
 | **Applicant email by outer join, `null` until replicated** | An application never disappears from the employer's list because an account event is late; the email appears as soon as `user.registered` is applied. |
 | **Role checks in the service layer** (Applications) | As in Jobs. The M2 role-guard dependencies (`require_role`) were removed: the service layer is the single place for role and ownership rules. |
 | **Résumé link validated strictly and stored as entered** | `http(s)` with a host and no spaces or control characters, so the link is safe to render; storing the submitted text (not a normalised URL) shows the candidate exactly what they entered. The frontend renders only `http(s)` addresses as links, with `rel="noopener noreferrer"`. |
-| **Shared list and panel components** (frontend) | The three dashboards share `PaginatedList` (states and pagination) and the list-page styles; job details uses `Panel` for its sections. This keeps behaviour and appearance consistent and removes duplicated list code. |
+| **Shared list, page and job components** (frontend) | The job search and the three dashboards share `ListSection`/`PaginatedList` (heading, live summary, states, pagination and focus); the three job pages share `JobLoader` (loading, not found, failed to load) and `isJobOwner`; whole-page messages share `PageMessage`. This keeps behaviour and appearance consistent and removes duplicated code (M6). |
+| **CSS Modules + design tokens, no CSS framework** (frontend) | Consistent visuals from one token file, component-scoped styles, no runtime cost and no extra dependencies; full control over markup and accessibility. Alternatives and the trade-offs are described in [Design approach](#design-approach). |
+| **Focus moves to the main content after a page change** (frontend) | A client-side navigation otherwise leaves focus on a link that may no longer exist; screen reader and keyboard users then continue from the new page. Query-string changes (pagination, searches) are excluded because those pages move focus to the updated list themselves. |
+| **Saved changes update the loaded list in place** (frontend) | After a status change the card shows the saved status without reloading the page, so the list keeps its order and the user's position; the next load shows the server's state. |
 | **Applications publishes no events** | No other service needs application data in SRS v1.0; adding events without consumers would be unused complexity. |
 | **TypeScript 6.0 and ESLint 9** (not the newest majors) | `typescript-eslint` supports TypeScript < 6.1, and `eslint-plugin-jsx-a11y` does not yet support ESLint 10. npm warns that ESLint 9 is deprecated; this is expected. |
 

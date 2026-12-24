@@ -3,7 +3,8 @@
   top: 0;
   z-index: 10;
   border-bottom: 1px solid var(--color-border);
-  background: rgb(255 255 255 / 95%);
+  /* Slightly translucent, so content scrolling underneath stays faintly visible. */
+  background: color-mix(in srgb, var(--color-surface) 95%, transparent);
   backdrop-filter: saturate(180%) blur(8px);
 }
 

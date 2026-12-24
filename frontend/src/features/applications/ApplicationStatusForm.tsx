@@ -1,12 +1,12 @@
 import { type SubmitEvent, useId, useState } from 'react';
 
 import { errorMessage } from '../../api/httpClient';
-import { isOneOf } from '../../api/parse';
 import fieldStyles from '../../components/form/Field.module.css';
-import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
+import { SaveFeedback } from '../../components/ui/SaveFeedback';
 import { APPLICATION_STATUSES, type ApplicationStatus } from '../../types/applications';
 import { cx } from '../../utils/classNames';
+import { isOneOf } from '../../utils/isOneOf';
 import styles from './ApplicationStatusForm.module.css';
 
 interface ApplicationStatusFormProps {
@@ -91,10 +91,7 @@ export function ApplicationStatusForm({
           Save status
         </Button>
       </div>
-      {error && <Alert tone="error" title={error} />}
-      <p role="status" className={styles.message}>
-        {message}
-      </p>
+      <SaveFeedback error={error} message={message} />
     </form>
   );
 }

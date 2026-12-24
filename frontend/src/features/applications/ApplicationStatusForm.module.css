@@ -20,14 +20,3 @@
   gap: var(--space-2);
   min-width: 0;
 }
-
-.message {
-  color: var(--color-success-text);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-}
-
-/* Kept in the accessibility tree while empty, so that new messages are announced. */
-.message:empty {
-  margin-top: calc(-1 * var(--space-3));
-}

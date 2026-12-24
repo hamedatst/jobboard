@@ -1,61 +1,8 @@
-.card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  min-width: 0;
-  padding: var(--space-5) var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-sm);
-}
-
-.header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
-}
-
-.heading {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.title {
-  font-size: var(--font-size-lg);
-  overflow-wrap: anywhere;
-}
-
-.title a {
-  color: var(--color-text);
-}
-
-.title a:hover {
-  color: var(--color-primary);
-}
-
-.subtitle {
-  color: var(--color-text-muted);
-  font-weight: var(--font-weight-medium);
-  overflow-wrap: anywhere;
-}
-
-.dates {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
-}
-
 .note {
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
+  overflow-wrap: anywhere;
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
 }
@@ -108,10 +55,4 @@
 .muted {
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
-}
-
-@media (min-width: 48rem) {
-  .card {
-    padding: var(--space-6);
-  }
 }

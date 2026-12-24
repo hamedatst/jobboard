@@ -1,0 +1,10 @@
+.message {
+  color: var(--color-success-text);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* Takes no space while empty; it must not be hidden, or new messages would not be announced. */
+.message:empty {
+  margin-top: calc(-1 * var(--space-3));
+}

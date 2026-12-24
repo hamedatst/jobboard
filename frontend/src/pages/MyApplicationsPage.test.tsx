@@ -12,7 +12,7 @@ import {
 import { CANDIDATE, storeSession, storedSession } from '../test/authFixtures';
 import { callsTo, jsonResponse, mockApi } from '../test/fetchMocks';
 import { renderRoute } from '../test/renderRoute';
-import { formatDate } from '../utils/formatTime';
+import { formatDate } from '../utils/dateFormat';
 
 const signedIn = () => jsonResponse(200, CANDIDATE);
 const REVIEWED = apiCandidateApplication({

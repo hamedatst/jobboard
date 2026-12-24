@@ -28,7 +28,7 @@ export function Alert({ tone, title, children }: AlertProps) {
   return (
     <div className={cx(styles.alert, styles[tone])} role={tone === 'error' ? 'alert' : 'status'}>
       <Icon className={styles.icon} />
-      <div>
+      <div className={styles.content}>
         <p className={styles.title}>{title}</p>
         {children && <div className={styles.body}>{children}</div>}
       </div>

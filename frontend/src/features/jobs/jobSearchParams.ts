@@ -1,15 +1,5 @@
-import { isEmploymentType, isWorkMode } from '../../api/jobsApi';
-import type { JobSearch } from '../../types/jobs';
+import { type JobSearch, isEmploymentType, isWorkMode } from '../../types/jobs';
 import { parsePageParam } from '../../utils/pagination';
-
-/** The search shown when no criteria are given: all published jobs, first page. */
-export const EMPTY_SEARCH: JobSearch = {
-  query: '',
-  location: '',
-  workMode: null,
-  employmentType: null,
-  page: 1,
-};
 
 /** Longest keyword or location the API accepts (characters). */
 export const MAX_FILTER_LENGTH = 200;
@@ -43,4 +33,18 @@ export function readJobSearch(params: URLSearchParams): JobSearch {
 /** Whether any keyword or filter narrows the results. */
 export function hasCriteria({ query, location, workMode, employmentType }: JobSearch): boolean {
   return query !== '' || location !== '' || workMode !== null || employmentType !== null;
+}
+
+/**
+ * Document title of a search, so that browser history, tabs and screen readers tell searches
+ * and result pages apart, e.g. "Search results for “analyst”, page 2". The first page of all
+ * jobs is the home page and returns `undefined` (the site's own title).
+ */
+export function searchTitle(search: JobSearch): string | undefined {
+  const pageSuffix = search.page > 1 ? `, page ${search.page}` : '';
+  if (hasCriteria(search)) {
+    const keywords = search.query ? ` for “${search.query}”` : '';
+    return `Search results${keywords}${pageSuffix}`;
+  }
+  return pageSuffix ? `Latest jobs${pageSuffix}` : undefined;
 }

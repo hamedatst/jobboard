@@ -48,7 +48,7 @@ function requiredMessage(field: TextField): string {
 }
 
 /** e.g. "Use 3 to 120 characters for the job title." */
-export function lengthMessage(field: TextField): string {
+function lengthMessage(field: TextField): string {
   const { min, max } = JOB_TEXT_LIMITS[field];
   return `Use ${numberFormat.format(min)} to ${numberFormat.format(max)} characters for the ${FIELD_NAMES[field]}.`;
 }

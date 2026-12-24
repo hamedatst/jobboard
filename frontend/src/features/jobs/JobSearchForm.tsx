@@ -106,7 +106,7 @@ export function JobSearchForm({ search, onSearch }: JobSearchFormProps) {
         }}
       />
       <Button type="submit" className={styles.submit}>
-        <SearchIcon className={styles.icon} />
+        <SearchIcon />
         Search jobs
       </Button>
     </form>

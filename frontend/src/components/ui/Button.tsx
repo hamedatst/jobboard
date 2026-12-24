@@ -45,7 +45,7 @@ export function Button({
       onClick={handleClick}
     >
       {isLoading && <Spinner />}
-      <span>{isLoading && loadingText ? loadingText : children}</span>
+      <span className={styles.label}>{isLoading && loadingText ? loadingText : children}</span>
     </button>
   );
 }

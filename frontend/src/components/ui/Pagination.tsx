@@ -12,6 +12,8 @@ interface PaginationProps {
   linkTo: (page: number) => To;
   /** Accessible name of the navigation landmark. */
   label: string;
+  /** History state kept when moving between pages, e.g. the target of the page's back link. */
+  linkState?: unknown;
   /**
    * Called when the user follows one of the links, e.g. to move focus to the list. When set,
    * the scroll position is left to this handler instead of returning to the top of the page.
@@ -23,7 +25,14 @@ interface PaginationProps {
  * Links to the previous, next and nearby pages. The current page is marked with
  * `aria-current`; on narrow screens the page numbers collapse into "Page n of m".
  */
-export function Pagination({ page, pageCount, linkTo, label, onNavigate }: PaginationProps) {
+export function Pagination({
+  page,
+  pageCount,
+  linkTo,
+  label,
+  linkState,
+  onNavigate,
+}: PaginationProps) {
   if (pageCount <= 1) {
     return null;
   }
@@ -34,18 +43,19 @@ export function Pagination({ page, pageCount, linkTo, label, onNavigate }: Pagin
           {page > 1 ? (
             <Link
               to={linkTo(page - 1)}
-              className={cx(styles.link, styles.step)}
+              className={styles.link}
               aria-label="Previous page"
+              state={linkState}
               preventScrollReset={onNavigate !== undefined}
               onClick={onNavigate}
             >
               <ChevronLeftIcon className={styles.icon} />
-              Previous
+              <span className={styles.stepLabel}>Previous</span>
             </Link>
           ) : (
-            <span className={cx(styles.link, styles.step, styles.unavailable)} aria-hidden="true">
+            <span className={cx(styles.link, styles.unavailable)} aria-hidden="true">
               <ChevronLeftIcon className={styles.icon} />
-              Previous
+              <span className={styles.stepLabel}>Previous</span>
             </span>
           )}
         </li>
@@ -61,6 +71,7 @@ export function Pagination({ page, pageCount, linkTo, label, onNavigate }: Pagin
                 className={cx(styles.link, item === page && styles.current)}
                 aria-label={`Page ${item}`}
                 aria-current={item === page ? 'page' : undefined}
+                state={linkState}
                 preventScrollReset={onNavigate !== undefined}
                 onClick={onNavigate}
               >
@@ -76,17 +87,18 @@ export function Pagination({ page, pageCount, linkTo, label, onNavigate }: Pagin
           {page < pageCount ? (
             <Link
               to={linkTo(page + 1)}
-              className={cx(styles.link, styles.step)}
+              className={styles.link}
               aria-label="Next page"
+              state={linkState}
               preventScrollReset={onNavigate !== undefined}
               onClick={onNavigate}
             >
-              Next
+              <span className={styles.stepLabel}>Next</span>
               <ChevronRightIcon className={styles.icon} />
             </Link>
           ) : (
-            <span className={cx(styles.link, styles.step, styles.unavailable)} aria-hidden="true">
-              Next
+            <span className={cx(styles.link, styles.unavailable)} aria-hidden="true">
+              <span className={styles.stepLabel}>Next</span>
               <ChevronRightIcon className={styles.icon} />
             </span>
           )}

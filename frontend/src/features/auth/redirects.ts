@@ -1,5 +1,6 @@
 import type { Location } from 'react-router';
 
+import { HOME_PATH, LOGIN_PATH, REGISTER_PATH } from '../../app/paths';
 import { isRecord } from '../../utils/isRecord';
 
 /** Messages the login page shows after a navigation. */
@@ -22,7 +23,7 @@ export interface AuthNavigationState {
   notice?: LoginNotice;
 }
 
-const AUTH_PAGES = ['/login', '/register'];
+const AUTH_PAGES = [LOGIN_PATH, REGISTER_PATH];
 
 function isInAppPath(value: unknown): value is string {
   return (
@@ -57,13 +58,13 @@ export function readAuthNavigationState(state: unknown): {
   notice: LoginNotice | null;
 } {
   if (!isRecord(state)) {
-    return { from: '/', returnState: undefined, notice: null };
+    return { from: HOME_PATH, returnState: undefined, notice: null };
   }
   const { from, notice } = state;
   const isSafePath =
     isInAppPath(from) && !AUTH_PAGES.some((page) => from === page || from.startsWith(`${page}?`));
   return {
-    from: isSafePath ? from : '/',
+    from: isSafePath ? from : HOME_PATH,
     // Only meaningful for the page it was captured on.
     returnState: isSafePath ? readReturnState(state.returnState) : undefined,
     notice: notice === 'account-created' ? notice : null,

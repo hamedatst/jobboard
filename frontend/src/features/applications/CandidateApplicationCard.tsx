@@ -1,10 +1,12 @@
 import { useId } from 'react';
 import { Link } from 'react-router';
 
+import { jobPath } from '../../app/paths';
 import { FormattedDate } from '../../components/ui/FormattedDate';
 import { LockIcon } from '../../components/ui/icons';
+import cardStyles from '../../styles/card.module.css';
 import type { CandidateApplication } from '../../types/applications';
-import { type JobNavigationState, jobPath } from '../jobs/jobNavigation';
+import type { JobNavigationState } from '../jobs/jobNavigation';
 import { ApplicationStatusBadge } from './ApplicationStatusBadge';
 import styles from './ApplicationCard.module.css';
 import { ResumeLink } from './ResumeLink';
@@ -22,10 +24,10 @@ export function CandidateApplicationCard({ application, from }: CandidateApplica
   const isJobOpen = application.jobStatus === 'Published';
 
   return (
-    <article className={styles.card} aria-labelledby={titleId}>
-      <div className={styles.header}>
-        <div className={styles.heading}>
-          <h3 id={titleId} className={styles.title}>
+    <article className={cardStyles.card} aria-labelledby={titleId}>
+      <div className={cardStyles.header}>
+        <div className={cardStyles.heading}>
+          <h3 id={titleId} className={cardStyles.title}>
             {/* Closed jobs are no longer public, so there is no page to link to. */}
             {isJobOpen ? (
               <Link to={jobPath(application.jobId)} state={navigationState}>
@@ -35,12 +37,12 @@ export function CandidateApplicationCard({ application, from }: CandidateApplica
               application.jobTitle
             )}
           </h3>
-          <p className={styles.subtitle}>{application.companyName}</p>
+          <p className={cardStyles.subtitle}>{application.companyName}</p>
         </div>
         <ApplicationStatusBadge status={application.status} />
       </div>
 
-      <p className={styles.dates}>
+      <p className={cardStyles.dates}>
         <span>
           Applied <FormattedDate value={application.createdAt} />
         </span>

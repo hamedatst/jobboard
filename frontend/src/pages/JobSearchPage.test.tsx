@@ -170,6 +170,20 @@ describe('job search page', () => {
     expect(screen.getByRole('heading', { name: 'Latest jobs' })).toHaveFocus();
   });
 
+  it('offers to clear the search whenever criteria narrow the results', async () => {
+    mockApi({ 'GET /api/jobs': pageOf([apiJob()]) });
+    const user = userEvent.setup();
+    const { router } = renderRoute('/?q=engineer&work_mode=Hybrid');
+
+    expect(await screen.findByText('1 job found.')).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Clear search' }));
+
+    expect(router.state.location.search).toBe('');
+    expect(await screen.findByRole('heading', { name: 'Latest jobs' })).toHaveFocus();
+    expect(screen.queryByRole('link', { name: 'Clear search' })).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Work mode' })).toHaveValue('');
+  });
+
   it('explains when no jobs have been published yet', async () => {
     mockApi({ 'GET /api/jobs': pageOf([]) });
     renderRoute('/');

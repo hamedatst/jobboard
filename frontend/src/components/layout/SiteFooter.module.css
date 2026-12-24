@@ -19,7 +19,7 @@
 .link {
   display: inline-flex;
   align-items: center;
-  min-height: 2.25rem;
+  min-height: var(--control-height-small);
   font-weight: var(--font-weight-semibold);
 }
 

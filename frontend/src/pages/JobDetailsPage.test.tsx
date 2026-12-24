@@ -11,7 +11,7 @@ import { CANDIDATE, EMPLOYER, storeSession, storedSession } from '../test/authFi
 import { callsTo, jsonBody, jsonResponse, mockApi } from '../test/fetchMocks';
 import { DESCRIPTION, apiJob, notFound } from '../test/jobFixtures';
 import { renderRoute } from '../test/renderRoute';
-import { formatDate } from '../utils/formatTime';
+import { formatDate } from '../utils/dateFormat';
 
 const OTHER_EMPLOYER = { id: 5, email: 'linus@example.com', role: 'Employer' } as const;
 
@@ -279,7 +279,7 @@ describe('applying from the job details page', () => {
       .getAllByRole('term')
       .map((term) => [term.textContent, term.nextElementSibling?.textContent]);
     expect(terms).toEqual([
-      ['Submitted', formatDate(new Date(apiApplication().created_at))],
+      ['Applied', formatDate(new Date(apiApplication().created_at))],
       ['Status', 'Reviewed'],
     ]);
     expect(within(panel).queryByRole('textbox')).not.toBeInTheDocument();

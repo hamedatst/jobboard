@@ -2,27 +2,12 @@
   display: grid;
   gap: var(--space-4);
   align-items: end;
+  composes: surface raised from '../../styles/card.module.css';
   padding: var(--space-5) var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-md);
 }
 
 .submit {
   width: 100%;
-}
-
-/* The button's content is wrapped in a span by Button; keep the icon inline with the text. */
-.submit > span {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.icon {
-  width: 1.125rem;
-  height: 1.125rem;
 }
 
 @media (min-width: 40rem) {

@@ -1,5 +1,6 @@
 .nav {
   display: flex;
+  margin-left: auto;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
@@ -12,7 +13,7 @@
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
-  min-height: 2.25rem;
+  min-height: var(--control-height-small);
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-md);
   color: var(--color-text);
@@ -52,8 +53,11 @@
   line-height: 1.6;
 }
 
-/* On narrow screens only the icon and role stay visible next to "Sign out". */
-@media (max-width: 47.99rem) {
+/*
+ * Below desktop width only the icon and role stay visible next to "Sign out", so the header
+ * keeps to one row on tablets and two on phones.
+ */
+@media (max-width: 63.99rem) {
   .email {
     position: absolute;
     width: 1px;

@@ -26,7 +26,7 @@ import {
   submitApplication,
   updateApplicationStatus,
 } from './applicationsApi';
-import { SESSION_INVALID_MESSAGE } from './authApi';
+import { SESSION_INVALID_MESSAGE } from './httpClient';
 import { ApiError, SERVER_ERROR_MESSAGE } from './httpClient';
 import { JOB_NOT_FOUND_MESSAGE } from './jobsApi';
 

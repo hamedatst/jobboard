@@ -1,6 +1,7 @@
 import { useId } from 'react';
 
 import { FormattedDate } from '../../components/ui/FormattedDate';
+import cardStyles from '../../styles/card.module.css';
 import type { Applicant, ApplicationStatus } from '../../types/applications';
 import { ApplicationStatusBadge } from './ApplicationStatusBadge';
 import styles from './ApplicationCard.module.css';
@@ -20,23 +21,23 @@ export function ApplicantCard({ applicant, onStatusChange }: ApplicantCardProps)
   const name = candidateEmail ?? `Candidate #${applicant.candidateId}`;
 
   return (
-    <article className={styles.card} aria-labelledby={titleId}>
-      <div className={styles.header}>
-        <div className={styles.heading}>
-          <h3 id={titleId} className={styles.title}>
+    <article className={cardStyles.card} aria-labelledby={titleId}>
+      <div className={cardStyles.header}>
+        <div className={cardStyles.heading}>
+          <h3 id={titleId} className={cardStyles.title}>
             {candidateEmail ? <a href={`mailto:${candidateEmail}`}>{candidateEmail}</a> : name}
           </h3>
           {!candidateEmail && (
             <p className={styles.muted}>
-              The email address isn’t available yet. It appears once the candidate’s account details
-              have reached this service; reload the page in a moment.
+              The candidate’s email address isn’t available yet. Reload the page in a moment to see
+              it.
             </p>
           )}
         </div>
         <ApplicationStatusBadge status={applicant.status} />
       </div>
 
-      <p className={styles.dates}>
+      <p className={cardStyles.dates}>
         <span>
           Applied <FormattedDate value={applicant.createdAt} />
         </span>

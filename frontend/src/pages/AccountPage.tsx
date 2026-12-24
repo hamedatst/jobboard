@@ -1,58 +1,65 @@
-import { Alert } from '../components/ui/Alert';
+import { fetchCurrentUser } from '../api/authApi';
+import { errorMessage } from '../api/httpClient';
+import { PageHeader } from '../components/layout/PageHeader';
 import { Button } from '../components/ui/Button';
 import { LoadingIndicator } from '../components/ui/LoadingIndicator';
+import { Panel } from '../components/ui/Panel';
+import { RetryAlert } from '../components/ui/RetryAlert';
 import { ROLE_DESCRIPTIONS } from '../features/auth/roles';
 import { useAuth } from '../features/auth/useAuth';
-import { useCurrentAccount } from '../features/auth/useCurrentAccount';
+import { useAuthorizedResource } from '../features/auth/useAuthorizedResource';
 import { useSignOut } from '../features/auth/useSignOut';
+import { useFocusTarget } from '../hooks/useFocusTarget';
 import type { User } from '../types/auth';
-import { formatDateTime } from '../utils/formatTime';
+import { formatDateTime } from '../utils/dateFormat';
 import { pageTitle } from '../utils/pageTitle';
 import styles from './AccountPage.module.css';
 
 /** The signed-in user's account, as returned by `GET /api/auth/me`. */
 export function AccountPage() {
   const { session } = useAuth();
-  const { state, retry } = useCurrentAccount();
+  // The route guard shows this page only with a session; a rejected token ends it.
+  const account = useAuthorizedResource('account', ({ accessToken, signal }) =>
+    fetchCurrentUser(accessToken ?? '', signal),
+  );
+  const [detailsHeading, focusDetails] = useFocusTarget<HTMLHeadingElement>();
   const signOut = useSignOut();
+  const { state } = account;
 
   return (
     <div className={styles.page}>
       <title>{pageTitle('Your account')}</title>
-      <div className={styles.intro}>
-        <h1 className={styles.title}>Your account</h1>
-        <p className={styles.lead}>The account you’re signed in with in this browser.</p>
-      </div>
+      <PageHeader
+        title="Your account"
+        description="The account you’re signed in with in this browser."
+      />
 
-      <section className={styles.card} aria-labelledby="account-details-title">
-        <h2 id="account-details-title" className={styles.cardTitle}>
-          Account details
-        </h2>
+      <Panel title="Account details" headingRef={detailsHeading}>
         {state.status === 'loading' && <LoadingIndicator label="Loading your account…" />}
         {state.status === 'error' && (
-          <Alert tone="error" title="We couldn’t load your account">
-            <p>{state.message}</p>
-            <Button variant="secondary" size="small" className={styles.retry} onClick={retry}>
-              Try again
-            </Button>
-          </Alert>
+          <RetryAlert
+            title="We couldn’t load your account"
+            message={errorMessage(state.error)}
+            onRetry={() => {
+              // The button disappears while loading; keep focus in the panel.
+              focusDetails();
+              account.retry();
+            }}
+          />
         )}
         {state.status === 'success' && (
-          <AccountDetails user={state.user} expiresAt={session?.expiresAt} />
+          <AccountDetails user={state.data} expiresAt={session?.expiresAt} />
         )}
-      </section>
+      </Panel>
 
-      <section className={styles.card} aria-labelledby="sign-out-title">
-        <h2 id="sign-out-title" className={styles.cardTitle}>
-          Sign out
-        </h2>
+      <Panel title="Sign out">
         <p className={styles.muted}>
           Signing out removes your session from this browser. You can sign in again at any time.
         </p>
         <Button variant="secondary" className={styles.signOut} onClick={signOut}>
           Sign out
         </Button>
-      </section>
+      </Panel>
     </div>
   );
 }

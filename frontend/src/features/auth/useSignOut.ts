@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { useNavigate } from 'react-router';
 
+import { LOGIN_PATH } from '../../app/paths';
 import { useAuth } from './useAuth';
 
 /**
@@ -15,6 +16,6 @@ export function useSignOut(): () => void {
   const navigate = useNavigate();
   return useCallback(() => {
     signOut();
-    void navigate('/login', { replace: true });
+    void navigate(LOGIN_PATH, { replace: true });
   }, [signOut, navigate]);
 }

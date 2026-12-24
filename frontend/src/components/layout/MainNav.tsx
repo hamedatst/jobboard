@@ -1,8 +1,7 @@
 import { NavLink } from 'react-router';
 
-import { MY_APPLICATIONS_PATH } from '../../features/applications/applicationNavigation';
+import { EMPLOYER_JOBS_PATH, HOME_PATH, MY_APPLICATIONS_PATH } from '../../app/paths';
 import { useAuth } from '../../features/auth/useAuth';
-import { EMPLOYER_JOBS_PATH } from '../../features/jobs/jobNavigation';
 import { cx } from '../../utils/classNames';
 import styles from './MainNav.module.css';
 
@@ -17,7 +16,7 @@ export function MainNav() {
     <nav aria-label="Main" className={styles.nav}>
       <ul className={styles.list}>
         <li>
-          <NavLink to="/" end className={linkClass}>
+          <NavLink to={HOME_PATH} end className={linkClass}>
             Find jobs
           </NavLink>
         </li>

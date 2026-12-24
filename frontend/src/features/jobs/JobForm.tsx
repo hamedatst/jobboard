@@ -165,6 +165,7 @@ export function JobForm({
           <RadioCardGroup
             ref={form.fieldRef('status')}
             legend="Status"
+            legendClassName={styles.sectionTitle}
             name="status"
             options={JOB_STATUS_OPTIONS}
             value={values.status}

@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const css = readFileSync(new URL('./Field.module.css', import.meta.url), 'utf8');
+const tokens = readFileSync(new URL('../../styles/tokens.css', import.meta.url), 'utf8');
 
 /** The declarations of a top-level rule, e.g. `rule('.inputAction')`. */
 function rule(selector: string): string {
@@ -30,7 +31,8 @@ describe('field styles', () => {
   });
 
   it('give the toggle a target of at least 44 by 44 CSS pixels', () => {
-    expect(rule('.inputAction')).toMatch(/min-height:\s*2\.75rem/);
-    expect(rule('.inputAction')).toMatch(/min-width:\s*2\.75rem/);
+    expect(tokens).toMatch(/--control-height:\s*2\.75rem;/);
+    expect(rule('.inputAction')).toMatch(/min-height:\s*var\(--control-height\)/);
+    expect(rule('.inputAction')).toMatch(/min-width:\s*var\(--control-height\)/);
   });
 });

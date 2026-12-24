@@ -3,28 +3,29 @@ import {
   type LoginResult,
   type Registration,
   ROLES,
-  type Role,
   type User,
 } from '../types/auth';
+import { isOneOf } from '../utils/isOneOf';
 import { isRecord } from '../utils/isRecord';
 import {
   ApiError,
   type ApiResponse,
+  INVALID_INPUT_MESSAGE,
   SERVER_ERROR_MESSAGE,
+  SESSION_INVALID_MESSAGE,
   apiRequest,
   invalidFieldsOf,
 } from './httpClient';
+import { expectItem } from './responses';
 
 export const DUPLICATE_EMAIL_MESSAGE = 'An account with this email address already exists.';
 export const INVALID_CREDENTIALS_MESSAGE = 'Incorrect email or password.';
-export const SESSION_INVALID_MESSAGE = 'Your session is no longer valid. Please sign in again.';
-const INVALID_INPUT_MESSAGE = 'Some details are missing or invalid. Check the highlighted fields.';
 
 /** `POST /api/auth/register`: creates an account and returns the public user object. */
 export async function registerAccount(registration: Registration): Promise<User> {
   const response = await apiRequest('/auth/register', { method: 'POST', body: registration });
   if (response.status === 201) {
-    return expectUser(response.body, response.status);
+    return expectItem(response, parseUser);
   }
   if (response.status === 409) {
     throw new ApiError(DUPLICATE_EMAIL_MESSAGE, 409, { invalidFields: ['email'] });
@@ -51,7 +52,7 @@ export async function logIn(credentials: Credentials): Promise<LoginResult> {
 export async function fetchCurrentUser(accessToken: string, signal?: AbortSignal): Promise<User> {
   const response = await apiRequest('/auth/me', { accessToken, signal });
   if (response.status === 200) {
-    return expectUser(response.body, response.status);
+    return expectItem(response, parseUser);
   }
   if (response.status === 401) {
     throw new ApiError(SESSION_INVALID_MESSAGE, 401);
@@ -64,15 +65,11 @@ export function parseUser(value: unknown): User | null {
     !isRecord(value) ||
     typeof value.id !== 'number' ||
     typeof value.email !== 'string' ||
-    !isRole(value.role)
+    !isOneOf(ROLES, value.role)
   ) {
     return null;
   }
   return { id: value.id, email: value.email, role: value.role };
-}
-
-export function isRole(value: unknown): value is Role {
-  return ROLES.includes(value as Role);
 }
 
 function parseLoginResult(value: unknown): LoginResult | null {
@@ -86,14 +83,6 @@ function parseLoginResult(value: unknown): LoginResult | null {
   }
   const user = parseUser(value.user);
   return user && { accessToken: value.access_token, expiresIn: value.expires_in, user };
-}
-
-function expectUser(body: unknown, status: number): User {
-  const user = parseUser(body);
-  if (!user) {
-    throw new ApiError(SERVER_ERROR_MESSAGE, status);
-  }
-  return user;
 }
 
 /** Maps an unexpected or failed response to an error with a user-facing message. */

@@ -1,5 +1,6 @@
 import { Link, Navigate, useLocation } from 'react-router';
 
+import { REGISTER_PATH } from '../app/paths';
 import { Alert } from '../components/ui/Alert';
 import { AuthCard } from '../features/auth/AuthCard';
 import { LoginForm } from '../features/auth/LoginForm';
@@ -44,7 +45,7 @@ export function LoginPage() {
         footer={
           <p>
             New to JobBoard?{' '}
-            <Link to="/register" state={registerState}>
+            <Link to={REGISTER_PATH} state={registerState}>
               Create an account
             </Link>
           </p>

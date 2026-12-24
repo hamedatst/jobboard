@@ -13,7 +13,7 @@ export function createSession(result: LoginResult, now: number = Date.now()): Se
   };
 }
 
-export function isExpired(session: Session, now: number = Date.now()): boolean {
+function isExpired(session: Session, now: number = Date.now()): boolean {
   return now >= session.expiresAt;
 }
 

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 
+import { cx } from '../../utils/classNames';
 import styles from './EmptyState.module.css';
 
 interface EmptyStateProps {
@@ -20,7 +21,7 @@ export function EmptyState({
   action,
 }: EmptyStateProps) {
   return (
-    <section className={styles.emptyState}>
+    <section className={cx(styles.emptyState, Heading === 'h1' && styles.page)}>
       <div className={styles.icon}>{icon}</div>
       <Heading className={styles.title}>{title}</Heading>
       <p className={styles.description}>{description}</p>

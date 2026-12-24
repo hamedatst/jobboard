@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseJobId, readBackLink, readJobNotice } from './jobNavigation';
-import { readJobSearch } from './jobSearchParams';
+import { parseJobId, readBackLink, readDashboardLink, readJobNotice } from './jobNavigation';
+import type { JobSearch } from '../../types/jobs';
+import { readJobSearch, searchTitle } from './jobSearchParams';
+
+const ALL_JOBS: JobSearch = {
+  query: '',
+  location: '',
+  workMode: null,
+  employmentType: null,
+  page: 1,
+};
 
 describe('readJobSearch', () => {
   it('reads the criteria from the URL', () => {
@@ -86,5 +95,33 @@ describe('parseJobId', () => {
     [undefined, null],
   ])('parses %j', (value, id) => {
     expect(parseJobId(value)).toBe(id);
+  });
+});
+
+describe('searchTitle', () => {
+  it.each([
+    [{}, undefined],
+    [{ page: 3 }, 'Latest jobs, page 3'],
+    [{ query: 'analyst' }, 'Search results for “analyst”'],
+    [{ query: 'analyst', page: 2 }, 'Search results for “analyst”, page 2'],
+    [{ workMode: 'Remote' as const }, 'Search results'],
+    [{ location: 'Berlin', page: 4 }, 'Search results, page 4'],
+  ])('names the search %o “%s”', (criteria, expected) => {
+    expect(searchTitle({ ...ALL_JOBS, ...criteria })).toBe(expected);
+  });
+});
+
+describe('readDashboardLink', () => {
+  it.each([
+    [{ from: '/employer/jobs?page=2' }, '/employer/jobs?page=2'],
+    [{ from: '/employer/jobs' }, '/employer/jobs'],
+    // Other lists, unsafe values and missing state fall back to the first dashboard page.
+    [{ from: '/?q=engineer' }, '/employer/jobs'],
+    [{ from: '/employer/jobsx' }, '/employer/jobs'],
+    [{ from: 'https://example.com/employer/jobs' }, '/employer/jobs'],
+    [{ from: 42 }, '/employer/jobs'],
+    [null, '/employer/jobs'],
+  ])('returns to the dashboard from %o', (state, expected) => {
+    expect(readDashboardLink(state)).toBe(expected);
   });
 });

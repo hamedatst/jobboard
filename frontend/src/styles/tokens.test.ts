@@ -53,12 +53,20 @@ const TEXT_PAIRS: [string, string][] = [
   ['color-text', 'color-primary-soft'],
   ['color-text-muted', 'color-primary-soft'],
   ['color-primary-hover', 'color-primary-soft'],
+  // Saved-change confirmations on cards, text in the close-job confirmation, hover states.
+  ['color-success-text', 'color-surface'],
+  ['color-text', 'color-warning-bg'],
+  ['color-primary-hover', 'color-surface-muted'],
+  ['color-primary-hover', 'color-bg'],
 ];
 
 const NON_TEXT_PAIRS: [string, string][] = [
   ['color-focus', 'color-surface'],
   ['color-focus', 'color-bg'],
+  // Borders of inputs, secondary buttons, pagination links and radio cards.
   ['color-border-strong', 'color-surface'],
+  ['color-border-strong', 'color-bg'],
+  ['color-border-strong', 'color-surface-muted'],
   ['color-danger-text', 'color-surface'],
   ['color-primary', 'color-surface'],
   ['color-focus', 'color-primary-soft'],

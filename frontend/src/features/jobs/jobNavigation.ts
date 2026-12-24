@@ -1,5 +1,5 @@
+import { EMPLOYER_JOBS_PATH, HOME_PATH, MY_APPLICATIONS_PATH } from '../../app/paths';
 import { isRecord } from '../../utils/isRecord';
-import { MY_APPLICATIONS_PATH } from '../applications/applicationNavigation';
 
 /** Confirmation shown on the employer dashboard after saving a job. */
 export interface JobNotice {
@@ -12,21 +12,6 @@ export interface JobNavigationState {
   notice?: JobNotice;
   /** The list a job was opened from, to offer a way back to it. */
   from?: string;
-}
-
-export const EMPLOYER_JOBS_PATH = '/employer/jobs';
-
-export function jobPath(id: number): string {
-  return `/jobs/${id}`;
-}
-
-export function editJobPath(id: number): string {
-  return `${EMPLOYER_JOBS_PATH}/${id}/edit`;
-}
-
-/** The applicants list of one of the employer's jobs. */
-export function jobApplicantsPath(id: number): string {
-  return `${EMPLOYER_JOBS_PATH}/${id}/applications`;
 }
 
 const APPLICANTS_PATH = /^\/employer\/jobs\/\d+\/applications(?:\?.*)?$/;
@@ -43,24 +28,43 @@ export function readJobNotice(state: unknown): JobNotice | null {
   return { kind, title };
 }
 
+/** Whether `url` (path and query) shows the list at `path`, on any page. */
+function isListUrl(url: string, path: string): boolean {
+  return url === path || url.startsWith(`${path}?`);
+}
+
+function readFrom(state: unknown): string | undefined {
+  const from = isRecord(state) ? state.from : undefined;
+  return typeof from === 'string' ? from : undefined;
+}
+
 /** Where the "back" link of a job page leads: the list it was opened from, if known. */
 export function readBackLink(state: unknown): { to: string; label: string } {
-  const from = isRecord(state) ? state.from : undefined;
-  if (typeof from === 'string') {
-    if (from === EMPLOYER_JOBS_PATH || from.startsWith(`${EMPLOYER_JOBS_PATH}?`)) {
+  const from = readFrom(state);
+  if (from !== undefined) {
+    if (isListUrl(from, EMPLOYER_JOBS_PATH)) {
       return { to: from, label: 'Back to your jobs' };
     }
-    if (from === '/' || from.startsWith('/?')) {
+    if (isListUrl(from, HOME_PATH)) {
       return { to: from, label: 'Back to search results' };
     }
-    if (from === MY_APPLICATIONS_PATH || from.startsWith(`${MY_APPLICATIONS_PATH}?`)) {
+    if (isListUrl(from, MY_APPLICATIONS_PATH)) {
       return { to: from, label: 'Back to your applications' };
     }
     if (APPLICANTS_PATH.test(from)) {
       return { to: from, label: 'Back to applicants' };
     }
   }
-  return { to: '/', label: 'Browse all jobs' };
+  return { to: HOME_PATH, label: 'Browse all jobs' };
+}
+
+/**
+ * The page of the employer's dashboard a management page was opened from, so that "back",
+ * "cancel" and saving return to the same page of the list; the first page otherwise.
+ */
+export function readDashboardLink(state: unknown): string {
+  const from = readFrom(state);
+  return from !== undefined && isListUrl(from, EMPLOYER_JOBS_PATH) ? from : EMPLOYER_JOBS_PATH;
 }
 
 /** Parses a job id route parameter; `null` when it cannot identify a job. */
@@ -71,5 +75,3 @@ export function parseJobId(value: string | undefined): number | null {
   const id = Number(value);
   return Number.isSafeInteger(id) ? id : null;
 }
-
-export const NEW_JOB_PATH = `${EMPLOYER_JOBS_PATH}/new`;
