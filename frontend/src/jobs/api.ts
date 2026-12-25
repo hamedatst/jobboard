@@ -1,3 +1,5 @@
+import { ApiError, record, request } from '../shared/api';
+
 export const workModes = ['Remote', 'Hybrid', 'On-site'] as const;
 export const employmentTypes = ['Full-time', 'Part-time', 'Internship'] as const;
 
@@ -23,39 +25,6 @@ export interface JobPage {
   page: number;
   page_size: number;
 }
-export interface EmployerAccess {
-  token: string;
-  logout: () => void;
-}
-
-export class JobsError extends Error {
-  constructor(public readonly status: number, message: string) { super(message); }
-}
-
-async function request(path: string, method: string, signal: AbortSignal, token?: string, body?: object) {
-  const headers = new Headers();
-  if (token) headers.set('Authorization', 'Bearer ' + token);
-  if (body) headers.set('Content-Type', 'application/json');
-  const response = await fetch('/api' + path, {
-    method, headers, cache: 'no-store', signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
-    body: body && JSON.stringify(body),
-  });
-  if (!response.ok) {
-    const messages: Record<number, string> = {
-      401: 'Log in again to continue.',
-      403: 'You do not have permission to manage this posting.',
-      404: 'This posting is unavailable.',
-      422: 'Check the field values and try again.',
-    };
-    throw new JobsError(response.status, messages[response.status] ?? 'JobBoard is unavailable. Try again.');
-  }
-  return response.json();
-}
-
-function record(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
-
 function isJob(value: unknown): value is Job {
   return record(value) && Number.isSafeInteger(value.id) && Number.isSafeInteger(value.employer_id) &&
     ['title', 'description', 'company_name', 'location'].every(key => typeof value[key] === 'string') &&
@@ -65,7 +34,7 @@ function isJob(value: unknown): value is Job {
 }
 
 function decodeJob(value: unknown): Job {
-  if (!isJob(value)) throw new JobsError(0, 'Unable to read this posting. Please try again.');
+  if (!isJob(value)) throw new ApiError(0, 'Unable to read this posting. Please try again.');
   return value;
 }
 
@@ -73,7 +42,7 @@ export async function loadJobs(path: string, signal: AbortSignal, token?: string
   const value: unknown = await request(path, 'GET', signal, token);
   if (!record(value) || !Array.isArray(value.items) || !value.items.every(isJob) ||
       typeof value.total !== 'number' || typeof value.page !== 'number' || typeof value.page_size !== 'number') {
-    throw new JobsError(0, 'Unable to read the postings. Please try again.');
+    throw new ApiError(0, 'Unable to read the postings. Please try again.');
   }
   return { items: value.items, page: value.page, page_size: value.page_size, total: value.total };
 }
@@ -85,7 +54,4 @@ export async function saveJob(id: number | undefined, changes: Partial<Record<ke
   const value: unknown = await request(id === undefined ? '/jobs' : '/jobs/' + id, id === undefined ? 'POST' : 'PATCH',
     signal, token, changes);
   return decodeJob(value);
-}
-export function jobErrorMessage(error: unknown) {
-  return error instanceof JobsError ? error.message : 'Unable to reach JobBoard. Please try again.';
 }

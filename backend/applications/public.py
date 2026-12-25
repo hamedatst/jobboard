@@ -1,3 +1,5 @@
-"""Public operations of the applications module. M1 exports no business operations."""
+"""Application data types available to in-process callers."""
 
-__all__ = ()
+from .types import Application, Status
+
+__all__ = ("Application", "Status")

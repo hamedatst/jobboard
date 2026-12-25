@@ -1,4 +1,5 @@
 from fastapi import HTTPException
+from psycopg import Connection
 
 from . import repository
 from .types import Job, JobUpdate, Status
@@ -27,3 +28,12 @@ def edit(job_id: int, employer_id: int, changes: JobUpdate) -> Job:
             raise HTTPException(404, "Job not found.")
         raise HTTPException(403, "This job belongs to another employer.")
     return job
+
+
+def require_open_for_submission(job_id: int, transaction: Connection) -> None:
+    """Hold the job stable through the caller's application insert and commit."""
+    status = repository.locked_status(job_id, transaction)
+    if status is None:
+        raise HTTPException(404, "Job not found.")
+    if status != Status.PUBLISHED:
+        raise HTTPException(409, "This job is closed.")

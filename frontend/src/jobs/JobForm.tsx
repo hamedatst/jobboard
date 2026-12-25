@@ -1,9 +1,10 @@
+import { LoadState } from '../shared/LoadState';
+import { type SessionAccess, ApiError, errorMessage } from '../shared/api';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom';
-import { type EmployerAccess, type Job, type JobFields, employmentTypes, jobErrorMessage, JobsError,
+import { type Job, type JobFields, employmentTypes,
   loadJob, saveJob, workModes } from './api';
-import { LoadState } from './JobList';
-import { useJobResource } from './useJobResource';
+import { useResource } from '../shared/useResource';
 
 const textFields = [
   { name: 'title', label: 'Job title', min: 3, max: 120 },
@@ -14,13 +15,13 @@ const textFields = [
 
 export function EditJob() {
   const { id } = useParams();
-  const access = useOutletContext<EmployerAccess>();
-  const result = useJobResource('/employer/jobs/' + encodeURIComponent(id ?? ''), loadJob, access);
+  const access = useOutletContext<SessionAccess>();
+  const result = useResource('/employer/jobs/' + encodeURIComponent(id ?? ''), loadJob, access);
   return result.data ? <JobForm key={result.data.id} job={result.data} /> : <LoadState {...result} />;
 }
 
 export function JobForm({ job }: { job?: Job }) {
-  const { token, logout } = useOutletContext<EmployerAccess>();
+  const { token, logout } = useOutletContext<SessionAccess>();
   const navigate = useNavigate();
   const { state } = useLocation();
   const list = { pathname: '/employer/jobs', search: state?.listSearch };
@@ -65,8 +66,8 @@ export function JobForm({ job }: { job?: Job }) {
       }
     } catch (reason) {
       if (request.signal.aborted) return;
-      if (reason instanceof JobsError && reason.status === 401) logout();
-      else setError(jobErrorMessage(reason));
+      if (reason instanceof ApiError && reason.status === 401) logout();
+      else setError(errorMessage(reason));
     } finally {
       if (!request.signal.aborted) setPending(false);
     }

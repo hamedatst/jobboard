@@ -1,6 +1,6 @@
 # JobBoard
 
-JobBoard runs a React/TypeScript frontend, a single FastAPI backend and PostgreSQL. The home page checks service connectivity. Guests can register as a Candidate or Employer, log in, view their account and log out. Choose **Find jobs** to browse published postings. Employers can create, edit and close postings from **My postings**. Application workflows belong to the next milestone. See the [SRS](docs/SRS.md) and [modular monolith specification](docs/architecture-modular-monolith.md).
+JobBoard runs a React/TypeScript frontend, a single FastAPI backend and PostgreSQL. The home page checks service connectivity. Guests can register as a Candidate or Employer, log in, view their account and log out. Choose **Find jobs** to browse published postings. Employers can create, edit and close postings from **My postings**. Candidates can apply on a job detail page and track the result under **My applications**. Employers can review applicants from **My postings**. See the [SRS](docs/SRS.md) and [modular monolith specification](docs/architecture-modular-monolith.md).
 
 ## Configure and start
 
@@ -33,7 +33,7 @@ The startup command builds both application images, initializes PostgreSQL on fi
 
 The official PostgreSQL 17 image initializes the role and database in an empty `postgres_data` named volume. Compose mounts the volume at `/var/lib/postgresql/data`. The backend connects to `db:5432` on the Compose network using libpq environment variables. Only the two HTTP services publish host ports.
 
-The PostgreSQL image initializes the cluster once per empty volume. On each backend container start, `python -m identity.initialize` applies the identity schema, then `python -m jobs.initialize` applies `backend/jobs/schema.sql` before Uvicorn starts. Each initializer runs additive DDL in a transaction under a transaction-scoped advisory lock and can be repeated. The jobs table references the identity-owned users table through its employer foreign key. Upgrading from M1 or M2 uses the same `docker compose up --build -d --wait` command. No reset or seed data is required. Reuse the same Compose project name and database settings on subsequent starts. Changing the environment file alone cannot rename the existing database or rotate an initialized role’s password.
+The PostgreSQL image initializes the cluster once per empty volume. On each backend container start, `python -m identity.initialize` applies the identity schema, followed by `python -m jobs.initialize` and `python -m applications.initialize`. Each initializer applies its module’s `schema.sql` before Uvicorn starts. Each initializer runs additive DDL in a transaction under a transaction-scoped advisory lock and can be repeated. The jobs table references the identity-owned users table through its employer foreign key. Upgrading from M1, M2 or M3 uses the same `docker compose up --build -d --wait` command. No reset or seed data is required. Reuse the same Compose project name and database settings on subsequent starts. Changing the environment file alone cannot rename the existing database or rotate an initialized role’s password.
 
 ```sh
 docker compose down
@@ -44,7 +44,7 @@ These commands retain the data volume. For a deliberate clean initialization of 
 
 ## Structure and decisions
 
-- **Backend.** Uvicorn runs one FastAPI process from `backend/main.py`, the composition root. Each business area has a top-level package and reserves `public.py` for operations callable by other modules. The composition root mounts the identity and jobs routers. Identity separates its HTTP schemas and routes (`api.py`), account operations (`service.py`), authorization dependencies (`access.py`) and PostgreSQL queries (`repository.py`). Jobs imports the authenticated user and employer role guard from `identity.public`. The applications package has no dependencies.
+- **Backend.** Uvicorn runs one FastAPI process from `backend/main.py`, the composition root. Each business area has a top-level package and reserves `public.py` for operations callable by other modules. The composition root mounts the identity, jobs and applications routers. Identity separates its HTTP schemas and routes (`api.py`), account operations (`service.py`), authorization dependencies (`access.py`) and PostgreSQL queries (`repository.py`). Jobs imports the authenticated user and employer role guard from `identity.public`. Applications depends on `identity.public` for role checks and email lookup and on `jobs.public` for job titles, ownership and submission eligibility. Neither module depends on applications.
 - **Health.** The composition root answers `GET /api/health`. The shared database probe opens a fresh psycopg connection, executes `SELECT 1` and closes it. A healthy request returns HTTP 200 with `{"status":"ok"}`. A connection failure, query error or timeout returns HTTP 503 with `{"status":"unavailable"}`. Each request retries independently, including after a database restart.
 - **Frontend.** Vite builds static React/TypeScript assets. Nginx serves them and forwards same-origin `/api/` requests to the backend using Compose DNS. This keeps database credentials and Docker hostnames out of the browser. React Router handles navigation and direct visits to `/login`, `/register` and `/account`. The status component uses `src/health.ts`. Under `src/accounts/`, `api.ts` handles account requests and response validation, `useSession.ts` owns the session lifecycle, and the form and account components own presentation.
 - **Presentation.** A single responsive column, fluid spacing, system fonts and plain CSS keep the connection result readable on small screens. The status is conveyed in text and announced through a live region. The native retry button has a visible keyboard focus style. The page shows checking, connected and unavailable states.
@@ -53,9 +53,9 @@ These commands retain the data volume. For a deliberate clean initialization of 
 | --- | --- | --- |
 | `identity` | `backend/identity/public.py` | Users and access tokens |
 | `jobs` | `backend/jobs/public.py` | Jobs |
-| `applications` | `backend/applications/public.py` | Applications (future) |
+| `applications` | `backend/applications/public.py` | Applications |
 
-Identity exports `User` (immutable id, email and role), `Role`, the FastAPI dependency `current_user`, and the dependency factory `require_role(Role.EMPLOYER)` or `require_role(Role.CANDIDATE)`. Modules that own future protected operations can import these through `identity.public` and enforce ownership against their own data. A missing or invalid bearer yields 401, and an authenticated role mismatch yields 403.
+Identity exports `User` (immutable id, email and role), `Role`, the FastAPI dependency `current_user`, and the dependency factory `require_role(Role.EMPLOYER)` or `require_role(Role.CANDIDATE)`. It also exports the batched `user_emails(user_ids)` lookup for applicant review. A missing or invalid bearer yields 401, and an authenticated role mismatch yields 403.
 
 ## Accounts and access
 
@@ -69,7 +69,7 @@ Registration validates email syntax locally, normalizes and lowercases the addre
 
 At login, identity generates an opaque bearer with 32 bytes of cryptographically secure randomness. PostgreSQL stores its SHA-256 digest, user reference and absolute expiry. Every authenticated request checks the digest and expiry and reads the current role in PostgreSQL. The token lasts **one hour from login**, with no refresh or sliding expiry. Subsequent successful logins prune expired entries. Existing tokens survive backend restarts while the database volume is retained. The approach requires only the existing PostgreSQL credentials.
 
-In the frontend, registration leads to login with the email prefilled. Successful login opens **My account**. Only the bearer and expiry are kept in tab-scoped `sessionStorage`. Reloading revalidates the token with `/me` before showing account details. A temporary service failure offers retry. Expiry or a 401 clears the session. **Log out** immediately clears the token and in-memory identity and returns to login. Visiting `/account` again, including via browser history, requires authentication. Logout is client-side, so a previously copied bearer is still accepted by the API until it expires.
+In the frontend, registration leads to login with the email prefilled. Successful login opens **My account**, or returns to the selected job when login began from **Log in to apply**. Only the bearer and expiry are kept in tab-scoped `sessionStorage`. Reloading revalidates the token with `/me` before showing account details. A temporary service failure offers retry. Expiry or a 401 clears the session. **Log out** immediately clears the token and in-memory identity and returns to login. Visiting `/account` again, including via browser history, requires authentication. Logout is client-side, so a previously copied bearer is still accepted by the API until it expires.
 
 ## Job postings and search
 
@@ -86,9 +86,26 @@ Create a job with `title` (3–120 characters), `company_name` (2–100), `descr
 
 For example, `GET /api/jobs?q=design&location=fer&work_mode=Hybrid&employment_type=Full-time&page=1&page_size=10` combines all four filters. The query matches a substring of the title or company. Location is also a case-insensitive substring match. Percent and underscore are ordinary search characters. Mode and type use exact enum values. Both lists default to page 1 with 10 jobs per page, and return `items`, `page`, `page_size` and `total`. Results use descending creation time with descending id as a tie-breaker. The count and page read one PostgreSQL snapshot. A page beyond the last result has an empty list and the matching total.
 
-The jobs module owns its HTTP routes, validated input and response types, visibility and ownership checks, and SQL. Its public interface exports the `Job` response type and the in-process `published_job(job_id)` lookup. The module reads and writes only the jobs table.
+The jobs module owns its HTTP routes, validated input and response types, visibility and ownership checks, and SQL. Its public interface exports the `Job` response type, `published_job(job_id)`, `owned_job(job_id, employer_id)`, the batched `job_titles(job_ids)` lookup (including closed jobs), and `require_open_for_submission(job_id, transaction)`. The module reads and writes only the jobs table.
 
 The public pages are `/jobs` and `/jobs/:id`. Search and pagination state live in the URL so detail navigation, reload and browser Back preserve the search. Employers use `/employer/jobs`, `/employer/jobs/new` and `/employer/jobs/:id/edit`. To close a job, choose **Edit or close posting**, set **Posting status** to **Closed** and save. These pages reuse the M2 session and form styles. Search filters wrap into fewer columns on narrow screens. Cards show text labels for work mode, type and status. Read requests cancel on navigation, and failed requests provide retry or a way back. M3 adds no dependencies.
+
+## Applications and review
+
+| Request | Access and result |
+| --- | --- |
+| `POST /api/jobs/{job_id}/applications` | Candidate only. Supply `cover_letter` and optionally `resume_url`. Returns the saved application with HTTP 201 and initial status Submitted. |
+| `GET /api/me/applications` | Candidate only. Returns the signed-in candidate’s applications, each with its current `job_title`. |
+| `GET /api/jobs/{job_id}/applications` | Job owner only, including after closure. Each record includes `candidate_email`, the cover letter and the optional résumé URL. The page also includes the job title. |
+| `PATCH /api/applications/{id}/status` | Job owner only. Supply `status` as Submitted, Reviewed or Rejected. Returns the updated application with HTTP 200. |
+
+The server takes the candidate id from the bearer. Cover letters require 20–1,000 characters after trimming. The optional résumé URL accepts null or an absolute HTTP or HTTPS address. Invalid submissions and unknown status values return 422. Missing or invalid authentication returns 401, a wrong role or non-owner returns 403, and a missing resource returns 404. Submitting to a closed job or applying twice returns 409. Both lists support positive `page` and `page_size`, defaulting to page 1 and 10 records, ordered by submission time and id descending.
+
+The applications module owns its HTTP routes, service, repository and schema. Its `public.py` exports the `Application` response type and `Status`. PostgreSQL enforces foreign keys to jobs and users, the status constraint, and uniqueness on `(job_id, candidate_id)`. During submission, the jobs module takes a shared row lock on the job using the submission transaction. If a closure commits first, the check sees Closed. If submission acquires the lock first, closure waits for the insert to finish. Closing updates the job’s status and retains its applications.
+
+For tracking and review, applications pages its own rows and resolves titles or emails in a batch through the owning module’s public interface. The applicant list and status update both check the job’s immutable employer id. The status update targets the application id and the authorized job id.
+
+The application form lives on `/jobs/:id`. Successful submission opens `/me/applications`, where the candidate sees the title, date and current status. Employers choose **View applicants** on a posting to open `/employer/jobs/:id/applicants`. Each applicant has a separate status control and save action. A failed save keeps the last confirmed status visible. M4 uses the existing frontend dependencies.
 
 ## Checks that run without services
 
@@ -143,7 +160,7 @@ The external runner can additionally run the opt-in PostgreSQL contract test fro
 
 The sandbox suite passed backend lint, formatting, compilation and 20 backend tests, including the M1 health regressions. All 11 frontend tests passed, including the M1 status checks. TypeScript, the Vite production build and static Compose validation passed. Account forms use native labelled controls, a role fieldset, keyboard focus styles, text feedback and wrapping layouts. Frontend tests exercised their validation, submission and session states.
 
-**Deferred to external evaluation** — the PostgreSQL contract test, image builds, live startup and persistence, end-to-end account and health workflows, and browser layout and accessibility checks at the four specified widths. Application permissions will be exercised when their owning module implements those operations.
+**Deferred to external evaluation** — the PostgreSQL contract test, image builds, live startup and persistence, end-to-end account and health workflows, and browser layout and accessibility checks at the four specified widths.
 
 ## M3 verification
 
@@ -159,4 +176,22 @@ For the external runner, from `backend/` with the dev dependencies and libpq env
 4. Close a posting from its edit form. Confirm the dashboard retains its Closed status, the public listing excludes it, and its public detail URL returns 404. Recreate the containers with the volume retained and check both employers’ lists again.
 5. Repeat representative searches and edits at **320, 375, 768 and 1280 CSS pixels**. Check keyboard navigation, focus, form labels, validation feedback, loading and retry states, long titles, multiline descriptions, and page-level overflow.
 
-The final sandbox run passed 61 backend tests and 16 frontend tests, including the M1 and M2 regressions. Backend lint, format, compilation, dependency checks, TypeScript, the frontend production build and static Compose validation passed. **Deferred to external evaluation** covers both opt-in PostgreSQL tests, live Compose startup and persistence, end-to-end workflows, and browser layout and accessibility checks. Application submission and tracking belong to a later milestone.
+The final sandbox run passed 61 backend tests and 16 frontend tests, including the M1 and M2 regressions. Backend lint, format, compilation, dependency checks, TypeScript, the frontend production build and static Compose validation passed. **Deferred to external evaluation** covers both opt-in PostgreSQL tests, live Compose startup and persistence, end-to-end workflows, and browser layout and accessibility checks.
+
+## M4 verification
+
+The sandbox suite uses the FastAPI app in process and React components in jsdom. Application tests check validation and role enforcement, shared transaction use, ownership before review, candidate-scoped pagination, batch enrichment, submission conflicts, and review of closed postings. Frontend tests exercise return-to-job login, form validation, submission, tracking across pages, employer review, failed saves and rejected sessions. The full suite includes the earlier health, account and job regressions.
+
+### External smoke test for applications
+
+1. Start the stack on a retained M3 volume. Publish a job with one employer. As a guest, open the detail page and use **Log in to apply** with a candidate account. Verify login returns to that job.
+2. Submit a short letter and an invalid résumé URL, then correct the inputs. Verify success leads to **My applications** with the correct title, date and Submitted status. Repeat the submission and expect a duplicate message. A second candidate’s dashboard should be empty.
+3. As the owning employer, choose **View applicants**. Verify the email, complete letter and résumé link. Change the status to Reviewed, save, and revisit the candidate dashboard. A different employer must receive 403 when reading the applicant list or patching the status. A candidate must receive 403 for a status patch.
+4. Close the job. Verify a new candidate submission via the API returns 409. Both dashboards should still show the original application. Restart the backend, then recreate the stack with its volume retained. Verify the existing account, job, letter and status remain available.
+5. Exercise the form, tracking dashboard and applicant cards at **320, 375, 768 and 1280 CSS pixels** with keyboard and assistive technology. Check focus, labels, live feedback, long email addresses and multiline letters. Use enough records for two pages and verify navigation. Log out and directly revisit each protected route.
+
+The external runner can run `JOBBOARD_TEST_POSTGRES=1 .venv/bin/python -m pytest -q tests/test_applications_postgres.py` from `backend/` with the dev dependencies and libpq environment pointing to its disposable database. This test repeats schema initialization, checks the submission row lock, races two identical submissions, exercises both foreign keys, verifies isolation between accounts and reviews the retained application after closure. It cleans up the generated records.
+
+**Sandbox results.** Backend and frontend dependency installation, backend lint, formatting and compilation, strict TypeScript checking, the production build and static Compose validation passed. The full suite passed 109 backend tests and 24 frontend tests. The build reported the existing non-fatal React Router directive warnings.
+
+**Deferred to external evaluation** — the three opt-in PostgreSQL contract tests, live Compose upgrade and persistence, end-to-end workflows, and browser layout and accessibility checks. The component suite checks labelled controls, text status, errors, empty states and pending actions. Rendered contrast, focus behavior, layout at the four viewport widths, and screen-reader announcements require the external checks.

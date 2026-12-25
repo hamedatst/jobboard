@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { type EmployerAccess, JobsError, jobErrorMessage } from './api';
+import { type SessionAccess, ApiError, errorMessage } from './api';
 
 type Result<T> = { data: T; error?: never } | { error: string; data?: never };
 
-export function useJobResource<T>(
+export function useResource<T>(
   path: string, load: (path: string, signal: AbortSignal, token?: string) => Promise<T>,
-  access?: EmployerAccess,
+  access?: SessionAccess,
 ) {
   const [attempt, setAttempt] = useState(0);
   const [response, setResponse] = useState<{ path: string; token?: string; attempt: number; result: Result<T> }>();
@@ -18,8 +18,8 @@ export function useJobResource<T>(
     }
     load(path, controller.signal, token).then(data => finish({ data })).catch((reason: unknown) => {
       if (controller.signal.aborted) return;
-      if (reason instanceof JobsError && reason.status === 401 && logout) logout();
-      else finish({ error: jobErrorMessage(reason) });
+      if (reason instanceof ApiError && reason.status === 401 && logout) logout();
+      else finish({ error: errorMessage(reason) });
     });
     return () => controller.abort();
   }, [path, token, logout, load, attempt]);

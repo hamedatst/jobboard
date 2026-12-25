@@ -1,13 +1,15 @@
+import { LoadState } from '../shared/LoadState';
+import { type SessionAccess } from '../shared/api';
 import { Link, useLocation, useOutletContext, useSearchParams } from 'react-router-dom';
-import { type EmployerAccess, loadJobs } from './api';
-import { JobList, LoadState } from './JobList';
-import { useJobResource } from './useJobResource';
+import { loadJobs } from './api';
+import { JobList } from './JobList';
+import { useResource } from '../shared/useResource';
 
 export function EmployerJobs() {
-  const access = useOutletContext<EmployerAccess>();
+  const access = useOutletContext<SessionAccess>();
   const [query] = useSearchParams();
   const { state } = useLocation();
-  const result = useJobResource('/employer/jobs?' + query, loadJobs, access);
+  const result = useResource('/employer/jobs?' + query, loadJobs, access);
   return <section className="jobs-page">
     <div className="page-heading"><h1>My job postings</h1><Link className="button-link" to="/employer/jobs/new">Create a job</Link></div>
     {state?.notice && <p className="notice" role="status">{state.notice}</p>}

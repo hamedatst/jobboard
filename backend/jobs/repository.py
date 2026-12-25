@@ -1,8 +1,8 @@
-from psycopg import sql
+from psycopg import Connection, sql
 
 from shared.database import connect
 
-from .types import Job, JobFields, JobPage, JobUpdate, Pagination, Search
+from .types import Job, JobFields, JobPage, JobUpdate, Pagination, Search, Status
 
 
 def create(employer_id: int, fields: JobFields) -> Job:
@@ -82,3 +82,20 @@ def search(filters: Search) -> JobPage:
 
 def for_employer(employer_id: int, paging: Pagination) -> JobPage:
     return _page(sql.SQL("employer_id = %s"), [employer_id], paging)
+
+
+def locked_status(job_id: int, transaction: Connection) -> Status | None:
+    row = transaction.execute(
+        "SELECT status FROM jobs WHERE id = %s FOR SHARE", (job_id,)
+    ).fetchone()
+    return Status(row["status"]) if row else None
+
+
+def job_titles(job_ids: set[int]) -> dict[int, str]:
+    if not job_ids:
+        return {}
+    with connect() as db:
+        rows = db.execute(
+            "SELECT id, title FROM jobs WHERE id = ANY(%s)", (list(job_ids),)
+        )
+        return {row["id"]: row["title"] for row in rows}

@@ -43,3 +43,13 @@ def user_for_token(digest: bytes) -> User | None:
             (digest,),
         ).fetchone()
         return User(**row) if row else None
+
+
+def user_emails(user_ids: set[int]) -> dict[int, str]:
+    if not user_ids:
+        return {}
+    with connect() as db:
+        rows = db.execute(
+            "SELECT id, email FROM users WHERE id = ANY(%s)", (list(user_ids),)
+        )
+        return {row["id"]: row["email"] for row in rows}

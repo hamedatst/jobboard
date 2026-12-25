@@ -131,3 +131,16 @@ label.field { font-weight: 650; }
 .description { white-space: pre-wrap; }
 .job-detail .company { margin: 0 0 0.5rem; }
 .job-detail h2 { border-top: 1px solid #cdd9d4; padding-top: 1.5rem; }
+
+.apply-panel, .applications-list { margin-top: 1.25rem; }
+.apply-panel h2 { margin: 0 0 1.25rem; }
+.job-detail .apply-panel h2 { border: 0; padding: 0; }
+.submission-date { margin: 0.6rem 0 0; font-size: 0.9rem; }
+.applicant-card h3, .applicant-card h4 { margin: 0; }
+.applicant-card h4 { margin-top: 1.25rem; }
+.applicant-card .description { color: inherit; margin: 0.4rem 0 0.8rem; }
+.review-form {
+  display: flex; flex-wrap: wrap; align-items: end; gap: 0.8rem;
+  margin-top: 1.25rem; border-top: 1px solid #cdd9d4; padding-top: 1rem;
+}
+.applicant-card :is(.notice, .form-error) { margin-top: 1rem; }

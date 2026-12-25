@@ -1,12 +1,13 @@
+import { LoadState } from '../shared/LoadState';
 import { type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { employmentTypes, loadJobs, workModes } from './api';
-import { JobList, LoadState } from './JobList';
-import { useJobResource } from './useJobResource';
+import { JobList } from './JobList';
+import { useResource } from '../shared/useResource';
 
 export function BrowseJobs() {
   const [query, setQuery] = useSearchParams();
-  const result = useJobResource('/jobs?' + query, loadJobs);
+  const result = useResource('/jobs?' + query, loadJobs);
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const next = new URLSearchParams();

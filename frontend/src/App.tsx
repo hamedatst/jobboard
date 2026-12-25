@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { MyApplications, JobApplicants } from './applications/ApplicationLists';
+import type { Role } from './accounts/api';
 import { AccountForm } from './accounts/AccountForm';
 import { AccountPage } from './accounts/AccountPage';
 import { useSession } from './accounts/useSession';
@@ -10,6 +12,7 @@ import { JobDetails } from './jobs/JobDetails';
 import { EditJob, JobForm } from './jobs/JobForm';
 
 const titles: Record<string, string> = {
+  '/me/applications': 'My applications',
   '/jobs': 'Find a job', '/employer/jobs': 'My job postings', '/employer/jobs/new': 'Create a job',
   '/': 'Connection status', '/register': 'Create an account', '/login': 'Log in', '/account': 'My account',
 };
@@ -17,13 +20,16 @@ const titles: Record<string, string> = {
 export function App() {
   const auth = useSession();
   const { pathname, state } = useLocation();
+  const returnToJob = typeof state?.returnToJob === 'number' && Number.isSafeInteger(state.returnToJob) && state.returnToJob > 0
+    ? state.returnToJob : undefined;
   const navigate = useNavigate();
   const main = useRef<HTMLElement>(null);
   const previousPath = useRef(pathname);
   useEffect(() => {
     const detailTitle = /^\/jobs\/[^/]+$/.test(pathname) ? 'Job details' :
       /^\/employer\/jobs\/[^/]+\/edit$/.test(pathname) ? 'Edit job' : 'Page not found';
-    document.title = (titles[pathname] ?? detailTitle) + ' · JobBoard';
+    const title = /^\/employer\/jobs\/[^/]+\/applicants$/.test(pathname) ? 'Applicants' : titles[pathname] ?? detailTitle;
+    document.title = title + ' · JobBoard';
     if (previousPath.current !== pathname) main.current?.focus();
     previousPath.current = pathname;
   }, [pathname]);
@@ -40,6 +46,7 @@ export function App() {
         <nav aria-label="Main navigation">
           <NavLink to="/jobs">Find jobs</NavLink>
           {auth.user?.role === 'Employer' && <NavLink to="/employer/jobs">My postings</NavLink>}
+          {auth.user?.role === 'Candidate' && <NavLink to="/me/applications">My applications</NavLink>}
           <NavLink to="/">Connection status</NavLink>
           {auth.session ? <NavLink to="/account">My account</NavLink> : <>
             <NavLink to="/login">Log in</NavLink>
@@ -51,16 +58,22 @@ export function App() {
         <Routes>
           <Route path="/" element={<ConnectionStatus />} />
           <Route path="/jobs" element={<BrowseJobs />} />
-          <Route path="/jobs/:id" element={<JobDetails />} />
-          <Route path="/employer/jobs" element={<EmployerAccess auth={auth} />}>
+          <Route path="/jobs/:id" element={<JobDetails guest={!auth.session} candidateAccess={
+            auth.user?.role === 'Candidate' && auth.session ? { token: auth.session.token, logout: auth.logout } : undefined
+          } />} />
+          <Route path="/employer/jobs" element={<RoleAccess auth={auth} role="Employer" />}>
             <Route index element={<EmployerJobs />} />
             <Route path="new" element={<JobForm />} />
+            <Route path=":id/applicants" element={<JobApplicants />} />
             <Route path=":id/edit" element={<EditJob />} />
           </Route>
+          <Route element={<RoleAccess auth={auth} role="Candidate" />}>
+            <Route path="/me/applications" element={<MyApplications />} />
+          </Route>
           <Route path="/register" element={auth.session ? <Navigate to="/account" replace /> :
-            <AccountForm key="register" mode="register" onLogin={auth.start} />} />
-          <Route path="/login" element={auth.session ? <Navigate to="/account" replace /> :
-            <AccountForm key="login" mode="login" onLogin={auth.start} registeredEmail={state?.registeredEmail} />} />
+            <AccountForm key="register" mode="register" returnToJob={returnToJob} onLogin={auth.start} />} />
+          <Route path="/login" element={auth.session ? <Navigate to={returnToJob ? '/jobs/' + returnToJob : '/account'} replace /> :
+            <AccountForm key="login" mode="login" returnToJob={returnToJob} onLogin={auth.start} registeredEmail={state?.registeredEmail} />} />
           <Route path="/account" element={auth.session ?
             <AccountPage user={auth.user} failed={auth.failed} retry={auth.retry} logout={logout} /> :
             <Navigate to="/login" replace />} />
@@ -71,12 +84,12 @@ export function App() {
   );
 }
 
-function EmployerAccess({ auth }: { auth: ReturnType<typeof useSession> }) {
+function RoleAccess({ auth, role }: { auth: ReturnType<typeof useSession>; role: Role }) {
   if (!auth.session) return <Navigate to="/login" replace />;
-  if (auth.failed) return <section className="account-page"><h1>My job postings</h1>
+  if (auth.failed) return <section className="account-page"><h1>{role === 'Employer' ? 'My job postings' : 'My applications'}</h1>
     <p role="alert">Your account could not be loaded.</p><button onClick={auth.retry}>Try again</button></section>;
   if (!auth.user) return <p role="status">Checking your account…</p>;
-  if (auth.user.role !== 'Employer') return <section className="account-page"><h1>Employer access required</h1>
+  if (auth.user.role !== role) return <section className="account-page"><h1>{role} access required</h1>
     <Link to="/jobs">Browse jobs</Link></section>;
   return <Outlet context={{ token: auth.session.token, logout: auth.logout }} />;
 }

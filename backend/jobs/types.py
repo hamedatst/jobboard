@@ -3,6 +3,8 @@ from typing import Annotated, Self
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
+from shared.pagination import Page, Pagination
+
 
 class WorkMode(StrEnum):
     REMOTE = "Remote"
@@ -66,16 +68,8 @@ class Job(JobFields):
     updated_at: AwareDatetime
 
 
-class JobPage(BaseModel):
-    items: list[Job]
-    page: int
-    page_size: int
-    total: int
-
-
-class Pagination(BaseModel):
-    page: int = Field(default=1, gt=0)
-    page_size: int = Field(default=10, gt=0)
+class JobPage(Page[Job]):
+    pass
 
 
 class Search(Pagination):
