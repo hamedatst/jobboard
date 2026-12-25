@@ -7,7 +7,8 @@ export const NETWORK_ERROR_MESSAGE =
   'We could not reach JobBoard. Check your internet connection and try again.';
 export const SERVER_ERROR_MESSAGE =
   'JobBoard is temporarily unavailable. Please try again in a moment.';
-export const VALIDATION_ERROR_MESSAGE = 'Some details are not valid. Please check the highlighted fields.';
+export const VALIDATION_ERROR_MESSAGE =
+  'Some details are not valid. Please check the highlighted fields.';
 export const UNEXPECTED_ERROR_MESSAGE = 'Something went wrong. Please try again.';
 
 /** Messages per request field, e.g. `{ email: 'Enter a valid email address.' }`. */

@@ -1,11 +1,13 @@
-import { useId, type ComponentPropsWithRef, type ReactNode } from 'react';
+import type { ComponentPropsWithRef, ReactNode } from 'react';
 
-import { classNames } from '../../utils/classNames';
-import { FieldError } from './FieldError';
 import styles from './Field.module.css';
+import { FieldFrame } from './FieldFrame';
+import { useField } from './useField';
 
-export interface TextFieldProps
-  extends Omit<ComponentPropsWithRef<'input'>, 'id' | 'aria-invalid' | 'aria-describedby'> {
+export interface TextFieldProps extends Omit<
+  ComponentPropsWithRef<'input'>,
+  'id' | 'aria-invalid' | 'aria-describedby'
+> {
   label: string;
   /** Guidance shown below the label and announced with the input. */
   hint?: string;
@@ -15,33 +17,19 @@ export interface TextFieldProps
 }
 
 /** Labelled input with optional hint and an announced validation error. */
-export function TextField({ label, hint, error, trailing, className, ...inputProps }: TextFieldProps) {
-  const id = useId();
-  const hintId = `${id}-hint`;
-  const errorId = `${id}-error`;
-  const describedBy = [hint && hintId, error && errorId].filter(Boolean).join(' ') || undefined;
-
+export function TextField({
+  label,
+  hint,
+  error,
+  trailing,
+  className,
+  ...inputProps
+}: TextFieldProps) {
+  const { ids, controlProps } = useField(hint, error);
   return (
-    <div className={classNames(styles.field, className)}>
-      <label htmlFor={id} className={styles.label}>
-        {label}
-      </label>
-      {hint && (
-        <p id={hintId} className={styles.hint}>
-          {hint}
-        </p>
-      )}
-      <div className={classNames(styles.control, error && styles.invalid)}>
-        <input
-          id={id}
-          className={styles.input}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={describedBy}
-          {...inputProps}
-        />
-        {trailing}
-      </div>
-      {error && <FieldError id={errorId}>{error}</FieldError>}
-    </div>
+    <FieldFrame ids={ids} label={label} hint={hint} error={error} className={className}>
+      <input className={styles.input} {...controlProps} {...inputProps} />
+      {trailing}
+    </FieldFrame>
   );
 }

@@ -51,8 +51,9 @@ describe('EmployerJobsPage', () => {
     );
     expect(posting('Office Manager')).toHaveTextContent('Status: Closed');
     expect(posting('Backend Developer')).toHaveTextContent('Status: Published');
-    expect(within(posting('Backend Developer')).getByRole('link', { name: 'Backend Developer' }))
-      .toHaveAttribute('href', '/jobs/2');
+    expect(
+      within(posting('Backend Developer')).getByRole('link', { name: 'Backend Developer' }),
+    ).toHaveAttribute('href', '/jobs/2');
     expect(screen.getByRole('link', { name: 'Edit Backend Developer' })).toHaveAttribute(
       'href',
       '/employer/jobs/2/edit',

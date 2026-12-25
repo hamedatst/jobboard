@@ -11,6 +11,11 @@ export function formatDate(isoTimestamp: string): string {
   return Number.isNaN(date.getTime()) ? '' : dateFormat.format(date);
 }
 
+/** True if two ISO 8601 timestamps are shown as different calendar dates. */
+export function onDifferentDates(first: string, second: string): boolean {
+  return formatDate(first) !== formatDate(second);
+}
+
 /** A number with thousands separators, e.g. "5,000". */
 export function formatNumber(value: number): string {
   return numberFormat.format(value);

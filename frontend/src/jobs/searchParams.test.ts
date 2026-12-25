@@ -15,8 +15,15 @@ function read(query: string) {
 
 describe('job search URL', () => {
   it('reads the filters and page of a search', () => {
-    expect(read('q=python&location=Berlin&work_mode=Remote&employment_type=Internship&page=3')).toEqual({
-      filters: { q: 'python', location: 'Berlin', workMode: 'Remote', employmentType: 'Internship' },
+    expect(
+      read('q=python&location=Berlin&work_mode=Remote&employment_type=Internship&page=3'),
+    ).toEqual({
+      filters: {
+        q: 'python',
+        location: 'Berlin',
+        workMode: 'Remote',
+        employmentType: 'Internship',
+      },
       page: 3,
     });
   });

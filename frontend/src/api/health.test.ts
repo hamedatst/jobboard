@@ -33,9 +33,15 @@ describe('fetchServiceHealth', () => {
 
   it.each([
     ['the network fails', () => Promise.reject(new TypeError('Failed to fetch'))],
-    ['the proxy cannot reach the backend (502)', () => new Response('<html>Bad Gateway</html>', { status: 502 })],
+    [
+      'the proxy cannot reach the backend (502)',
+      () => new Response('<html>Bad Gateway</html>', { status: 502 }),
+    ],
     ['the proxy times out (504)', () => new Response('Gateway Timeout', { status: 504 })],
-    ['the backend fails without a report (500)', () => jsonResponse(500, { detail: 'Internal error' })],
+    [
+      'the backend fails without a report (500)',
+      () => jsonResponse(500, { detail: 'Internal error' }),
+    ],
   ])('reports an unavailable backend when %s', async (_case, respond) => {
     vi.stubGlobal(
       'fetch',

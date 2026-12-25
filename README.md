@@ -5,7 +5,7 @@ It is implemented according to [`docs/SRS.md`](docs/SRS.md) (SRS v1.0) in the
 modular monolith style defined in
 [`docs/architecture-modular-monolith.md`](docs/architecture-modular-monolith.md).
 
-> **Milestone status — M5 (integrated functional evaluation).** All functional
+> **Milestone status — M6 (UI/UX and frontend quality).** All functional
 > requirements of the SRS are implemented: M1 (Docker Compose, PostgreSQL, migrations,
 > health endpoint, frontend shell with service status), M2 (registration, login, access
 > tokens, logout, route guard), M3 (job creation, editing, closing and reopening, the
@@ -16,12 +16,17 @@ modular monolith style defined in
 > database outage and recovery, persistence across restarts, observed table ownership,
 > UI workflows), the scripted recovery and persistence checks and the requirement
 > traceability matrix [`docs/srs-verification.md`](docs/srs-verification.md).
-> Frontend quality evaluation and refinement (UI-01 to UI-13) follow in M6.
+> M6 evaluated and refined the frontend against UI-01 to UI-13: a shared surface and
+> type scale in the design tokens, shared field, list and action-state building blocks,
+> loading placeholders, a home page that explains both workflows, automated contrast and
+> responsive-layout checks, Prettier, and the design documentation
+> [`docs/frontend-design.md`](docs/frontend-design.md).
 > Milestone reports: [`M1`](docs/milestones/M1-local-startup.md),
 > [`M2`](docs/milestones/M2-accounts-and-access.md),
 > [`M3`](docs/milestones/M3-job-postings-and-search.md),
 > [`M4`](docs/milestones/M4-applications-and-review.md),
-> [`M5`](docs/milestones/M5-integrated-functional-evaluation.md).
+> [`M5`](docs/milestones/M5-integrated-functional-evaluation.md),
+> [`M6`](docs/milestones/M6-ui-ux-frontend-quality.md).
 
 ## Contents
 
@@ -81,7 +86,7 @@ modular monolith style defined in
 │   │   ├── jobs/             # job feature logic: search URL, form validation, options, messages
 │   │   ├── navigation/       # typed router location state, page query parameter
 │   │   ├── pages/            # route-level pages (auth/, jobs/, candidate/, employer/)
-│   │   ├── styles/           # design tokens and global styles
+│   │   ├── styles/           # design tokens, global styles, shared surface; contrast and layout tests
 │   │   ├── test/             # test setup, fake backend and helpers
 │   │   ├── types/            # shared TypeScript types
 │   │   └── utils/            # framework-independent helpers
@@ -92,7 +97,7 @@ modular monolith style defined in
 │   ├── check-db-recovery.sh  # database outage / recovery check
 │   ├── check-persistence.sh  # data survives backend restart and container recreation
 │   └── lib/                  # shared shell helpers (http.sh) and their offline self-test
-└── docs/                     # SRS, architecture, smoke-test procedure, SRS verification, milestone reports
+└── docs/                     # SRS, architecture, frontend design, smoke-test procedure, SRS verification, milestone reports
 ```
 
 ## Quick start with Docker Compose
@@ -515,12 +520,14 @@ root, and exactly the Compose services `frontend`, `backend` and `db`.
   `src/pages/`; reusable components grouped by purpose in `src/components/`
   (`layout`, `ui`, `forms`, `feedback`, `navigation`, `lists`, `jobs`, `applications`,
   `status`, `brand`); hooks in `src/hooks/`; feature logic in `src/jobs/` and
-  `src/applications/`; helpers in `src/utils/`; shared types in `src/types/`.
+  `src/applications/`; helpers in `src/utils/`; shared types in `src/types/`. The
+  design system (tokens, components, states, accessibility and responsive conventions)
+  is documented in [`docs/frontend-design.md`](docs/frontend-design.md).
 - **Pages:**
 
   | Path | Page | Access |
   | --- | --- | --- |
-  | `/` | Home: introduction, "Browse jobs" (and "My applications" for candidates, "Post a job" and "Manage my jobs" for employers), service status | everyone |
+  | `/` | Home: introduction with "Browse jobs" (plus "Create an account" for guests, "My applications" for candidates, "Post a job" and "Manage my jobs" for employers), "How JobBoard works" (three steps each for candidates and employers), service status | everyone |
   | `/jobs` | Job search: keywords, location, work mode and employment type; result cards; pagination | everyone |
   | `/jobs/<id>` | Job details: full description, summary, applying (see below); for the owning employer the status, "View applicants" and "Edit job" | everyone (closed jobs: owner only) |
   | `/applications` | "My applications" (candidate applications dashboard): job, company, submission date, status, closed jobs, cover letter and résumé link sent; pagination | candidates |
@@ -540,7 +547,9 @@ root, and exactly the Compose services `frontend`, `backend` and `db`.
   the page links (`Previous`, numbered pages with gaps, `Next`) are real links. The
   result summary ("Showing 11–20 of 25 jobs.") is a polite live region, and after a new
   search or page change focus moves to the results heading. While the next page loads,
-  the previous results stay visible (dimmed, `aria-busy`). Empty states distinguish "no
+  the previous results stay visible (dimmed, `aria-busy`); the first load shows grey
+  placeholder cards (hidden from screen readers, which hear "Loading jobs…"), as do the
+  dashboards and the applicants list. Empty states distinguish "no
   jobs published yet", "no jobs match your search" (with "Clear search and filters") and
   a page number beyond the last page.
 - **Employer dashboard and form:** jobs show their status as a badge with text (not
@@ -615,21 +624,28 @@ root, and exactly the Compose services `frontend`, `backend` and `db`.
   errors (`Alert`, never showing internal details) and success notices passed between
   pages in the router's location state (e.g. after login, registration or logout); a
   notice receives focus so that it is announced, and can be dismissed.
-- **Styling:** design tokens (CSS custom properties) in `src/styles/tokens.css` and base
-  element styles in `src/styles/global.css`; components use co-located CSS Modules
-  referencing semantic tokens. No CSS framework or component library is used.
+- **Styling:** design tokens (CSS custom properties: palette and semantic colours, type
+  scale, spacing, radii, shadows, card padding; breakpoints listed) in
+  `src/styles/tokens.css`, base element styles in `src/styles/global.css`, and one shared
+  card surface in `src/styles/surface.module.css` that cards, panels and form sections
+  reuse through CSS Modules composition (`composes: card from …`). Components use
+  co-located CSS Modules referencing semantic tokens only. No CSS framework or component
+  library is used (reasons and alternatives in `docs/frontend-design.md`).
 - **Accessibility conventions:** semantic landmarks (`header`, `main`, `footer`), a skip
   link, focus moved to the main content after client-side navigation, visible
   `:focus-visible` outlines, 44 px minimum control height, descriptive document titles,
-  reduced-motion support and WCAG AA colour contrast (text pairs ≥ 6:1).
+  reduced-motion support and WCAG AA colour contrast (every text pair ≥ 5.1:1, control
+  borders and focus ring ≥ 4.3:1; computed from the tokens by
+  `src/styles/tokens.test.ts`).
 - **API access:** the frontend calls relative `/api/...` URLs. nginx (container) and the
   Vite dev server (local) proxy them to the backend, so no CORS configuration is needed.
-- **Additional libraries:** `react-router` (routing). No libraries were added for M2, M3
-  or M4 (state uses React context and hooks; forms, data loading and API access are small
-  in-house modules).
+- **Additional libraries:** `react-router` (routing). No runtime libraries were added
+  after M1 (state uses React context and hooks; forms, data loading and API access are
+  small in-house modules).
   Development only: Vitest, Testing Library, jsdom, `axe-core` (automated accessibility
   audits in tests), ESLint plugins (`typescript-eslint`, `eslint-plugin-jsx-a11y-x`,
-  `eslint-plugin-react-hooks`, `eslint-plugin-react-refresh`).
+  `eslint-plugin-react-hooks`, `eslint-plugin-react-refresh`), and Prettier (M6; code
+  formatting, configured in `.prettierrc.json`).
 
 ## Local development without Docker
 
@@ -714,10 +730,11 @@ docker run --rm jobboard-backend-test
 **Frontend** (from `frontend/`, after `npm ci`):
 
 ```bash
-npm run typecheck   # TypeScript project build (tsc -b)
-npm run lint        # ESLint incl. accessibility and hooks rules
-npm test            # Vitest + Testing Library, incl. axe-core accessibility audits
-npm run build       # production bundle (type-check + vite build)
+npm run typecheck      # TypeScript project build (tsc -b)
+npm run lint           # ESLint incl. accessibility and hooks rules
+npm run format:check   # Prettier (npm run format rewrites the files)
+npm test               # Vitest + Testing Library, incl. axe-core, contrast and layout checks
+npm run build          # production bundle (type-check + vite build)
 ```
 
 **Configuration and running stack** (from the repository root):
@@ -763,6 +780,15 @@ way back to the search results: a guest opens a job from page 2 of a search with
 filters, logs in or creates an account (from the job's panel, the login page or the
 header) and returns to the job with the application form; "Back to search results" and
 the browser history lead to the same page with the same filters.
+
+Frontend quality checks (M6): `src/styles/tokens.test.ts` computes the WCAG contrast of
+every colour pair the interface uses from `tokens.css` (jsdom cannot evaluate rendered
+colours, so axe-core's contrast rule is off in the tests); `src/styles/responsive.test.ts`
+scans every stylesheet for fixed widths that would not fit a 320 px viewport outside
+`min-width` media queries (a static guard; the layout itself is checked in a browser,
+`docs/smoke-test.md` section 7). Unit tests cover the shared building blocks
+(`PagedListSection` states and placeholders, form fields, `useItemAction`, the job page's
+back link) and the home page per role, with an axe audit.
 
 The repeatable frontend smoke-test procedure (scripted checks, an end-to-end browser
 walkthrough of the evaluation scenarios, and detailed keyboard, screen-reader and
@@ -824,6 +850,13 @@ stack.
 | Document title set in a layout effect | The title changes in the same commit as the page content (also removes a timing dependence in tests). |
 | Login and registration pass on the returned-to page's own origin (`fromState`), restricted to one internal path | A page's way back (e.g. a job's search results) lives in its router state; without it the round trip through the login page lost it (M5-04). Only an internal `from` is kept, so no external URL can be injected. |
 | Login ↔ registration links replace the history entry | They are alternatives for the same step; the history after logging in contains the job and the results, not the authentication pages. |
+| Shared card surface via CSS Modules `composes`, card padding as a custom property (M6) | One rule for the frame of all cards, panels and form sections; a component that needs other padding overrides `--card-padding` on its own class, which does not depend on stylesheet order. |
+| One type scale token for page titles (M6) | Page headers, the job title, login/registration and message pages had four different heading sizes; now only the home page uses the larger display size. |
+| `FieldFrame` + `useField` for text, multi-line and drop-down fields (M6) | Label, hint, error and `aria-describedby` wiring were repeated in three components. |
+| `useItemAction` + `ActionMessage` for per-item list actions (M6) | Close/Reopen and "Update status" repeated the same busy-item, success and error state; the hook keeps one action at a time and maps errors to user-facing messages. |
+| `PagedListSection` renders the cards (`CardList`, `list` or `grid`) and placeholder cards on the first load (M6) | Every paginated list has the same markup, layout and loading shape; the placeholders keep the page from jumping and are hidden from screen readers. |
+| Contrast and fixed-width checks of the CSS source in the test suite (M6) | The implementation sandbox runs no browser; these checks give automated evidence for UI-04 and UI-07 and catch regressions, while the rendered layout is checked manually. |
+| Prettier as a pinned dev dependency (M6) | Reproducible formatting (`npm run format:check`); 25 files were reformatted once (whitespace and line breaks only). |
 | Restart and outage tests on a SQLite file with refusable connections and `NullPool` | Two independent application instances share only the database file, so nothing can survive in memory; outages take effect immediately. PostgreSQL itself is exercised by the scripts in Compose. |
 | Table ownership also checked at run time from the executed SQL | Static import rules cannot see which tables a query touches; attributing every statement of a full workflow to the module on the call stack verifies compliance criterion 4 directly. |
 | Shared shell helper library for the scripts, with an offline self-test | One implementation of request/verify for all three scripts; its parsing is tested with a `curl` stub without a running stack. |
@@ -859,5 +892,9 @@ stack.
   automated and which is deferred).
 - `check-persistence.sh` recreates all containers (`docker compose down` / `up -d --wait`),
   so it interrupts other users of a shared local stack for a short time.
+- **Frontend scope:** English only; no dark colour scheme or user theme; no visual
+  regression (screenshot) tests. The rendered layout at 320/375/768/1280 px, zoom and
+  screen-reader behaviour are checked manually (`docs/smoke-test.md` section 7); in the
+  test suite they are covered only by static checks and jsdom tests.
 - Docker image tags (`python:3.12-slim`, `node:24-alpine`, `nginx:1.28-alpine`,
   `postgres:17-alpine`) are pinned to minor/major versions, not digests.

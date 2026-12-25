@@ -41,7 +41,8 @@ function summarize({ backend, database }: ServiceHealth): Summary {
     return {
       variant: 'error',
       title: 'Service unavailable',
-      description: 'The JobBoard service cannot be reached at the moment. Please try again shortly.',
+      description:
+        'The JobBoard service cannot be reached at the moment. Please try again shortly.',
     };
   }
   return {

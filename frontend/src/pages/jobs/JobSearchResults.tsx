@@ -11,7 +11,6 @@ import {
 } from '../../jobs/searchParams';
 import type { Job } from '../../types/job';
 import type { Page } from '../../types/page';
-import styles from './JobSearchResults.module.css';
 
 interface JobSearchResultsProps {
   search: JobSearch;
@@ -43,15 +42,8 @@ export function JobSearchResults({
       requestedPage={search.page}
       pathForPage={(page) => jobSearchPath({ ...search, page })}
       paginationLabel="Search results pages"
-      renderItems={(jobs) => (
-        <ul className={styles.list}>
-          {jobs.map((job) => (
-            <li key={job.id}>
-              <JobCard job={job} returnTo={returnTo} />
-            </li>
-          ))}
-        </ul>
-      )}
+      layout="grid"
+      renderItem={(job) => <JobCard job={job} returnTo={returnTo} />}
       empty={
         filtered ? (
           <EmptyState

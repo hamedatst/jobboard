@@ -9,6 +9,9 @@ export const CANDIDATE_STATUS_DESCRIPTIONS: Readonly<Record<ApplicationStatus, s
   Rejected: 'The employer has decided not to move forward with your application.',
 };
 
+/** Title of the panel on a job page that offers to apply. */
+export const APPLY_PANEL_TITLE = 'Apply for this job';
+
 export const APPLICATION_SUBMITTED_NOTICE =
   'Your application has been submitted. You can follow its status in My applications.';
 

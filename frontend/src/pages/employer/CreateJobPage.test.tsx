@@ -127,9 +127,9 @@ describe('CreateJobPage', () => {
       employment_type: 'Full-time',
     });
     expect(backend.job(1)).toMatchObject({ employerId: employer.id, status: 'Published' });
-    expect(
-      await screen.findByRole('article', { name: 'Backend Developer' }),
-    ).toHaveTextContent('Status: Published');
+    expect(await screen.findByRole('article', { name: 'Backend Developer' })).toHaveTextContent(
+      'Status: Published',
+    );
   });
 
   it('shows validation errors returned by the server on their fields', async () => {

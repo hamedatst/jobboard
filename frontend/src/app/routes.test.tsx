@@ -46,9 +46,11 @@ describe('application shell', () => {
     renderRoute('/');
 
     const mainNav = screen.getByRole('navigation', { name: 'Main' });
-    expect(within(mainNav).getAllByRole('link').map((link) => link.textContent)).toEqual([
-      'Find jobs',
-    ]);
+    expect(
+      within(mainNav)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Find jobs']);
     expect(within(mainNav).getByRole('link', { name: 'Find jobs' })).toHaveAttribute(
       'href',
       '/jobs',

@@ -10,14 +10,10 @@
 }
 
 .section {
+  composes: card from '../../styles/surface.module.css';
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
-  padding: var(--space-6);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background-color: var(--color-surface);
-  box-shadow: var(--shadow-sm);
 }
 
 .sectionTitle {
@@ -44,10 +40,6 @@
 }
 
 @media (max-width: 30rem) {
-  .section {
-    padding: var(--space-5) var(--space-4);
-  }
-
   .actions > * {
     flex: 1 1 100%;
   }

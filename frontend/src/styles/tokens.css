@@ -1,7 +1,8 @@
 /*
  * Design tokens: the single source of colors, typography, spacing and shape.
  * Components reference the semantic tokens (e.g. --color-text), not raw values.
- * All text/background pairs meet WCAG 2.2 AA contrast (most meet AAA).
+ * All text/background pairs meet WCAG 2.2 AA contrast (at least 5.1:1), control
+ * borders and the focus ring at least 3:1; checked by tokens.test.ts.
  */
 :root {
   /* Palette */
@@ -36,6 +37,8 @@
   --color-focus-ring: var(--palette-blue-700);
   --color-badge-surface: var(--palette-blue-100);
   --color-badge-text: var(--palette-blue-800);
+  --color-hover-overlay: rgb(17 24 39 / 6%); /* subtle hover on any surface */
+  --color-placeholder: var(--palette-gray-200); /* loading placeholders */
 
   /* Feedback colors (always paired with an icon and text) */
   --color-danger: var(--palette-red-700);
@@ -53,7 +56,8 @@
   --font-size-md: 1rem;
   --font-size-lg: 1.125rem;
   --font-size-xl: 1.25rem;
-  --font-size-display: clamp(1.75rem, 1.25rem + 2.5vw, 2.75rem);
+  --font-size-page-title: clamp(1.625rem, 1.3rem + 1.5vw, 2.25rem); /* h1 of a page */
+  --font-size-display: clamp(1.75rem, 1.25rem + 2.5vw, 2.75rem); /* home page only */
   --font-weight-regular: 400;
   --font-weight-semibold: 600;
   --font-weight-bold: 700;
@@ -76,6 +80,7 @@
   --radius-lg: 0.75rem;
   --radius-pill: 999px;
   --shadow-sm: 0 1px 2px rgb(17 24 39 / 6%);
+  --shadow-md: 0 4px 12px rgb(17 24 39 / 8%); /* raised on hover */
   --focus-ring-width: 3px;
   --focus-ring-offset: 2px;
 
@@ -83,6 +88,17 @@
   --layout-max-width: 72rem;
   --layout-gutter: clamp(1rem, 4vw, 2rem);
   --control-min-height: 2.75rem; /* 44px minimum touch target */
+  --card-padding: clamp(1rem, 0.6rem + 1.6vw, 1.5rem); /* 16px on phones to 24px */
+
+  /*
+   * Breakpoints (custom properties cannot be used in media queries, so these
+   * values are written literally; mobile first, min-width unless noted):
+   *   30rem (480px)  max-width: stack actions on small phones
+   *   40rem (640px)  two-column form fields
+   *   48rem (768px)  dashboard items with a side column of actions
+   *   56rem (896px)  single-row header, two-column job page
+   *   64rem (1024px) search form in one row
+   */
 
   /* Motion */
   --transition-fast: 150ms ease-in-out;

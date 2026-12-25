@@ -66,5 +66,5 @@
 }
 
 .dismiss:hover {
-  background-color: rgb(17 24 39 / 6%);
+  background-color: var(--color-hover-overlay);
 }

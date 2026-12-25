@@ -1,10 +1,8 @@
-import { useState } from 'react';
 import { Navigate, useLocation, useSearchParams } from 'react-router';
 
-import { errorMessage } from '../../api/client';
 import { fetchEmployerJobs, updateJob } from '../../api/jobs';
 import { useAuthorizedRequest } from '../../auth/useAuthorizedRequest';
-import { Alert } from '../../components/feedback/Alert';
+import { ActionMessage } from '../../components/feedback/ActionMessage';
 import { EmptyState } from '../../components/feedback/EmptyState';
 import { Container } from '../../components/layout/Container';
 import { PageHeader } from '../../components/layout/PageHeader';
@@ -12,6 +10,7 @@ import { PagedListSection } from '../../components/lists/PagedListSection';
 import { ButtonLink } from '../../components/ui/ButtonLink';
 import { useApiResource } from '../../hooks/useApiResource';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
+import { useItemAction } from '../../hooks/useItemAction';
 import { jobStatusChangedMessage } from '../../jobs/messages';
 import { EMPLOYER_JOBS_PATH, NEW_JOB_PATH } from '../../jobs/paths';
 import { pathOf } from '../../navigation/locationState';
@@ -19,12 +18,6 @@ import { pathWithQuery, readPageParam, withPageParam } from '../../navigation/pa
 import type { Job } from '../../types/job';
 import pageStyles from '../Page.module.css';
 import { EmployerJobItem } from './EmployerJobItem';
-
-interface StatusChangeOutcome {
-  jobId: number;
-  ok: boolean;
-  message: string;
-}
 
 function pagePath(page: number): string {
   return pathWithQuery(EMPLOYER_JOBS_PATH, withPageParam(new URLSearchParams(), page));
@@ -43,23 +36,17 @@ export function EmployerJobsPage() {
   const jobs = useApiResource(user && `${String(user.id)}:${String(page)}`, (signal) =>
     authorized((accessToken) => fetchEmployerJobs(page, accessToken, signal)),
   );
-  const [pendingJobId, setPendingJobId] = useState<number | null>(null);
-  // The result of the last status change, shown as a message or next to the job.
-  const [outcome, setOutcome] = useState<StatusChangeOutcome | null>(null);
+  // Closing or reopening a job: one at a time, the outcome announced or shown next to the job.
+  const statusChange = useItemAction();
 
   const canonicalPath = pagePath(page);
   if (pathWithQuery(EMPLOYER_JOBS_PATH, searchParams) !== canonicalPath) {
     return <Navigate to={canonicalPath} replace />;
   }
 
-  async function toggleStatus(job: Job) {
-    if (pendingJobId !== null) {
-      return;
-    }
+  function toggleStatus(job: Job) {
     const nextStatus = job.status === 'Published' ? 'Closed' : 'Published';
-    setPendingJobId(job.id);
-    setOutcome(null);
-    try {
+    return statusChange.run(job.id, async () => {
       const updated = await authorized((accessToken) =>
         updateJob(job.id, { status: nextStatus }, accessToken),
       );
@@ -67,16 +54,8 @@ export function EmployerJobsPage() {
         ...current,
         items: current.items.map((item) => (item.id === updated.id ? updated : item)),
       }));
-      setOutcome({
-        jobId: job.id,
-        ok: true,
-        message: jobStatusChangedMessage(updated.title, updated.status === 'Closed'),
-      });
-    } catch (error) {
-      setOutcome({ jobId: job.id, ok: false, message: errorMessage(error) });
-    } finally {
-      setPendingJobId(null);
-    }
+      return jobStatusChangedMessage(updated.title, updated.status === 'Closed');
+    });
   }
 
   const returnTo = pathOf(location);
@@ -97,34 +76,17 @@ export function EmployerJobsPage() {
         requestedPage={page}
         pathForPage={pagePath}
         paginationLabel="Job postings pages"
-        messages={
-          // A persistent live region, so that status changes are announced.
-          <div aria-live="polite" className={pageStyles.messages}>
-            {outcome?.ok && (
-              <Alert variant="success" announce={false}>
-                {outcome.message}
-              </Alert>
-            )}
-          </div>
-        }
-        renderItems={(items) => (
-          <ul className={pageStyles.cardList}>
-            {items.map((job) => (
-              <li key={job.id}>
-                <EmployerJobItem
-                  job={job}
-                  returnTo={returnTo}
-                  isChangingStatus={pendingJobId === job.id}
-                  statusError={
-                    outcome && !outcome.ok && outcome.jobId === job.id ? outcome.message : undefined
-                  }
-                  onToggleStatus={(selected) => {
-                    void toggleStatus(selected);
-                  }}
-                />
-              </li>
-            ))}
-          </ul>
+        messages={<ActionMessage message={statusChange.successMessage} />}
+        renderItem={(job) => (
+          <EmployerJobItem
+            job={job}
+            returnTo={returnTo}
+            isChangingStatus={statusChange.pendingId === job.id}
+            statusError={statusChange.errorFor(job.id)}
+            onToggleStatus={(selected) => {
+              void toggleStatus(selected);
+            }}
+          />
         )}
         empty={
           <EmptyState

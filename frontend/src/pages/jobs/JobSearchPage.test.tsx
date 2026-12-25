@@ -145,7 +145,10 @@ describe('JobSearchPage', () => {
   });
 
   it('replaces invalid URL parameters with their defaults', async () => {
-    const { backend, router } = setUp('/jobs?work_mode=office&page=abc&q=%20&extra=1', seedCatalogue);
+    const { backend, router } = setUp(
+      '/jobs?work_mode=office&page=abc&q=%20&extra=1',
+      seedCatalogue,
+    );
 
     expect(await jobTitles()).toHaveLength(3);
     expect(router.state.location.search).toBe('');

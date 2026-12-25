@@ -19,7 +19,7 @@
 }
 
 .title {
-  font-size: clamp(1.625rem, 1.3rem + 1.5vw, 2.25rem);
+  font-size: var(--font-size-page-title);
   letter-spacing: -0.015em;
 }
 

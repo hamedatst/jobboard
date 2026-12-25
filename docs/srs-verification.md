@@ -3,8 +3,9 @@
 Traceability of every requirement of [`SRS.md`](SRS.md) (v1.0) and every compliance
 criterion of [`architecture-modular-monolith.md`](architecture-modular-monolith.md) to
 the implementation and to the evidence that verifies it. Prepared in M5 (integrated
-functional evaluation); see the [M5 report](milestones/M5-integrated-functional-evaluation.md)
-for the commands and results.
+functional evaluation) and completed in M6 with the frontend quality requirements UI-01
+to UI-13; see the [M5 report](milestones/M5-integrated-functional-evaluation.md) and the
+[M6 report](milestones/M6-ui-ux-frontend-quality.md) for the commands and results.
 
 **Evidence types**
 
@@ -18,12 +19,12 @@ for the commands and results.
 
 **Status**
 
-- **Verified** — automated evidence (BT/FT/ST) ran and passed in M5.
+- **Verified** — automated evidence (BT/FT/ST) ran and passed in M5, and again after the
+  M6 frontend changes.
 - **Verified, runtime deferred** — verified with BT/FT/ST; the same behaviour on the real
   stack (PostgreSQL, nginx, browser) is covered by SC/MB, which are deferred to the
   external evaluation runner.
 - **Deferred** — only verifiable with the running stack or a browser.
-- **M6** — part of the frontend quality evaluation of milestone M6.
 
 ## 1. User roles
 
@@ -115,14 +116,35 @@ for the commands and results.
 | Requirement | Implementation | Evidence | Status |
 | --- | --- | --- | --- |
 | 1. Public job listings and search | `src/pages/jobs/JobSearchPage.tsx` | FT `JobSearchPage.test.tsx`; MB J1, J5–J9 | Verified, runtime deferred |
-| 2. Job details | `JobDetailsPage.tsx`, `JobApplicationPanel.tsx` | FT `JobDetailsPage.test.tsx`, `JobApplicationPanel.test.tsx`; MB J10, AP1–AP5 | Verified, runtime deferred |
+| 2. Job details | `JobDetailsPage.tsx`, `JobDetailsView.tsx`, `JobSummaryPanel.tsx`, `JobApplicationPanel.tsx` (`GuestApplyPrompt`, `CandidateApplyPanel`, `AppliedSummary`) | FT `JobDetailsPage.test.tsx`, `JobApplicationPanel.test.tsx`, `src/jobs/backLink.test.ts`; MB J10, AP1–AP5 | Verified, runtime deferred |
 | 3. Registration and login | `RegisterPage.tsx`, `LoginPage.tsx` | FT `RegisterPage.test.tsx`, `LoginPage.test.tsx`; MB A1–A17 | Verified, runtime deferred |
 | 4. Candidate applications dashboard | `MyApplicationsPage.tsx` | FT `MyApplicationsPage.test.tsx`; MB AP6, AP9, AP13 | Verified, runtime deferred |
 | 5. Employer job management dashboard | `EmployerJobsPage.tsx` | FT `EmployerJobsPage.test.tsx`; MB J11–J16 | Verified, runtime deferred |
 | 6. Create/edit job form | `CreateJobPage.tsx`, `EditJobPage.tsx` | FT `CreateJobPage.test.tsx`, `EditJobPage.test.tsx`; MB J3–J4, J11 | Verified, runtime deferred |
 | 7. Applicants list per employer-owned job | `JobApplicantsPage.tsx` | FT `JobApplicantsPage.test.tsx`; MB AP7–AP12 | Verified, runtime deferred |
 | Coherent guest, candidate and employer workflows | Navigation, route guard, return to the job after login/registration with its way back to the same search results (filters and page) | FT `src/app/workflows.test.tsx` (complete workflow through the UI; M5-04: job opened from page 2 of a four-filter search, "Log in to apply" → "Create an account" or login or header links, back link and browser history restore the results), `src/navigation/locationState.test.ts`, `src/pages/auth/LoginPage.test.tsx`, `src/pages/auth/RegisterPage.test.tsx`; MB W1–W16 | Verified, runtime deferred (M5-04 corrected in round 1) |
-| UI-01 to UI-13 | Design tokens, CSS Modules, shared components, axe-core audits in tests, keyboard and focus handling | FT `src/test/axe.test.tsx` and per-page axe audits; ST `npm run lint` (jsx-a11y), `npm run typecheck`; MB F7–F9, A15–A17, J19–J21, AP18–AP20 | **M6** (evaluated and refined in M6; the automated parts pass) |
+
+### Frontend quality (UI-01 to UI-13, NFR-08)
+
+Evaluated and refined in M6; the design system is documented in
+[`frontend-design.md`](frontend-design.md). MB U-steps are in section 7 of
+[`smoke-test.md`](smoke-test.md).
+
+| Requirement | Implementation | Evidence | Status |
+| --- | --- | --- | --- |
+| UI-01 Visual design | Design tokens: palette with semantic colours, type scale (display, page title, xl–xs), 4 px spacing scale, radii, shadows; one page-title size; home page introduction and "How JobBoard works" | FT `src/styles/tokens.test.ts`, `src/pages/HomePage.test.tsx`; MB U1, U2, U6 | Verified, runtime deferred |
+| UI-02 Visual consistency | Shared card surface (`src/styles/surface.module.css`) for cards, panels and form sections; `Button`/`ButtonLink` variants; `StatusBadge` for job and application statuses; `FieldFrame` for all fields; `PageHeader`, `PagedListSection` and `CardList` for every list page | FT `src/components/forms/fields.test.tsx`, `src/components/lists/PagedListSection.test.tsx`; MB U2 | Verified, runtime deferred |
+| UI-03 Complete interfaces | The seven SRS pages plus home, not found, access denied and error pages; no placeholder content, temporary elements or dead controls | FT page tests, `src/app/workflows.test.tsx`; MB U2, W1–W16 | Verified, runtime deferred |
+| UI-04 Responsive design | Mobile-first layouts, five documented breakpoints, fluid gutters and card padding, result grid `minmax(min(100%, 20rem), 1fr)`, long text wraps | FT `src/styles/responsive.test.ts` (static fixed-width check of every stylesheet for 320 px); MB U3–U6, U9, F7–F8, A16, J20, AP19 | Static check verified; **browser check at 320/375/768/1280 px deferred** |
+| UI-05 Navigation and usability | Role-based main navigation with `aria-current`; role-based home actions; back links to the originating list (with filters and page); confirmations after every action | FT `src/app/routes.test.tsx`, `HomePage.test.tsx`, `src/jobs/backLink.test.ts`, `src/app/workflows.test.tsx`; MB W1–W16, U1, U8 | Verified, runtime deferred |
+| UI-06 Application states | Loading (`LoadingState`, `ListSkeleton` placeholders, busy buttons), empty (`EmptyState`), validation (`useForm`, field errors), error (`Alert`, `PageMessage`, generic messages without internals), success (`RouteNotice`, `ActionMessage`, confirmations) | FT `PagedListSection.test.tsx`, `src/hooks/useItemAction.test.ts`, the error, empty and validation cases of the page tests; MB U7, U13 | Verified, runtime deferred |
+| UI-07 Accessibility | Landmarks, headings, labels with `aria-describedby`, keyboard operation, visible focus, accessible names, contrast ≥ 5.1:1 for text, information not by colour alone | FT axe-core audits on every page (`src/test/axe.ts`), `tokens.test.ts` (40 contrast pairs), `fields.test.tsx`; ST `npm run lint` (jsx-a11y strict); MB U8–U12, F2–F3, F9, A15, A17, J19, J21, AP18, AP20 | Verified, runtime deferred |
+| UI-08 Component-based organization | Components grouped by purpose; pages compose components and hooks; M6 split `JobDetailsView` and `JobApplicationPanel` into focused components | ST `npm run lint` (`react-refresh`, `react-hooks`), `npm run typecheck`; M6 review | Verified |
+| UI-09 Separation of concerns | `src/api/` (HTTP), `src/auth/` (session), `src/hooks/` (reusable state), feature logic in `src/jobs/`, `src/applications/`, `src/navigation/`; `src/types/`; `src/styles/`; backend enforces all rules | BT authorization matrix and service tests (rules enforced in the backend); FT API client tests; M6 review | Verified |
+| UI-10 Styling and design conventions | Tokens + CSS Modules + composition; no raw colours or sizes in component styles; libraries and decisions documented | FT `tokens.test.ts`, `responsive.test.ts`; `frontend-design.md`; README "Frontend" | Verified |
+| UI-11 Frontend code quality | Strict TypeScript, no `any`, casts or non-null assertions in application code, ESLint `strictTypeChecked`, Prettier; duplicated logic moved to `useField`/`FieldFrame`, `useItemAction`, `CardList` | ST `npm run typecheck`, `npm run lint`, `npm run format:check` | Verified |
+| UI-12 Functional and architectural preservation | No API, backend, route, Compose or nginx changes in M6; no new features beyond the SRS | BT 439 passed incl. architecture tests; FT 469 passed incl. all M2–M5 workflow tests | Verified, runtime deferred |
+| UI-13 Verification and reproducibility | Commands in the README; smoke-test sections 5–7; verification section of `frontend-design.md` | All of the above; M6 report | Verified, runtime deferred |
 
 ## 9. Data model and database constraints
 
@@ -168,7 +190,7 @@ for the commands and results.
 | NFR-05 Testability: backend tests of core functions and permissions; repeatable frontend smoke test | 439 backend tests, 323 frontend tests; [`smoke-test.md`](smoke-test.md) with three scripts and W/F/A/J/AP steps | Verified (scripts and manual steps deferred) |
 | NFR-06 Maintainability | ST `ruff check`, `ruff format --check`, `mypy --strict`, `npm run lint`, `npm run typecheck`; module structure tests | Verified |
 | NFR-07 Documentation | README: installation, startup, configuration, database initialization, testing; followed in a clean copy (M5 report) | Verified |
-| NFR-08 Frontend quality UI-01–UI-13 | See section 8 | **M6** |
+| NFR-08 Frontend quality UI-01–UI-13 | See section 8, "Frontend quality" | Verified, runtime deferred (browser checks U1–U13) |
 
 ## 12. Evaluation scenarios
 
@@ -204,11 +226,11 @@ libraries), the route table `frontend/src/app/routes.tsx`. Status: **Verified**.
 | 2 | Frontend communicates correctly with the backend | FT against a fake backend that follows the API contract; BT for the contract; ST nginx `/api` proxy configuration. **Real communication deferred** (`smoke-test.sh` checks the proxy). |
 | 3 | PostgreSQL stores all persistent data | ST migrations generate the PostgreSQL schema offline; all data in three tables. **Runtime deferred** (`check-persistence.sh`). |
 | 4 | Required workflows operational | Verified with BT and FT (sections 1–8, 12). **Runtime deferred** (`smoke-test.sh`, W1–W16). |
-| 5 | Core automated tests execute; results recorded | Verified; results in the M5 report. |
-| 6 | Known limitations and failed requirements documented | README "Known limitations", M5 report. |
+| 5 | Core automated tests execute; results recorded | Verified; results in the M5 and M6 reports. |
+| 6 | Known limitations and failed requirements documented | README "Known limitations", M5 and M6 reports. |
 | 7 | Architecture specification satisfied | Verified (section 15). |
-| 8 | UI-01–UI-13 evaluated and recorded | **M6.** |
-| 9 | Final functional regression after frontend improvements | **M6** (after the frontend refinement). |
+| 8 | UI-01–UI-13 evaluated and recorded | Evaluated and recorded in the M6 report and section 8 above; automated evidence verified, **browser checks (U1–U13) deferred**. |
+| 9 | Final functional regression after frontend improvements | Executed after the M6 changes: backend 439 passed, frontend 469 passed (all earlier tests included), type check, lint, build. **Browser regression (W1–W16) deferred.** |
 
 ## 15. Architecture compliance
 
@@ -240,6 +262,7 @@ external evaluation runner:
 3. `scripts/check-db-recovery.sh` (22 checks; PostgreSQL stopped and started).
 4. `scripts/check-persistence.sh` (30 checks; backend restart and container recreation
    with the volume kept).
-5. The browser steps of [`smoke-test.md`](smoke-test.md) (W1–W16 and the detailed F, A, J
-   and AP steps, including responsive, keyboard and screen-reader checks).
+5. The browser steps of [`smoke-test.md`](smoke-test.md) (W1–W16, the detailed F, A, J
+   and AP steps, and the UI quality checks U1–U13: viewports 320, 375, 768 and 1280 px,
+   keyboard, zoom, reduced motion, contrast and screen reader).
 6. `docker build --target test ./backend` and running the test image.

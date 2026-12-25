@@ -71,8 +71,7 @@ export function LoginPage() {
       description="Welcome back. Enter the email address and password of your JobBoard account."
       footer={
         <>
-          New to JobBoard?{' '}
-          {/* Replaces this page: logging in and registering are alternatives. */}
+          New to JobBoard? {/* Replaces this page: logging in and registering are alternatives. */}
           <Link to="/register" replace state={registerState}>
             Create an account
           </Link>
@@ -81,11 +80,7 @@ export function LoginPage() {
     >
       {reason && <Alert variant="info">{reason}</Alert>}
       <form className={styles.form} noValidate onSubmit={form.handleSubmit}>
-        {form.formError && (
-          <Alert variant="error">
-            {form.formError}
-          </Alert>
-        )}
+        {form.formError && <Alert variant="error">{form.formError}</Alert>}
         <TextField
           label="Email address"
           name="email"

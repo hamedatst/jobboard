@@ -17,5 +17,8 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     restoreMocks: true,
     unstubGlobals: true,
+    // Stylesheets are not applied in tests, but their source can be imported
+    // with `?raw` (contrast and responsive layout checks of the CSS).
+    css: { include: [/\.css\?raw$/] },
   },
 });

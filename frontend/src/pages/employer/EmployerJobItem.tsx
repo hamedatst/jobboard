@@ -10,7 +10,7 @@ import { ButtonLink } from '../../components/ui/ButtonLink';
 import { editJobPath, jobPath } from '../../jobs/paths';
 import type { AppLocationState } from '../../navigation/locationState';
 import type { Job } from '../../types/job';
-import { formatDate } from '../../utils/format';
+import { formatDate, onDifferentDates } from '../../utils/format';
 import styles from './EmployerJobItem.module.css';
 
 interface EmployerJobItemProps {
@@ -61,9 +61,13 @@ export function EmployerJobItem({
         />
         <p className={styles.dates}>
           Posted <time dateTime={job.createdAt}>{formatDate(job.createdAt)}</time>
-          <span aria-hidden="true"> · </span>
-          <span className="visually-hidden">, </span>
-          updated <time dateTime={job.updatedAt}>{formatDate(job.updatedAt)}</time>
+          {onDifferentDates(job.createdAt, job.updatedAt) && (
+            <>
+              <span aria-hidden="true"> · </span>
+              <span className="visually-hidden">, </span>
+              updated <time dateTime={job.updatedAt}>{formatDate(job.updatedAt)}</time>
+            </>
+          )}
         </p>
       </div>
       <div className={styles.actions}>
@@ -74,11 +78,7 @@ export function EmployerJobItem({
         >
           Applicants
         </ButtonLink>
-        <ButtonLink
-          to={editJobPath(job.id)}
-          variant="secondary"
-          aria-label={`Edit ${job.title}`}
-        >
+        <ButtonLink to={editJobPath(job.id)} variant="secondary" aria-label={`Edit ${job.title}`}>
           Edit
         </ButtonLink>
         <Button

@@ -1,12 +1,8 @@
 .item {
+  composes: card from '../../styles/surface.module.css';
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-5) var(--space-6);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background-color: var(--color-surface);
-  box-shadow: var(--shadow-sm);
 }
 
 .header {
@@ -60,10 +56,4 @@
 
 .sent {
   margin-top: var(--space-3);
-}
-
-@media (max-width: 30rem) {
-  .item {
-    padding: var(--space-4);
-  }
 }

@@ -1,0 +1,42 @@
+.skeleton {
+  pointer-events: none;
+}
+
+.card {
+  composes: card from '../../styles/surface.module.css';
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.line {
+  display: block;
+  height: 0.875rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-placeholder);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+.title {
+  width: 60%;
+  height: 1.25rem;
+}
+
+.short {
+  width: 40%;
+}
+
+.medium {
+  width: 75%;
+}
+
+.long {
+  width: 90%;
+}
+
+/* Stops after one cycle when reduced motion is preferred (see global.css). */
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
+}

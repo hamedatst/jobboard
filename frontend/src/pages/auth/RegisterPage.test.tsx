@@ -44,7 +44,11 @@ function registrationRequests(backend: FakeBackend) {
 
 async function fillIn(
   user: ReturnType<typeof setUp>['user'],
-  { email = EMAIL, password = DEFAULT_PASSWORD, role }: { email?: string; password?: string; role?: Role },
+  {
+    email = EMAIL,
+    password = DEFAULT_PASSWORD,
+    role,
+  }: { email?: string; password?: string; role?: Role },
 ) {
   if (email) {
     await user.type(emailField(), email);
@@ -80,27 +84,24 @@ describe('RegisterPage', () => {
     await expectNoAccessibilityViolations();
   });
 
-  it.each<Role>(['Candidate', 'Employer'])(
-    'creates a %s account and logs in',
-    async (role) => {
-      const { backend, router, user } = setUp();
+  it.each<Role>(['Candidate', 'Employer'])('creates a %s account and logs in', async (role) => {
+    const { backend, router, user } = setUp();
 
-      await fillIn(user, { email: `  ${EMAIL} `, role });
-      await user.click(submitButton());
+    await fillIn(user, { email: `  ${EMAIL} `, role });
+    await user.click(submitButton());
 
-      expect(await screen.findByText(ACCOUNT_CREATED_NOTICE)).toBeInTheDocument();
-      expect(router.state.location.pathname).toBe('/');
-      expect(screen.getByRole('navigation', { name: 'Account' })).toHaveTextContent(
-        `Signed in as ${EMAIL}, ${role}`,
-      );
-      expect(readStoredSession()).not.toBeNull();
-      expect(registrationRequests(backend)[0]?.body).toEqual({
-        email: EMAIL,
-        password: DEFAULT_PASSWORD,
-        role,
-      });
-    },
-  );
+    expect(await screen.findByText(ACCOUNT_CREATED_NOTICE)).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/');
+    expect(screen.getByRole('navigation', { name: 'Account' })).toHaveTextContent(
+      `Signed in as ${EMAIL}, ${role}`,
+    );
+    expect(readStoredSession()).not.toBeNull();
+    expect(registrationRequests(backend)[0]?.body).toEqual({
+      email: EMAIL,
+      password: DEFAULT_PASSWORD,
+      role,
+    });
+  });
 
   it('returns to the original page after registering', async () => {
     const { router, user } = setUp({ from: '/jobs/3' });
@@ -221,7 +222,9 @@ describe('RegisterPage', () => {
     await user.click(submitButton());
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('JobBoard is temporarily unavailable. Please try again in a moment.');
+    expect(alert).toHaveTextContent(
+      'JobBoard is temporarily unavailable. Please try again in a moment.',
+    );
     expect(alert).toHaveFocus();
   });
 

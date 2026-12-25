@@ -3,8 +3,8 @@ import axe from 'axe-core';
 /**
  * Audits the rendered document with axe-core and throws, listing every
  * violation, if any are found.
- * Colour contrast cannot be computed in jsdom; it is covered by the design
- * tokens (see src/styles/tokens.css) and the manual smoke-test procedure.
+ * Colour contrast cannot be computed in jsdom; it is checked on the design
+ * tokens (src/styles/tokens.test.ts) and in the manual smoke-test procedure.
  */
 export async function expectNoAccessibilityViolations(): Promise<void> {
   const results = await axe.run(document, {

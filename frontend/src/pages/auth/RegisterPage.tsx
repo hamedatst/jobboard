@@ -100,11 +100,7 @@ export function RegisterPage() {
       }
     >
       <form className={styles.form} noValidate onSubmit={form.handleSubmit}>
-        {form.formError && (
-          <Alert variant="error">
-            {form.formError}
-          </Alert>
-        )}
+        {form.formError && <Alert variant="error">{form.formError}</Alert>}
         <TextField
           label="Email address"
           name="email"

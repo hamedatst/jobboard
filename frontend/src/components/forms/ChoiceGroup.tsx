@@ -46,7 +46,10 @@ export function ChoiceGroup<Value extends string>({
           const labelId = `${id}-${option.value}-label`;
           const descriptionId = `${id}-${option.value}-description`;
           return (
-            <label key={option.value} className={classNames(styles.choice, error && styles.invalid)}>
+            <label
+              key={option.value}
+              className={classNames(styles.choice, error && styles.invalid)}
+            >
               <input
                 type="radio"
                 name={name}

@@ -41,7 +41,8 @@ export const DUPLICATE_APPLICATION_DETAIL = 'You have already applied for this j
 export const INVALID_RESUME_URL_DETAIL =
   'Enter a valid absolute URL starting with http:// or https://.';
 const AUTHENTICATION_REQUIRED_DETAIL = 'Authentication is required. Please log in.';
-const SERVICE_UNAVAILABLE_DETAIL = 'The service is temporarily unavailable. Please try again shortly.';
+const SERVICE_UNAVAILABLE_DETAIL =
+  'The service is temporarily unavailable. Please try again shortly.';
 
 export interface FakeAccount {
   id: number;
@@ -179,7 +180,10 @@ export class FakeBackend {
   }
 
   /** Adds a job of `employer`; each job is created one hour after the previous one. */
-  addJob(employer: FakeAccount, overrides: Partial<Omit<FakeJob, 'id' | 'employerId'>> = {}): FakeJob {
+  addJob(
+    employer: FakeAccount,
+    overrides: Partial<Omit<FakeJob, 'id' | 'employerId'>> = {},
+  ): FakeJob {
     const createdAt = timestamp(1, this.jobs.length);
     const job: FakeJob = {
       id: this.jobs.length + 1,
@@ -540,7 +544,9 @@ export class FakeBackend {
   private invalidJobFields(body: unknown, requireAll: boolean): Response | undefined {
     if (!isJsonObject(body) || (!requireAll && Object.keys(body).length === 0)) {
       return jsonResponse(422, {
-        detail: [{ loc: ['body'], msg: 'Provide at least one field to update.', type: 'value_error' }],
+        detail: [
+          { loc: ['body'], msg: 'Provide at least one field to update.', type: 'value_error' },
+        ],
       });
     }
     for (const [name, min, max] of JOB_TEXT_FIELDS) {
@@ -599,7 +605,9 @@ export class FakeBackend {
     if (job.status === 'Closed') {
       return jsonResponse(409, { detail: JOB_CLOSED_DETAIL });
     }
-    if (this.applications.some((item) => item.jobId === jobId && item.candidateId === candidate.id)) {
+    if (
+      this.applications.some((item) => item.jobId === jobId && item.candidateId === candidate.id)
+    ) {
       return jsonResponse(409, { detail: DUPLICATE_APPLICATION_DETAIL });
     }
     const { body } = request;
@@ -634,7 +642,11 @@ export class FakeBackend {
     const jobIdParam = request.query.get('job_id');
     const jobId = jobIdParam === null ? null : Number(jobIdParam);
     if (jobId !== null && (!Number.isInteger(jobId) || jobId < 1)) {
-      return validationErrorResponse('job_id', 'Input should be greater than or equal to 1', 'query');
+      return validationErrorResponse(
+        'job_id',
+        'Input should be greater than or equal to 1',
+        'query',
+      );
     }
     const own = this.applications.filter(
       (item) => item.candidateId === candidate.id && (jobId === null || item.jobId === jobId),
@@ -694,7 +706,10 @@ export class FakeBackend {
       (candidate) => isJsonObject(request.body) && candidate === request.body.status,
     );
     if (status === undefined) {
-      return validationErrorResponse('status', "Input should be 'Submitted', 'Reviewed' or 'Rejected'");
+      return validationErrorResponse(
+        'status',
+        "Input should be 'Submitted', 'Reviewed' or 'Rejected'",
+      );
     }
     Object.assign(application, { status, updatedAt: '2026-12-24T12:00:00Z' });
     return jsonResponse(200, this.applicationJson(application));

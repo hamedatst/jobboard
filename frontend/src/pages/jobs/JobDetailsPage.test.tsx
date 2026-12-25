@@ -55,8 +55,12 @@ describe('JobDetailsPage', () => {
     expect(within(description).getByText(/We are looking for/).textContent).toBe(DESCRIPTION);
 
     const summary = screen.getByRole('region', { name: 'Job summary' });
-    const terms = within(summary).getAllByRole('term').map((term) => term.textContent);
-    const values = within(summary).getAllByRole('definition').map((value) => value.textContent);
+    const terms = within(summary)
+      .getAllByRole('term')
+      .map((term) => term.textContent);
+    const values = within(summary)
+      .getAllByRole('definition')
+      .map((value) => value.textContent);
     expect(Object.fromEntries(terms.map((term, index) => [term, values[index]]))).toEqual({
       Company: 'Acme Corporation',
       Location: 'Berlin, Germany',

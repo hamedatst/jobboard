@@ -70,9 +70,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
     if (expiresAt === null) {
       return;
     }
-    const timer = window.setTimeout(() => {
-      endSession(true);
-    }, Math.max(0, expiresAt - Date.now()));
+    const timer = window.setTimeout(
+      () => {
+        endSession(true);
+      },
+      Math.max(0, expiresAt - Date.now()),
+    );
     return () => {
       window.clearTimeout(timer);
     };

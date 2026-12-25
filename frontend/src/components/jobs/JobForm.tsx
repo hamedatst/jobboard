@@ -2,17 +2,8 @@ import { useId } from 'react';
 
 import { jobFieldErrors } from '../../api/jobs';
 import { useForm } from '../../hooks/useForm';
-import {
-  EMPLOYMENT_TYPE_OPTIONS,
-  JOB_STATUS_OPTIONS,
-  WORK_MODE_OPTIONS,
-} from '../../jobs/options';
-import {
-  JOB_TEXT_RULES,
-  lengthHint,
-  validateJob,
-  type JobFormValues,
-} from '../../jobs/validation';
+import { EMPLOYMENT_TYPE_OPTIONS, JOB_STATUS_OPTIONS, WORK_MODE_OPTIONS } from '../../jobs/options';
+import { JOB_TEXT_RULES, lengthHint, validateJob, type JobFormValues } from '../../jobs/validation';
 import { Alert } from '../feedback/Alert';
 import { ChoiceGroup } from '../forms/ChoiceGroup';
 import { TextAreaField } from '../forms/TextAreaField';

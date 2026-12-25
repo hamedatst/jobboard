@@ -1,13 +1,9 @@
 .panel {
+  composes: card from '../../styles/surface.module.css';
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
   max-width: 40rem;
-  padding: var(--space-6);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background-color: var(--color-surface);
-  box-shadow: var(--shadow-sm);
 }
 
 .header {
@@ -107,10 +103,4 @@
 .checkedAt {
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
-}
-
-@media (max-width: 30rem) {
-  .panel {
-    padding: var(--space-5) var(--space-4);
-  }
 }

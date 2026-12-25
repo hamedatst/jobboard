@@ -61,14 +61,8 @@ export function MyApplicationsPage() {
         requestedPage={page}
         pathForPage={pagePath}
         paginationLabel="Applications pages"
-        renderItems={(items) => (
-          <ul className={pageStyles.cardList}>
-            {items.map((application) => (
-              <li key={application.id}>
-                <CandidateApplicationItem application={application} returnTo={returnTo} />
-              </li>
-            ))}
-          </ul>
+        renderItem={(application) => (
+          <CandidateApplicationItem application={application} returnTo={returnTo} />
         )}
         empty={
           <EmptyState

@@ -14,8 +14,9 @@ describe('validateRegistration', () => {
   });
 
   it('accepts surrounding spaces in the email address (the server trims them)', () => {
-    expect(validateRegistration({ ...VALID_REGISTRATION, email: '  ada@example.com ' }).email)
-      .toBeUndefined();
+    expect(
+      validateRegistration({ ...VALID_REGISTRATION, email: '  ada@example.com ' }).email,
+    ).toBeUndefined();
   });
 
   it.each([
@@ -24,7 +25,10 @@ describe('validateRegistration', () => {
     ['ada', 'Enter a valid email address, for example name@example.com.'],
     ['ada@example', 'Enter a valid email address, for example name@example.com.'],
     ['ada smith@example.com', 'Enter a valid email address, for example name@example.com.'],
-    [`${'a'.repeat(250)}@example.com`, 'Enter a valid email address, for example name@example.com.'],
+    [
+      `${'a'.repeat(250)}@example.com`,
+      'Enter a valid email address, for example name@example.com.',
+    ],
   ])('rejects the email address %j', (email, message) => {
     expect(validateRegistration({ ...VALID_REGISTRATION, email }).email).toBe(message);
   });
@@ -42,8 +46,9 @@ describe('validateRegistration', () => {
     expect(validateRegistration({ ...VALID_REGISTRATION, password: '🔒'.repeat(7) }).password).toBe(
       'Password must contain at least 8 characters.',
     );
-    expect(validateRegistration({ ...VALID_REGISTRATION, password: '🔒'.repeat(8) }).password)
-      .toBeUndefined();
+    expect(
+      validateRegistration({ ...VALID_REGISTRATION, password: '🔒'.repeat(8) }).password,
+    ).toBeUndefined();
   });
 
   it('requires an account type', () => {

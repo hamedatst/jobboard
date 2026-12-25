@@ -67,10 +67,7 @@ describe('job API', () => {
     backend.addJob(employer, { title: 'Older' });
     const newer = backend.addJob(employer, { title: 'Newer', workMode: 'Remote' });
 
-    const page = await searchJobs(
-      { q: '', location: '', workMode: null, employmentType: null },
-      1,
-    );
+    const page = await searchJobs({ q: '', location: '', workMode: null, employmentType: null }, 1);
 
     expect(page).toEqual({
       items: [
@@ -98,7 +95,12 @@ describe('job API', () => {
   it('rejects malformed list responses with a generic message', async () => {
     const backend = installFakeBackend();
     backend.respondWith('GET /api/jobs', () =>
-      jsonResponse(200, { items: [{ id: 1, title: 'No other fields' }], page: 1, page_size: 10, total: 1 }),
+      jsonResponse(200, {
+        items: [{ id: 1, title: 'No other fields' }],
+        page: 1,
+        page_size: 10,
+        total: 1,
+      }),
     );
 
     await expect(
@@ -128,7 +130,11 @@ describe('job API', () => {
     const { backend, employer, accessToken } = setUpEmployer();
     const existing = backend.addJob(employer);
 
-    const job = await updateJob(existing.id, { status: 'Closed', companyName: 'Acme' }, accessToken);
+    const job = await updateJob(
+      existing.id,
+      { status: 'Closed', companyName: 'Acme' },
+      accessToken,
+    );
 
     expect(job).toMatchObject({ id: existing.id, status: 'Closed', companyName: 'Acme' });
     expect(backend.requestsTo(`PATCH /api/jobs/${String(existing.id)}`)[0]?.body).toEqual({
@@ -157,9 +163,9 @@ describe('job API', () => {
     const page = await fetchEmployerJobs(3, accessToken);
 
     expect(page).toMatchObject({ items: [], page: 3, pageSize: 10, total: 1 });
-    expect(Object.fromEntries(backend.requestsTo('GET /api/employer/jobs')[0]?.query ?? [])).toEqual(
-      { page: '3', page_size: '10' },
-    );
+    expect(
+      Object.fromEntries(backend.requestsTo('GET /api/employer/jobs')[0]?.query ?? []),
+    ).toEqual({ page: '3', page_size: '10' });
   });
 
   it('maps validation errors to the form field names', async () => {

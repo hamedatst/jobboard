@@ -102,9 +102,17 @@ describe('apiRequest', () => {
   });
 
   it.each([
-    ['a JSON detail', 500, () => jsonResponse(500, { detail: 'psycopg.OperationalError at db:5432' })],
+    [
+      'a JSON detail',
+      500,
+      () => jsonResponse(500, { detail: 'psycopg.OperationalError at db:5432' }),
+    ],
     ['the database being unavailable', 503, () => jsonResponse(503, { detail: 'Unavailable' })],
-    ['an HTML proxy error page', 502, () => new Response('<html>Bad Gateway</html>', { status: 502 })],
+    [
+      'an HTML proxy error page',
+      502,
+      () => new Response('<html>Bad Gateway</html>', { status: 502 }),
+    ],
   ])('shows a generic message for server errors with %s', async (_case, status, respond) => {
     stubFetch(respond);
 
@@ -143,9 +151,9 @@ describe('apiRequest', () => {
     const controller = new AbortController();
     controller.abort();
 
-    await expect(
-      apiRequest('/things', decodeName, { signal: controller.signal }),
-    ).rejects.toBe(abortError);
+    await expect(apiRequest('/things', decodeName, { signal: controller.signal })).rejects.toBe(
+      abortError,
+    );
   });
 
   it('rejects successful responses that do not match the expected shape', async () => {

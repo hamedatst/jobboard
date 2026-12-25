@@ -1,8 +1,6 @@
-import { useState } from 'react';
 import { useLocation } from 'react-router';
 
 import { updateApplicationStatus } from '../../api/applications';
-import { errorMessage } from '../../api/client';
 import {
   CLOSED_JOB_APPLICATIONS_NOTICE,
   statusUnchangedMessage,
@@ -10,6 +8,7 @@ import {
 } from '../../applications/messages';
 import { jobApplicantsPagePath } from '../../applications/paths';
 import { useAuthorizedRequest } from '../../auth/useAuthorizedRequest';
+import { ActionMessage } from '../../components/feedback/ActionMessage';
 import { Alert } from '../../components/feedback/Alert';
 import { EmptyState } from '../../components/feedback/EmptyState';
 import { JobStatusBadge } from '../../components/jobs/JobStatusBadge';
@@ -19,6 +18,7 @@ import { PagedListSection } from '../../components/lists/PagedListSection';
 import { BackLink } from '../../components/navigation/BackLink';
 import { ButtonLink } from '../../components/ui/ButtonLink';
 import type { ApiResource } from '../../hooks/useApiResource';
+import { useItemAction } from '../../hooks/useItemAction';
 import { EMPLOYER_JOBS_PATH, jobPath } from '../../jobs/paths';
 import { pathOf, type AppLocationState } from '../../navigation/locationState';
 import type { Applicant, ApplicationStatus } from '../../types/application';
@@ -27,12 +27,6 @@ import type { Page } from '../../types/page';
 import pageStyles from '../Page.module.css';
 import { ApplicantItem } from './ApplicantItem';
 import styles from './JobApplicantsView.module.css';
-
-interface StatusChangeOutcome {
-  applicationId: number;
-  ok: boolean;
-  message: string;
-}
 
 interface JobApplicantsViewProps {
   job: Job;
@@ -47,27 +41,21 @@ interface JobApplicantsViewProps {
 export function JobApplicantsView({ job, applicants, page }: JobApplicantsViewProps) {
   const location = useLocation();
   const { authorized } = useAuthorizedRequest();
-  const [pendingId, setPendingId] = useState<number | null>(null);
-  // The result of the last status change, announced or shown next to the application.
-  const [outcome, setOutcome] = useState<StatusChangeOutcome | null>(null);
+  // One status change at a time, announced or shown next to the application.
+  const statusChange = useItemAction();
   const linkState: AppLocationState = { from: pathOf(location) };
   const isClosed = job.status === 'Closed';
 
-  async function changeStatus(applicant: Applicant, status: ApplicationStatus) {
-    if (pendingId !== null) {
-      return;
+  function changeStatus(applicant: Applicant, status: ApplicationStatus) {
+    if (statusChange.pendingId !== null) {
+      return Promise.resolve();
     }
     if (status === applicant.status) {
-      setOutcome({
-        applicationId: applicant.id,
-        ok: true,
-        message: statusUnchangedMessage(applicant.candidateEmail, status),
-      });
-      return;
+      // Nothing to send: confirm that the status stays as it is.
+      statusChange.succeed(applicant.id, statusUnchangedMessage(applicant.candidateEmail, status));
+      return Promise.resolve();
     }
-    setPendingId(applicant.id);
-    setOutcome(null);
-    try {
+    return statusChange.run(applicant.id, async () => {
       const updated = await authorized((accessToken) =>
         updateApplicationStatus(applicant.id, status, accessToken),
       );
@@ -77,16 +65,8 @@ export function JobApplicantsView({ job, applicants, page }: JobApplicantsViewPr
           item.id === updated.id ? { ...item, ...updated } : item,
         ),
       }));
-      setOutcome({
-        applicationId: applicant.id,
-        ok: true,
-        message: statusUpdatedMessage(applicant.candidateEmail, updated.status),
-      });
-    } catch (error) {
-      setOutcome({ applicationId: applicant.id, ok: false, message: errorMessage(error) });
-    } finally {
-      setPendingId(null);
-    }
+      return statusUpdatedMessage(applicant.candidateEmail, updated.status);
+    });
   }
 
   return (
@@ -125,35 +105,16 @@ export function JobApplicantsView({ job, applicants, page }: JobApplicantsViewPr
         requestedPage={page}
         pathForPage={(target) => jobApplicantsPagePath(job.id, target)}
         paginationLabel="Applications pages"
-        messages={
-          // A persistent live region, so that status changes are announced.
-          <div aria-live="polite" className={pageStyles.messages}>
-            {outcome?.ok && (
-              <Alert variant="success" announce={false}>
-                {outcome.message}
-              </Alert>
-            )}
-          </div>
-        }
-        renderItems={(items) => (
-          <ul className={pageStyles.cardList}>
-            {items.map((applicant) => (
-              <li key={applicant.id}>
-                <ApplicantItem
-                  applicant={applicant}
-                  isUpdating={pendingId === applicant.id}
-                  statusError={
-                    outcome && !outcome.ok && outcome.applicationId === applicant.id
-                      ? outcome.message
-                      : undefined
-                  }
-                  onUpdateStatus={(selected, status) => {
-                    void changeStatus(selected, status);
-                  }}
-                />
-              </li>
-            ))}
-          </ul>
+        messages={<ActionMessage message={statusChange.successMessage} />}
+        renderItem={(applicant) => (
+          <ApplicantItem
+            applicant={applicant}
+            isUpdating={statusChange.pendingId === applicant.id}
+            statusError={statusChange.errorFor(applicant.id)}
+            onUpdateStatus={(selected, status) => {
+              void changeStatus(selected, status);
+            }}
+          />
         )}
         empty={
           <EmptyState

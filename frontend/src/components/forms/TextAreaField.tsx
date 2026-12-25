@@ -1,16 +1,16 @@
-import { useId, type ComponentPropsWithRef } from 'react';
+import type { ComponentPropsWithRef } from 'react';
 
 import { classNames } from '../../utils/classNames';
 import { formatNumber } from '../../utils/format';
 import { countCharacters } from '../../utils/text';
-import { FieldError } from './FieldError';
 import styles from './Field.module.css';
+import { FieldFrame } from './FieldFrame';
+import { useField } from './useField';
 
-interface TextAreaFieldProps
-  extends Omit<
-    ComponentPropsWithRef<'textarea'>,
-    'id' | 'aria-invalid' | 'aria-describedby' | 'value' | 'maxLength'
-  > {
+interface TextAreaFieldProps extends Omit<
+  ComponentPropsWithRef<'textarea'>,
+  'id' | 'aria-invalid' | 'aria-describedby' | 'value' | 'maxLength'
+> {
   label: string;
   value: string;
   hint?: string;
@@ -32,45 +32,30 @@ export function TextAreaField({
   className,
   ...textAreaProps
 }: TextAreaFieldProps) {
-  const id = useId();
-  const hintId = `${id}-hint`;
-  const errorId = `${id}-error`;
-  const describedBy = [hint && hintId, error && errorId].filter(Boolean).join(' ') || undefined;
+  const { ids, controlProps } = useField(hint, error);
   const length = countCharacters(value);
+  const counter = maxCharacters !== undefined && (
+    <p className={classNames(styles.counter, length > maxCharacters && styles.counterOver)}>
+      {formatNumber(length)} / {formatNumber(maxCharacters)}
+      <span className="visually-hidden"> characters</span>
+    </p>
+  );
 
   return (
-    <div className={classNames(styles.field, className)}>
-      <label htmlFor={id} className={styles.label}>
-        {label}
-      </label>
-      {hint && (
-        <p id={hintId} className={styles.hint}>
-          {hint}
-        </p>
-      )}
-      <div className={classNames(styles.control, error && styles.invalid)}>
-        <textarea
-          id={id}
-          value={value}
-          className={classNames(styles.input, styles.textarea)}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={describedBy}
-          {...textAreaProps}
-        />
-      </div>
-      {(Boolean(error) || maxCharacters !== undefined) && (
-        <div className={styles.below}>
-          {error && <FieldError id={errorId}>{error}</FieldError>}
-          {maxCharacters !== undefined && (
-            <p
-              className={classNames(styles.counter, length > maxCharacters && styles.counterOver)}
-            >
-              {formatNumber(length)} / {formatNumber(maxCharacters)}
-              <span className="visually-hidden"> characters</span>
-            </p>
-          )}
-        </div>
-      )}
-    </div>
+    <FieldFrame
+      ids={ids}
+      label={label}
+      hint={hint}
+      error={error}
+      className={className}
+      aside={counter || undefined}
+    >
+      <textarea
+        value={value}
+        className={classNames(styles.input, styles.textarea)}
+        {...controlProps}
+        {...textAreaProps}
+      />
+    </FieldFrame>
   );
 }

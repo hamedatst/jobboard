@@ -12,6 +12,8 @@ import { pageCount } from '../navigation/pageWindow';
 import { Button } from '../ui/Button';
 import { ButtonLink } from '../ui/ButtonLink';
 import { Spinner } from '../ui/Spinner';
+import { CardList, type CardListLayout } from './CardList';
+import { ListSkeleton } from './ListSkeleton';
 import styles from './PagedListSection.module.css';
 
 export interface Noun {
@@ -19,7 +21,7 @@ export interface Noun {
   plural: string;
 }
 
-interface PagedListSectionProps<T> {
+interface PagedListSectionProps<T extends { id: number }> {
   title: string;
   /** Identifies the requested list and page; focus moves to the title when it changes. */
   focusKey: string;
@@ -32,8 +34,10 @@ interface PagedListSectionProps<T> {
   pathForPage: (page: number) => string;
   /** Names the pagination landmark, e.g. "Search results pages". */
   paginationLabel: string;
-  /** Renders the items of a page, e.g. as a `<ul>`. */
-  renderItems: (items: T[]) => ReactNode;
+  /** Renders one item as a card; the cards are listed in `layout`. */
+  renderItem: (item: T) => ReactNode;
+  /** `list` (default): one card per row; `grid`: as many columns as fit. */
+  layout?: CardListLayout;
   /** Shown when there are no records at all. */
   empty: ReactNode;
   /** Shown above the list, e.g. the outcome of an action. */
@@ -71,12 +75,13 @@ function summaryOf<T>(state: ResourceState<Page<T>>, noun: Noun): string {
 }
 
 /**
- * A titled, paginated list loaded from the API with its loading, error and
- * empty states. The summary ("Showing 1–10 of 25 jobs.") is a live region, so
- * that screen readers announce new results; after a page change focus moves
- * to the title. While the next page loads, the previous one stays visible.
+ * A titled, paginated list of cards loaded from the API with its loading,
+ * error and empty states. The summary ("Showing 1–10 of 25 jobs.") is a live
+ * region, so that screen readers announce new results; after a page change
+ * focus moves to the title. The first load shows placeholder cards; while
+ * another page loads, the previous one stays visible (dimmed).
  */
-export function PagedListSection<T>({
+export function PagedListSection<T extends { id: number }>({
   title,
   focusKey,
   state,
@@ -85,7 +90,8 @@ export function PagedListSection<T>({
   requestedPage,
   pathForPage,
   paginationLabel,
-  renderItems,
+  renderItem,
+  layout = 'list',
   empty,
   messages,
 }: PagedListSectionProps<T>) {
@@ -120,9 +126,15 @@ export function PagedListSection<T>({
         </Alert>
       )}
 
+      {isLoading && !page && <ListSkeleton layout={layout} />}
+
       {page && page.items.length > 0 && (
         <div className={styles.items} aria-busy={isLoading || undefined}>
-          {renderItems(page.items)}
+          <CardList layout={layout}>
+            {page.items.map((item) => (
+              <li key={item.id}>{renderItem(item)}</li>
+            ))}
+          </CardList>
         </div>
       )}
 

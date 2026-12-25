@@ -1,9 +1,9 @@
 # Smoke-test procedure
 
 A repeatable procedure for checking a locally started JobBoard stack (NFR-05, UI-13).
-It was extended in each milestone and consolidated in M5 (integrated functional
-evaluation). Run the sections in order; sections 2–4 are scripted, sections 5 and 6 are
-manual browser checks.
+It was extended in each milestone, consolidated in M5 (integrated functional
+evaluation) and completed with the UI quality checks of M6. Run the sections in order;
+sections 2–4 are scripted, sections 5–7 are manual browser checks.
 
 | Section | What | How | Duration (approx.) |
 | --- | --- | --- | --- |
@@ -13,6 +13,7 @@ manual browser checks.
 | 4 | Persistence across restarts and container recreation | `scripts/check-persistence.sh` (30 checks) | 1–3 min |
 | 5 | End-to-end workflows in the browser (guest, candidate, employer) | Steps W1–W16 | 15 min |
 | 6 | Detailed page checks per milestone (keyboard, screen reader, responsive) | Steps F, A, J, AP | 45–60 min |
+| 7 | UI quality checks: consistency, viewports 320/375/768/1280 px, states, keyboard, zoom, contrast (M6) | Steps U1–U13 | 30–45 min |
 
 The scripts need `bash`, `curl` and `sed`, run from the repository root against the
 default ports (override with `BACKEND_URL` / `FRONTEND_URL`) and exit with status 1 if a
@@ -201,7 +202,7 @@ Open <http://localhost:8080> in a current browser.
 | F7 | Using the browser's responsive mode, check widths 320, 375, 768 and 1280 px on the home and not-found pages. | No horizontal page scrolling, no overlapping or clipped content, all controls reachable. |
 | F8 | Zoom to 200 %. | Content reflows; text remains readable and nothing is cut off. |
 | F9 | Enable "reduce motion" in the OS. | No animated transitions (e.g. skip link appears instantly). |
-| F10 | With all services healthy, load the home page and look at the "Service status" panel below the introduction. | "All systems operational", "Backend: Available", "Database: Available" (each value with an icon), and "Last checked at <time>". |
+| F10 | With all services healthy, load the home page and look at the "Service status" panel below the introduction and "How JobBoard works". | "All systems operational", "Backend: Available", "Database: Available" (each value with an icon), and "Last checked at <time>". |
 | F11 | Keep the page open, run `docker compose stop db`, then choose "Check again" (or wait up to 30 seconds). | "Database unavailable", "Backend: Available", "Database: Unavailable"; the check time is updated. |
 | F12 | Run `docker compose start db`, then choose "Check again" (or wait up to 30 seconds). | "All systems operational" again, without reloading the page. |
 | F13 | Run `docker compose stop backend`, reload the home page; afterwards `docker compose start backend`. | While stopped: "Service unavailable", "Backend: Unavailable", "Database: Unknown" (no technical error text). After the start and "Check again": "All systems operational". |
@@ -296,7 +297,36 @@ page must require a new login (J2; automated in `frontend/src/auth/RequireAuth.t
 `frontend/src/pages/employer/EmployerJobsPage.test.tsx` and
 `frontend/src/pages/candidate/MyApplicationsPage.test.tsx`).
 
-## 7. Recording the results
+## 7. UI quality checks (M6)
+
+Checks of UI-01 to UI-07 in a current Chromium- or Firefox-based browser with its
+developer tools. Prepare as for section 5 (an employer with at least eleven published
+jobs, one closed job, a candidate with applications, applications with every status).
+The page-level overflow check used below is, in the browser console:
+`document.documentElement.scrollWidth > document.documentElement.clientWidth` — it must
+print `false`.
+
+Representative pages: home, Find jobs (with results and pagination), a job page (as
+guest, as candidate, as owner), Log in, Create account, My applications, My jobs, Post a
+job, Edit job, the applicants of a job, and an unknown address (Page not found).
+
+| # | Step | Expected result |
+| --- | --- | --- |
+| U1 | Open the home page as guest, as candidate and as employer. | Introduction with "Browse jobs" plus "Create an account" (guest), "My applications" (candidate) or "Post a job" and "Manage my jobs" (employer); "How JobBoard works" with the three steps for candidates and for employers; the service status panel. |
+| U2 | Visit every representative page at 1280 px. | Same header, footer and page width; page titles share one size and weight (only the home heading is larger); cards, panels and form sections share border, radius and shadow; primary actions are filled blue, secondary actions outlined; statuses use the same pill badges; no placeholder text, unfinished sections or controls without an effect. |
+| U3 | Set the viewport to **320 px** (device toolbar / responsive design mode) and visit every representative page. | The overflow check prints `false` on every page; nothing overlaps or is cut off; the header shows the logo, the account actions and "Find jobs" on separate rows; buttons that are side by side on wider screens stack; every control can be reached and used. |
+| U4 | Repeat U3 at **375 px**. | As U3. |
+| U5 | Repeat U3 at **768 px**. | Overflow check `false`; search fields in two columns and results in two columns; "How JobBoard works" in two columns; dashboard items show their actions in a side column; the job page is a single column with the application panel below the description. |
+| U6 | Repeat U3 at **1280 px**. | Overflow check `false`; header in one row; the search form in one row; three result columns; the job page with the application panel and summary in a side column. |
+| U7 | In the network panel, throttle to "Slow 4G" and open Find jobs, My applications, My jobs and the applicants of a job; then go to page 2 of the search. | Grey placeholder cards and "Loading …" while the first page loads, then the list; during the page change the previous results stay visible, dimmed, until the new page appears; the job page shows "Loading job details…". |
+| U8 | Complete W1–W14 with the keyboard only. | The skip link appears on the first <kbd>Tab</kbd>; every control is reachable in a logical order; the focus outline is always visible (also on cards, where it surrounds the whole card); no keyboard trap. |
+| U9 | At 1280 px, zoom to 200 % (and separately set the browser's default font size to "Very large"); visit the representative pages. | Content reflows (overflow check `false`); no overlapping or clipped text; all controls remain usable. |
+| U10 | Emulate `prefers-reduced-motion: reduce` (rendering panel) and repeat U7. | Spinners and placeholder cards do not keep animating; transitions are instant. |
+| U11 | Run the browser's accessibility audit (Lighthouse "Accessibility" or axe DevTools) on the representative pages; then emulate achromatopsia (rendering panel). | No contrast or labelling failures; without colour, statuses (words and marker shapes), errors (icon and text), invalid fields (message) and the current page (filled and announced) remain distinguishable. |
+| U12 | With a screen reader, list the landmarks and headings of the home page, Find jobs and a job page, and load the search results. | Landmarks banner, "Main" and "Account" navigation, main, contentinfo; one level-1 heading and an outline without gaps; the placeholder cards are not announced, "Loading jobs…" and then "Showing 1–10 of … jobs." are. |
+| U13 | Stop the backend (`docker compose stop backend`), open Find jobs and My jobs, then start it again (`docker compose start backend`) and choose "Try again". | An understandable error ("Something went wrong. Please try again." or the service-unavailable message) without status codes or technical details, with "Try again"; after the restart the list loads. |
+
+## 8. Recording the results
 
 Record each run of the procedure for an evaluation:
 
@@ -311,5 +341,6 @@ Record each run of the procedure for an evaluation:
 | `scripts/check-persistence.sh` | passed / failed checks |
 | W1–W16 | result per step; deviations |
 | F, A, J, AP steps | result per step; deviations |
+| U1–U13 (with browser, viewport and zoom used) | result per step; deviations |
 
 Failed steps are recorded with the observed behaviour, not corrected silently.

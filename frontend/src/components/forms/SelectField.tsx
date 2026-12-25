@@ -1,16 +1,19 @@
-import { useId, type ComponentPropsWithRef } from 'react';
+import type { ComponentPropsWithRef } from 'react';
 
 import { classNames } from '../../utils/classNames';
-import { FieldError } from './FieldError';
 import styles from './Field.module.css';
+import { FieldFrame } from './FieldFrame';
+import { useField } from './useField';
 
 export interface SelectOption {
   value: string;
   label: string;
 }
 
-interface SelectFieldProps
-  extends Omit<ComponentPropsWithRef<'select'>, 'id' | 'aria-invalid' | 'aria-describedby'> {
+interface SelectFieldProps extends Omit<
+  ComponentPropsWithRef<'select'>,
+  'id' | 'aria-invalid' | 'aria-describedby'
+> {
   label: string;
   options: readonly SelectOption[];
   hint?: string;
@@ -26,37 +29,27 @@ export function SelectField({
   className,
   ...selectProps
 }: SelectFieldProps) {
-  const id = useId();
-  const hintId = `${id}-hint`;
-  const errorId = `${id}-error`;
-  const describedBy = [hint && hintId, error && errorId].filter(Boolean).join(' ') || undefined;
-
+  const { ids, controlProps } = useField(hint, error);
   return (
-    <div className={classNames(styles.field, className)}>
-      <label htmlFor={id} className={styles.label}>
-        {label}
-      </label>
-      {hint && (
-        <p id={hintId} className={styles.hint}>
-          {hint}
-        </p>
-      )}
-      <div className={classNames(styles.control, styles.selectControl, error && styles.invalid)}>
-        <select
-          id={id}
-          className={classNames(styles.input, styles.select)}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={describedBy}
-          {...selectProps}
-        >
-          {options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </div>
-      {error && <FieldError id={errorId}>{error}</FieldError>}
-    </div>
+    <FieldFrame
+      ids={ids}
+      label={label}
+      hint={hint}
+      error={error}
+      className={className}
+      controlClassName={styles.selectControl}
+    >
+      <select
+        className={classNames(styles.input, styles.select)}
+        {...controlProps}
+        {...selectProps}
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </FieldFrame>
   );
 }
