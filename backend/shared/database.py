@@ -1,6 +1,7 @@
 import asyncio
 
 import psycopg
+from psycopg.rows import dict_row
 
 
 async def database_available() -> bool:
@@ -14,3 +15,8 @@ async def database_available() -> bool:
     except (psycopg.Error, TimeoutError):
         return False
     return True
+
+
+def connect():
+    """Open a transactional connection using the Compose libpq settings."""
+    return psycopg.connect(connect_timeout=3, row_factory=dict_row)

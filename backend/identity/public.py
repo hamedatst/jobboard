@@ -1,3 +1,6 @@
-"""Public operations of the identity module. M1 exports no business operations."""
+"""Authenticated account data and access dependencies for other modules."""
 
-__all__ = ()
+from .access import current_user, require_role
+from .types import Role, User
+
+__all__ = ("Role", "User", "current_user", "require_role")
