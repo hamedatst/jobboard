@@ -46,7 +46,7 @@ These commands retain the data volume. For a deliberate clean initialization of 
 
 - **Backend.** Uvicorn runs one FastAPI process from `backend/main.py`, the composition root. Each business area has a top-level package and reserves `public.py` for operations callable by other modules. The composition root mounts the identity, jobs and applications routers. Identity separates its HTTP schemas and routes (`api.py`), account operations (`service.py`), authorization dependencies (`access.py`) and PostgreSQL queries (`repository.py`). Jobs imports the authenticated user and employer role guard from `identity.public`. Applications depends on `identity.public` for role checks and email lookup and on `jobs.public` for job titles, ownership and submission eligibility. Neither module depends on applications.
 - **Health.** The composition root answers `GET /api/health`. The shared database probe opens a fresh psycopg connection, executes `SELECT 1` and closes it. A healthy request returns HTTP 200 with `{"status":"ok"}`. A connection failure, query error or timeout returns HTTP 503 with `{"status":"unavailable"}`. Each request retries independently, including after a database restart.
-- **Frontend.** Vite builds static React/TypeScript assets. Nginx serves them and forwards same-origin `/api/` requests to the backend using Compose DNS. This keeps database credentials and Docker hostnames out of the browser. React Router handles navigation and direct visits to `/login`, `/register` and `/account`. The status component uses `src/health.ts`. Under `src/accounts/`, `api.ts` handles account requests and response validation, `useSession.ts` owns the session lifecycle, and the form and account components own presentation.
+- **Frontend.** Vite builds static React/TypeScript assets. Nginx serves them and forwards same-origin `/api/` requests to the backend using Compose DNS. This keeps database credentials and Docker hostnames out of the browser. React Router handles client routes, including direct visits to account, job and application pages. The status component uses `src/health.ts`. Under `src/accounts/`, `api.ts` handles account requests and response validation, `useSession.ts` owns the session lifecycle, and the form and account components own presentation.
 - **Presentation.** A single responsive column, fluid spacing, system fonts and plain CSS keep the connection result readable on small screens. The status is conveyed in text and announced through a live region. The native retry button has a visible keyboard focus style. The page shows checking, connected and unavailable states.
 
 | Business package | Public interface | Data ownership |
@@ -109,7 +109,7 @@ The application form lives on `/jobs/:id`. Successful submission opens `/me/appl
 
 ## Checks that run without services
 
-Run each block from the repository root. Host checks use Python 3.12 and Node.js 22.12 or newer with npm. Compose supplies the toolchains for image builds.
+Run each block from the repository root. Host checks use Python 3.12 and Node.js 22.12+ (22.x) or 24+ with npm. Compose supplies the toolchains for image builds.
 
 ```sh
 docker compose --env-file .env.example config --quiet
@@ -124,7 +124,7 @@ python3.12 -m venv .venv
 .venv/bin/ruff check .
 .venv/bin/ruff format --check .
 .venv/bin/python -m compileall -q main.py identity jobs applications shared tests
-.venv/bin/python -m pytest -q
+JOBBOARD_TEST_POSTGRES=0 JOBBOARD_TEST_COMPOSE=0 .venv/bin/python -m pytest -q -rs
 ```
 
 ```sh
@@ -134,64 +134,38 @@ npm test
 npm run build
 ```
 
-Backend tests call the ASGI app in process, substituting the health connection or the identity repository boundary. They exercise real request validation, password hashing and verification, bearer generation and role checks. Guard tests use test-only operations for each role. Frontend component tests use Vitest, React Testing Library and jsdom with simulated API responses to exercise both role flows, form constraints, errors, reload, logout, protected navigation and connection status. The build runs strict TypeScript checking before bundling.
+The backend suite exercises the FastAPI app in process with test doubles at the database or repository boundary. It also checks imports between business modules. The frontend suite runs React workflows in jsdom with simulated HTTP responses. The build performs strict TypeScript checking before Vite bundles the site. Four external runtime tests are skipped by default.
 
-## External runtime smoke test
+## Integrated functional evaluation
 
-Use the example ports below or substitute the values configured in `.env`.
+For the scenario-by-scenario results, test fixtures and repeatable browser procedure, see the [M5 evaluation record](docs/evaluation-m5.md).
 
-1. Start the stack using the startup command above. Verify all three services are healthy. Request `/api/health` on both published ports and expect HTTP 200 and the same JSON. Open the home page and verify **Connected**.
-2. Run `docker compose stop db` while the backend stays up. Request the direct endpoint and expect HTTP 503. On the home page, activate **Check again** and verify **Service unavailable**. Run `docker compose up -d --wait db`. Repeat both checks and expect HTTP 200 and **Connected**.
-3. Record the PostgreSQL cluster identifier with the command below. Run `docker compose down`, then `docker compose up -d --wait` in the same project. Repeat the command and verify the identifier is identical and the frontend check succeeds.
+### External Compose regression
 
-   ```sh
-   docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT system_identifier FROM pg_control_system()"'
-   ```
+From the repository root, after installing the backend test dependencies, the external runner can execute:
 
-4. At **320, 375, 768 and 1280 CSS pixels**, verify the title, status and button fit without horizontal scrolling or overlap. Tab to **Check again**, confirm the focus ring is visible and activate it with the keyboard. Verify loading prevents repeated submissions, the accessible status updates and each result is understandable without color.
+```sh
+cd backend
+JOBBOARD_TEST_COMPOSE=1 .venv/bin/python -m pytest -q tests/test_compose_workflow.py
+```
 
-5. Open **Register**. At the four viewport widths above, verify that each role, label, hint, input, message and button remains visible without horizontal overflow. Complete the form using the keyboard. An empty role, malformed email or short password must prevent registration. Register a Candidate, then try the same address with different casing and expect a duplicate message. Repeat successful registration for an Employer with another address.
-6. On **Log in**, submit an incorrect password, correct it and log in. Check that **My account** displays only that user's email and role. Refresh and verify the account is restored. Log out, use Back, and directly revisit `/account`. Login must be required each time. Repeat for the other role. Verify the form and status announcements and keyboard focus throughout.
-7. For API verification, use a test account to compare the three responses with the table above. Retain its token privately, log out in the UI and verify `/me` still accepts the same bearer before expiry. Verify missing and expired bearers return 401. Recreate the containers with the volume retained and log in again.
+This opt-in test builds and starts the documented Compose services in a unique project, with a fresh named volume, temporary database password and automatically allocated loopback ports. It exercises the API through the frontend proxy, restarts the backend, stops and restores the database, and recreates the containers with the volume retained. It removes its disposable project and volume at teardown. The browser smoke procedure uses a separate stack started with the README startup commands.
 
-The external runner can additionally run the opt-in PostgreSQL contract test from `backend/` with the dev dependencies installed and libpq environment variables pointing to its disposable database. Run `JOBBOARD_TEST_POSTGRES=1 .venv/bin/python -m pytest -q tests/test_accounts_postgres.py`. It applies the schema twice, races registrations differing only in case, retrieves the authenticated user and moves that token's expiry into the past. It cleans up the generated account.
+### External PostgreSQL contract tests
 
-## M2 verification status
+These three opt-in tests exercise concurrent case-insensitive registration, token expiry, search ordering with tied timestamps, foreign keys, duplicate submissions, locking and retention after closure. From `backend/`, run the following against a **disposable PostgreSQL 17 database**. Set `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER` and `PGPASSWORD` for a role allowed to initialize the schema.
 
-The sandbox suite passed backend lint, formatting, compilation and 20 backend tests, including the M1 health regressions. All 11 frontend tests passed, including the M1 status checks. TypeScript, the Vite production build and static Compose validation passed. Account forms use native labelled controls, a role fieldset, keyboard focus styles, text feedback and wrapping layouts. Frontend tests exercised their validation, submission and session states.
+```sh
+JOBBOARD_TEST_POSTGRES=1 .venv/bin/python -m pytest -q tests/test_*_postgres.py
+```
 
-**Deferred to external evaluation** — the PostgreSQL contract test, image builds, live startup and persistence, end-to-end account and health workflows, and browser layout and accessibility checks at the four specified widths.
+To use an already started disposable Compose stack with its private database port, run this equivalent command from the repository root. The temporary backend container inherits the stack’s database settings and installs test tools in its own temporary directory.
 
-## M3 verification
-
-Run the sandbox check commands above. Backend coverage includes required fields, length and enum checks, partial updates, the employer role guard, ownership in the SQL write predicate, private reads, public visibility, combined filter SQL and pagination metadata. Component tests exercise public search, page navigation, details and restoration of filters, form validation, publication, editing, closure, role restrictions and failed requests.
-
-For the external runner, from `backend/` with the dev dependencies and libpq environment pointing to its disposable PostgreSQL database, run `JOBBOARD_TEST_POSTGRES=1 .venv/bin/python -m pytest -q tests/test_jobs_postgres.py`. The test initializes both modules, repeats jobs initialization, registers two employers and a candidate, and exercises the HTTP contract against persisted data. It forces identical creation times for pagination checks and cleans up its own records.
-
-### External smoke test for job postings
-
-1. Start the stack on a retained M2 volume and log in with an existing employer account. Under **My postings**, publish two jobs. Edit one title, reload and confirm the change. Verify the dashboard shows only that employer’s postings.
-2. As a guest, open **Find jobs**, combine mixed-case title/company and location searches with mode and type, and inspect the complete description. Use a search with no matches, then clear the filters. With more than ten matching jobs, follow **Next**, open a detail page and return to the same results. Check newest-first order.
-3. Log in as a candidate and visit the new-job URL directly. Expect an employer-access message. For the API, verify guest and candidate writes return 401 and 403 respectively. As the second employer, verify that reading the private edit resource or patching the first employer’s job returns 403. A nonexistent job should return 404.
-4. Close a posting from its edit form. Confirm the dashboard retains its Closed status, the public listing excludes it, and its public detail URL returns 404. Recreate the containers with the volume retained and check both employers’ lists again.
-5. Repeat representative searches and edits at **320, 375, 768 and 1280 CSS pixels**. Check keyboard navigation, focus, form labels, validation feedback, loading and retry states, long titles, multiline descriptions, and page-level overflow.
-
-The final sandbox run passed 61 backend tests and 16 frontend tests, including the M1 and M2 regressions. Backend lint, format, compilation, dependency checks, TypeScript, the frontend production build and static Compose validation passed. **Deferred to external evaluation** covers both opt-in PostgreSQL tests, live Compose startup and persistence, end-to-end workflows, and browser layout and accessibility checks.
-
-## M4 verification
-
-The sandbox suite uses the FastAPI app in process and React components in jsdom. Application tests check validation and role enforcement, shared transaction use, ownership before review, candidate-scoped pagination, batch enrichment, submission conflicts, and review of closed postings. Frontend tests exercise return-to-job login, form validation, submission, tracking across pages, employer review, failed saves and rejected sessions. The full suite includes the earlier health, account and job regressions.
-
-### External smoke test for applications
-
-1. Start the stack on a retained M3 volume. Publish a job with one employer. As a guest, open the detail page and use **Log in to apply** with a candidate account. Verify login returns to that job.
-2. Submit a short letter and an invalid résumé URL, then correct the inputs. Verify success leads to **My applications** with the correct title, date and Submitted status. Repeat the submission and expect a duplicate message. A second candidate’s dashboard should be empty.
-3. As the owning employer, choose **View applicants**. Verify the email, complete letter and résumé link. Change the status to Reviewed, save, and revisit the candidate dashboard. A different employer must receive 403 when reading the applicant list or patching the status. A candidate must receive 403 for a status patch.
-4. Close the job. Verify a new candidate submission via the API returns 409. Both dashboards should still show the original application. Restart the backend, then recreate the stack with its volume retained. Verify the existing account, job, letter and status remain available.
-5. Exercise the form, tracking dashboard and applicant cards at **320, 375, 768 and 1280 CSS pixels** with keyboard and assistive technology. Check focus, labels, live feedback, long email addresses and multiline letters. Use enough records for two pages and verify navigation. Log out and directly revisit each protected route.
-
-The external runner can run `JOBBOARD_TEST_POSTGRES=1 .venv/bin/python -m pytest -q tests/test_applications_postgres.py` from `backend/` with the dev dependencies and libpq environment pointing to its disposable database. This test repeats schema initialization, checks the submission row lock, races two identical submissions, exercises both foreign keys, verifies isolation between accounts and reviews the retained application after closure. It cleans up the generated records.
-
-**Sandbox results.** Backend and frontend dependency installation, backend lint, formatting and compilation, strict TypeScript checking, the production build and static Compose validation passed. The full suite passed 109 backend tests and 24 frontend tests. The build reported the existing non-fatal React Router directive warnings.
-
-**Deferred to external evaluation** — the three opt-in PostgreSQL contract tests, live Compose upgrade and persistence, end-to-end workflows, and browser layout and accessibility checks. The component suite checks labelled controls, text status, errors, empty states and pending actions. Rendered contrast, focus behavior, layout at the four viewport widths, and screen-reader announcements require the external checks.
+```sh
+docker compose run --rm --no-deps -T \
+  -v "$PWD/backend:/source:ro" -w /source backend sh -ec '
+    python -m venv /tmp/checks
+    /tmp/checks/bin/python -m pip install -r requirements-dev.txt
+    JOBBOARD_TEST_POSTGRES=1 /tmp/checks/bin/python -m pytest -p no:cacheprovider -q tests/test_*_postgres.py
+  '
+```

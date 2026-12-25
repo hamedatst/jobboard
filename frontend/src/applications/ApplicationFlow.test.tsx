@@ -153,3 +153,23 @@ it('offers a path to public jobs when the candidate has no applications', async 
   await screen.findByText('You haven’t submitted any applications yet.');
   expect(within(screen.getByRole('main')).getByRole('link', { name: 'Find jobs' }).getAttribute('href')).toBe('/jobs');
 });
+
+it('retries tracking with the same candidate session after temporary service unavailability', async () => {
+  const tracking = vi.fn()
+    .mockResolvedValueOnce(Response.json({ detail: 'Service temporarily unavailable.' }, { status: 503 }))
+    .mockResolvedValueOnce(page([{ ...entry, status: 'Reviewed', job_title: job.title }]));
+  vi.stubGlobal('fetch', vi.fn(async (path: string, init: RequestInit) => {
+    if (path === '/api/auth/me') return account('Candidate');
+    expect(path).toBe('/api/me/applications?');
+    expect(new Headers(init.headers).get('Authorization')).toBe('Bearer valid');
+    return tracking();
+  }));
+
+  open('/me/applications', 'Candidate');
+  await screen.findByRole('alert');
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await screen.findByRole('heading', { name: job.title });
+  expect(screen.getByText('Reviewed')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(tracking).toHaveBeenCalledTimes(2);
+});
