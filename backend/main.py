@@ -6,10 +6,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from identity.api import router as identity_router
+from jobs.api import router as jobs_router
 from shared.database import database_available
 
 app = FastAPI(title="JobBoard")
 app.include_router(identity_router)
+app.include_router(jobs_router)
 
 
 @app.exception_handler(RequestValidationError)

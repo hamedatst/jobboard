@@ -1,6 +1,6 @@
 # JobBoard
 
-JobBoard runs a React/TypeScript frontend, a single FastAPI backend and PostgreSQL. The home page checks service connectivity. Guests can register as a Candidate or Employer, log in, view their account and log out. Job and application workflows belong to later milestones. See the [SRS](docs/SRS.md) and [modular monolith specification](docs/architecture-modular-monolith.md).
+JobBoard runs a React/TypeScript frontend, a single FastAPI backend and PostgreSQL. The home page checks service connectivity. Guests can register as a Candidate or Employer, log in, view their account and log out. Choose **Find jobs** to browse published postings. Employers can create, edit and close postings from **My postings**. Application workflows belong to the next milestone. See the [SRS](docs/SRS.md) and [modular monolith specification](docs/architecture-modular-monolith.md).
 
 ## Configure and start
 
@@ -33,7 +33,7 @@ The startup command builds both application images, initializes PostgreSQL on fi
 
 The official PostgreSQL 17 image initializes the role and database in an empty `postgres_data` named volume. Compose mounts the volume at `/var/lib/postgresql/data`. The backend connects to `db:5432` on the Compose network using libpq environment variables. Only the two HTTP services publish host ports.
 
-The PostgreSQL image initializes the cluster once per empty volume. On each backend container start, `python -m identity.initialize` applies `backend/identity/schema.sql` before Uvicorn starts. The additive DDL runs in one transaction under a transaction-scoped advisory lock and can be repeated. It creates the identity-owned `users` and `access_tokens` tables and indexes on fresh databases and retained M1 volumes. Upgrading from M1 uses the same `docker compose up --build -d --wait` command. No reset or seed data is required. Reuse the same Compose project name and database settings on subsequent starts. Changing the environment file alone cannot rename the existing database or rotate an initialized role’s password.
+The PostgreSQL image initializes the cluster once per empty volume. On each backend container start, `python -m identity.initialize` applies the identity schema, then `python -m jobs.initialize` applies `backend/jobs/schema.sql` before Uvicorn starts. Each initializer runs additive DDL in a transaction under a transaction-scoped advisory lock and can be repeated. The jobs table references the identity-owned users table through its employer foreign key. Upgrading from M1 or M2 uses the same `docker compose up --build -d --wait` command. No reset or seed data is required. Reuse the same Compose project name and database settings on subsequent starts. Changing the environment file alone cannot rename the existing database or rotate an initialized role’s password.
 
 ```sh
 docker compose down
@@ -44,7 +44,7 @@ These commands retain the data volume. For a deliberate clean initialization of 
 
 ## Structure and decisions
 
-- **Backend.** Uvicorn runs one FastAPI process from `backend/main.py`, the composition root. Each business area has a top-level package and reserves `public.py` for operations callable by other modules. The composition root mounts the identity router. Identity separates its HTTP schemas and routes (`api.py`), account operations (`service.py`), authorization dependencies (`access.py`) and PostgreSQL queries (`repository.py`). Job and application modules currently have no inter-module dependencies.
+- **Backend.** Uvicorn runs one FastAPI process from `backend/main.py`, the composition root. Each business area has a top-level package and reserves `public.py` for operations callable by other modules. The composition root mounts the identity and jobs routers. Identity separates its HTTP schemas and routes (`api.py`), account operations (`service.py`), authorization dependencies (`access.py`) and PostgreSQL queries (`repository.py`). Jobs imports the authenticated user and employer role guard from `identity.public`. The applications package has no dependencies.
 - **Health.** The composition root answers `GET /api/health`. The shared database probe opens a fresh psycopg connection, executes `SELECT 1` and closes it. A healthy request returns HTTP 200 with `{"status":"ok"}`. A connection failure, query error or timeout returns HTTP 503 with `{"status":"unavailable"}`. Each request retries independently, including after a database restart.
 - **Frontend.** Vite builds static React/TypeScript assets. Nginx serves them and forwards same-origin `/api/` requests to the backend using Compose DNS. This keeps database credentials and Docker hostnames out of the browser. React Router handles navigation and direct visits to `/login`, `/register` and `/account`. The status component uses `src/health.ts`. Under `src/accounts/`, `api.ts` handles account requests and response validation, `useSession.ts` owns the session lifecycle, and the form and account components own presentation.
 - **Presentation.** A single responsive column, fluid spacing, system fonts and plain CSS keep the connection result readable on small screens. The status is conveyed in text and announced through a live region. The native retry button has a visible keyboard focus style. The page shows checking, connected and unavailable states.
@@ -52,7 +52,7 @@ These commands retain the data volume. For a deliberate clean initialization of 
 | Business package | Public interface | Data ownership |
 | --- | --- | --- |
 | `identity` | `backend/identity/public.py` | Users and access tokens |
-| `jobs` | `backend/jobs/public.py` | Jobs (future) |
+| `jobs` | `backend/jobs/public.py` | Jobs |
 | `applications` | `backend/applications/public.py` | Applications (future) |
 
 Identity exports `User` (immutable id, email and role), `Role`, the FastAPI dependency `current_user`, and the dependency factory `require_role(Role.EMPLOYER)` or `require_role(Role.CANDIDATE)`. Modules that own future protected operations can import these through `identity.public` and enforce ownership against their own data. A missing or invalid bearer yields 401, and an authenticated role mismatch yields 403.
@@ -70,6 +70,25 @@ Registration validates email syntax locally, normalizes and lowercases the addre
 At login, identity generates an opaque bearer with 32 bytes of cryptographically secure randomness. PostgreSQL stores its SHA-256 digest, user reference and absolute expiry. Every authenticated request checks the digest and expiry and reads the current role in PostgreSQL. The token lasts **one hour from login**, with no refresh or sliding expiry. Subsequent successful logins prune expired entries. Existing tokens survive backend restarts while the database volume is retained. The approach requires only the existing PostgreSQL credentials.
 
 In the frontend, registration leads to login with the email prefilled. Successful login opens **My account**. Only the bearer and expiry are kept in tab-scoped `sessionStorage`. Reloading revalidates the token with `/me` before showing account details. A temporary service failure offers retry. Expiry or a 401 clears the session. **Log out** immediately clears the token and in-memory identity and returns to login. Visiting `/account` again, including via browser history, requires authentication. Logout is client-side, so a previously copied bearer is still accepted by the API until it expires.
+
+## Job postings and search
+
+| Request | Access and result |
+| --- | --- |
+| `GET /api/jobs` | Public, paginated published postings |
+| `GET /api/jobs/{id}` | Public details including the full description. Closed and missing jobs return 404. |
+| `POST /api/jobs` | Employer only. Creates a published job and returns it with HTTP 201. |
+| `PATCH /api/jobs/{id}` | Owner only. Accepts one or more editable fields and returns the updated job with HTTP 200. |
+| `GET /api/employer/jobs` | Employer only. Lists that employer’s published and closed jobs, paginated. |
+| `GET /api/employer/jobs/{id}` | Owner only. Loads the edit form directly, including for a closed job. |
+
+Create a job with `title` (3–120 characters), `company_name` (2–100), `description` (30–5,000), `location` (2–100), `work_mode` (Remote, Hybrid or On-site) and `employment_type` (Full-time, Part-time or Internship). Text lengths apply after trimming surrounding whitespace. PostgreSQL supplies the id, timestamps and initial Published status. The authenticated employer supplies ownership through the bearer. Updates accept the same descriptive fields and `status` (Published or Closed). Only supplied fields are updated. The write predicate includes the authenticated owner's id. Closing updates the existing row and preserves its id.
+
+For example, `GET /api/jobs?q=design&location=fer&work_mode=Hybrid&employment_type=Full-time&page=1&page_size=10` combines all four filters. The query matches a substring of the title or company. Location is also a case-insensitive substring match. Percent and underscore are ordinary search characters. Mode and type use exact enum values. Both lists default to page 1 with 10 jobs per page, and return `items`, `page`, `page_size` and `total`. Results use descending creation time with descending id as a tie-breaker. The count and page read one PostgreSQL snapshot. A page beyond the last result has an empty list and the matching total.
+
+The jobs module owns its HTTP routes, validated input and response types, visibility and ownership checks, and SQL. Its public interface exports the `Job` response type and the in-process `published_job(job_id)` lookup. The module reads and writes only the jobs table.
+
+The public pages are `/jobs` and `/jobs/:id`. Search and pagination state live in the URL so detail navigation, reload and browser Back preserve the search. Employers use `/employer/jobs`, `/employer/jobs/new` and `/employer/jobs/:id/edit`. To close a job, choose **Edit or close posting**, set **Posting status** to **Closed** and save. These pages reuse the M2 session and form styles. Search filters wrap into fewer columns on narrow screens. Cards show text labels for work mode, type and status. Read requests cancel on navigation, and failed requests provide retry or a way back. M3 adds no dependencies.
 
 ## Checks that run without services
 
@@ -124,4 +143,20 @@ The external runner can additionally run the opt-in PostgreSQL contract test fro
 
 The sandbox suite passed backend lint, formatting, compilation and 20 backend tests, including the M1 health regressions. All 11 frontend tests passed, including the M1 status checks. TypeScript, the Vite production build and static Compose validation passed. Account forms use native labelled controls, a role fieldset, keyboard focus styles, text feedback and wrapping layouts. Frontend tests exercised their validation, submission and session states.
 
-**Deferred to external evaluation** — the PostgreSQL contract test, image builds, live startup and persistence, end-to-end account and health workflows, and browser layout and accessibility checks at the four specified widths. Job ownership and application permissions will be exercised when their owning modules implement those operations.
+**Deferred to external evaluation** — the PostgreSQL contract test, image builds, live startup and persistence, end-to-end account and health workflows, and browser layout and accessibility checks at the four specified widths. Application permissions will be exercised when their owning module implements those operations.
+
+## M3 verification
+
+Run the sandbox check commands above. Backend coverage includes required fields, length and enum checks, partial updates, the employer role guard, ownership in the SQL write predicate, private reads, public visibility, combined filter SQL and pagination metadata. Component tests exercise public search, page navigation, details and restoration of filters, form validation, publication, editing, closure, role restrictions and failed requests.
+
+For the external runner, from `backend/` with the dev dependencies and libpq environment pointing to its disposable PostgreSQL database, run `JOBBOARD_TEST_POSTGRES=1 .venv/bin/python -m pytest -q tests/test_jobs_postgres.py`. The test initializes both modules, repeats jobs initialization, registers two employers and a candidate, and exercises the HTTP contract against persisted data. It forces identical creation times for pagination checks and cleans up its own records.
+
+### External smoke test for job postings
+
+1. Start the stack on a retained M2 volume and log in with an existing employer account. Under **My postings**, publish two jobs. Edit one title, reload and confirm the change. Verify the dashboard shows only that employer’s postings.
+2. As a guest, open **Find jobs**, combine mixed-case title/company and location searches with mode and type, and inspect the complete description. Use a search with no matches, then clear the filters. With more than ten matching jobs, follow **Next**, open a detail page and return to the same results. Check newest-first order.
+3. Log in as a candidate and visit the new-job URL directly. Expect an employer-access message. For the API, verify guest and candidate writes return 401 and 403 respectively. As the second employer, verify that reading the private edit resource or patching the first employer’s job returns 403. A nonexistent job should return 404.
+4. Close a posting from its edit form. Confirm the dashboard retains its Closed status, the public listing excludes it, and its public detail URL returns 404. Recreate the containers with the volume retained and check both employers’ lists again.
+5. Repeat representative searches and edits at **320, 375, 768 and 1280 CSS pixels**. Check keyboard navigation, focus, form labels, validation feedback, loading and retry states, long titles, multiline descriptions, and page-level overflow.
+
+The final sandbox run passed 61 backend tests and 16 frontend tests, including the M1 and M2 regressions. Backend lint, format, compilation, dependency checks, TypeScript, the frontend production build and static Compose validation passed. **Deferred to external evaluation** covers both opt-in PostgreSQL tests, live Compose startup and persistence, end-to-end workflows, and browser layout and accessibility checks. Application submission and tracking belong to a later milestone.

@@ -1,3 +1,6 @@
-"""Public operations of the jobs module. M1 exports no business operations."""
+"""Published postings available to other modules through in-process calls."""
 
-__all__ = ()
+from .service import published_job
+from .types import Job
+
+__all__ = ("Job", "published_job")
