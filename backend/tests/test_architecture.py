@@ -56,7 +56,8 @@ def test_public_interfaces_do_not_expose_persistence_models_or_sqlalchemy() -> N
     for module_name in BUSINESS_MODULES:
         public_file = BACKEND_ROOT / module_name / "public.py"
         for imported in _extract_imported_modules(public_file):
-            if imported.startswith("sqlalchemy") or ".data" in imported:
+            segments = imported.split(".")
+            if imported.startswith("sqlalchemy") or "data" in segments:
                 violations.append(f"{module_name}/public.py illegally imports {imported}")
 
     assert not violations, "Public interface leakage:\n" + "\n".join(violations)

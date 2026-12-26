@@ -1,8 +1,17 @@
-import { NavLink } from "react-router-dom";
+import { NavLink, useNavigate } from "react-router-dom";
 
+import { useAuth } from "../../hooks/useAuth";
 import styles from "./Header.module.css";
 
 export function Header() {
+  const { user, isAuthenticated, logout } = useAuth();
+  const navigate = useNavigate();
+
+  function handleLogout() {
+    logout();
+    navigate("/login", { replace: true, state: { loggedOut: true } });
+  }
+
   return (
     <header className={styles.header}>
       <div className={styles.inner}>
@@ -26,6 +35,57 @@ export function Header() {
                 Overview
               </NavLink>
             </li>
+
+            {isAuthenticated && user ? (
+              <>
+                <li>
+                  <NavLink
+                    to="/account"
+                    className={({ isActive }) =>
+                      isActive ? `${styles.navLink} ${styles.navLinkActive}` : styles.navLink
+                    }
+                  >
+                    Account
+                  </NavLink>
+                </li>
+                <li>
+                  <span className={styles.userChip} title={`${user.email} (${user.role})`}>
+                    <span className={styles.userEmail}>{user.email}</span>
+                    <span>({user.role})</span>
+                  </span>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    className={styles.logoutButton}
+                    onClick={handleLogout}
+                  >
+                    Log out
+                  </button>
+                </li>
+              </>
+            ) : (
+              <>
+                <li>
+                  <NavLink
+                    to="/login"
+                    className={({ isActive }) =>
+                      isActive ? `${styles.navLink} ${styles.navLinkActive}` : styles.navLink
+                    }
+                  >
+                    Log in
+                  </NavLink>
+                </li>
+                <li>
+                  <NavLink
+                    to="/register"
+                    className={`${styles.navLink} ${styles.navLinkPrimary}`}
+                  >
+                    Register
+                  </NavLink>
+                </li>
+              </>
+            )}
           </ul>
         </nav>
       </div>

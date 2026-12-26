@@ -54,7 +54,11 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(AppError)
     async def handle_app_error(_request: Request, exc: AppError) -> JSONResponse:
+        headers: dict[str, str] | None = None
+        if exc.status_code == status.HTTP_401_UNAUTHORIZED:
+            headers = {"WWW-Authenticate": "Bearer"}
         return JSONResponse(
             status_code=exc.status_code,
             content={"detail": exc.message, "code": exc.code},
+            headers=headers,
         )

@@ -81,13 +81,34 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
 }
 
 function extractSafeErrorDetail(payload: unknown, status: number): string {
-  if (
-    payload !== null &&
-    typeof payload === "object" &&
-    "detail" in payload &&
-    typeof (payload as { detail: unknown }).detail === "string"
-  ) {
-    return (payload as { detail: string }).detail;
+  if (payload !== null && typeof payload === "object" && "detail" in payload) {
+    const detail = (payload as { detail: unknown }).detail;
+    if (typeof detail === "string" && detail.trim().length > 0) {
+      return detail;
+    }
+    if (Array.isArray(detail) && detail.length > 0) {
+      const first = detail[0];
+      if (
+        first !== null &&
+        typeof first === "object" &&
+        "msg" in first &&
+        typeof (first as { msg: unknown }).msg === "string"
+      ) {
+        return (first as { msg: string }).msg;
+      }
+    }
+  }
+  if (status === 401) {
+    return "Authentication failed. Please check your credentials and try again.";
+  }
+  if (status === 403) {
+    return "You do not have permission to perform this action.";
+  }
+  if (status === 409) {
+    return "This request conflicts with an existing record.";
+  }
+  if (status === 422) {
+    return "Please check the highlighted form inputs and try again.";
   }
   if (status === 503) {
     return "The backend service or database is temporarily unavailable.";

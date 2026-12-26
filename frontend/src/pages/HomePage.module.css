@@ -34,7 +34,56 @@
   font-size: 1.0625rem;
   color: var(--color-text-secondary);
   max-width: 44rem;
-  margin-bottom: 0;
+  margin-bottom: var(--space-5);
+}
+
+.heroActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.heroLinkPrimary,
+.heroLinkSecondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0.625rem 1.25rem;
+  border-radius: var(--radius-md);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-decoration: none;
+  border: 1px solid transparent;
+}
+
+.heroLinkPrimary {
+  background-color: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.heroLinkPrimary:hover {
+  background-color: var(--color-primary-hover);
+  color: var(--color-on-primary);
+}
+
+.heroLinkSecondary {
+  background-color: var(--color-surface);
+  color: var(--color-text-primary);
+  border-color: var(--color-border);
+}
+
+.heroLinkSecondary:hover {
+  background-color: var(--color-surface-subtle);
+  color: var(--color-text-primary);
+}
+
+.signedInNote {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  margin: 0;
 }
 
 .statusHeader {

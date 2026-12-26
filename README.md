@@ -24,6 +24,7 @@ All backend business functionality runs in one deployable FastAPI application (`
 ### Module Boundaries & Dependencies
 
 - Every business module exposes its explicit public interface at `<module>/public.py` (data types and in-process operations only — never SQLAlchemy ORM models or raw queries).
+  - `identity/public.py` exports `UserRole`, `UserSummary`, `get_user_by_id`, and `get_users_by_ids`.
 - Each business module separates internal responsibilities into `api/`, `service/`, and `data/`.
 - Each table (`users`, `jobs`, `applications`) is read and written exclusively by its owning module. Cross-module database integrity is enforced solely through PostgreSQL foreign keys (`jobs.employer_id -> users.id`, `applications.job_id -> jobs.id`, `applications.candidate_id -> users.id`) and the unique constraint on `applications (job_id, candidate_id)`.
 - Planned acyclic module dependency direction:
@@ -31,6 +32,18 @@ All backend business functionality runs in one deployable FastAPI application (`
   - `jobs` → none (uses `shared.security` for validated principal)
   - `identity` → none
 - Architectural boundaries and acyclicity are automatically enforced by `backend/tests/test_architecture.py`.
+
+## Authentication, Access Tokens & Authorization
+
+- **Password storage:** Passwords are validated to be at least 8 characters and hashed with Argon2id (`argon2-cffi`) inside `identity/service/security.py`. Plaintext passwords and hashes are never returned in API responses.
+- **Case-insensitive email uniqueness:** Registration enforces unique email addresses case-insensitively at both the service layer and PostgreSQL index level (`uq_users_email_lower`). Login matches email addresses case-insensitively.
+- **Access tokens (JWT):** `identity` issues signed HS256 JWT access tokens (`PyJWT`) configured via `JWT_SECRET_KEY`, `JWT_ALGORITHM`, and `ACCESS_TOKEN_EXPIRE_MINUTES` (default: 60 minutes). Each token carries `sub` (user ID), `email`, `role`, `iat`, and `exp`.
+- **Token validation & authorization:** Protected endpoints accept `Authorization: Bearer <access_token>`. `shared/security.py` validates signatures and expiration (`401 Unauthorized` on missing, malformed, invalid, or expired tokens) and provides the generic `require_roles(...)` guard (`403 Forbidden` when an authenticated user lacks the required role). Business modules enforce role and ownership rules for their own data.
+- **Endpoints:**
+  - `POST /api/auth/register` — Creates a `Candidate` or `Employer` account (`201 Created`, `409 Conflict` on duplicate email, `422` on invalid input).
+  - `POST /api/auth/login` — Authenticates credentials and returns `access_token` (`200 OK`, `401 Unauthorized` on invalid credentials).
+  - `GET /api/auth/me` — Returns the authenticated user's `id`, `email`, `role`, and `created_at` (`200 OK`, `401 Unauthorized` if unauthenticated).
+- **Client-side logout:** Logout is handled purely in the frontend by clearing the stored access token (`localStorage`) and in-memory authentication state. Previously issued access tokens remain valid until expiration, and protected frontend pages (such as `/account`) redirect to `/login` after logout.
 
 ## Configuration
 
@@ -169,8 +182,10 @@ npm run build
 
 1. Start the full stack with `docker compose up -d --build`.
 2. Open `http://localhost:3000` in a browser.
-3. Confirm the JobBoard header, navigation, hero section, and **Service status** card render cleanly without console errors.
-4. Confirm the status badge updates to **Operational** with **Backend API: Connected** and **PostgreSQL Database: Connected**.
-5. Click **Refresh status** and verify the health check re-runs and updates the timestamp.
-6. Verify responsive layout without horizontal overflow at widths `320px`, `375px`, `768px`, and `1280px`.
-7. (Optional outage check) Run `docker compose stop db`, click **Refresh status**, confirm an accessible unavailable alert appears, then run `docker compose start db`, click **Refresh status**, and confirm recovery to **Operational**.
+3. Confirm the JobBoard header, navigation, hero section, and **Service status** card render cleanly without console errors, updating to **Operational** (`Backend API: Connected`, `PostgreSQL Database: Connected`).
+4. Click **Register**, attempt invalid submission to verify inline validation, then register a new **Candidate** account and confirm redirection to `/login` with a success notice.
+5. Sign in with the newly registered credentials (verifying invalid credentials display a clear error alert) and confirm redirection to `/account` showing the user's email and role via `GET /api/auth/me`.
+6. Click **Verify session** on `/account` to confirm live `/api/auth/me` verification.
+7. Click **Log out**, verify redirection to `/login` with a sign-out confirmation, then attempt to visit `/account` directly and confirm redirection back to `/login`.
+8. Verify responsive layout without horizontal overflow at widths `320px`, `375px`, `768px`, and `1280px`.
+9. (Optional outage check) Run `docker compose stop db`, click **Refresh status** on `/`, confirm an accessible unavailable alert appears, then run `docker compose start db`, click **Refresh status**, and confirm recovery to **Operational**.

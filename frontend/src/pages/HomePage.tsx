@@ -1,12 +1,16 @@
+import { Link } from "react-router-dom";
+
 import { Alert } from "../components/ui/Alert";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { StatusBadge } from "../components/ui/StatusBadge";
+import { useAuth } from "../hooks/useAuth";
 import { useHealthCheck } from "../hooks/useHealthCheck";
 import styles from "./HomePage.module.css";
 
 export function HomePage() {
   const { status, data, errorMessage, checkedAt, refresh } = useHealthCheck();
+  const { user, isAuthenticated } = useAuth();
 
   const badgeTone =
     status === "healthy" ? "success" : status === "loading" ? "neutral" : "danger";
@@ -28,6 +32,28 @@ export function HomePage() {
           JobBoard provides clear job listings, focused search and filtering, and direct
           application tracking for candidates and employers.
         </p>
+
+        <div className={styles.heroActions}>
+          {isAuthenticated && user ? (
+            <>
+              <Link to="/account" className={styles.heroLinkPrimary}>
+                View my account
+              </Link>
+              <p className={styles.signedInNote}>
+                Signed in as <strong>{user.email}</strong> ({user.role})
+              </p>
+            </>
+          ) : (
+            <>
+              <Link to="/register" className={styles.heroLinkPrimary}>
+                Create an account
+              </Link>
+              <Link to="/login" className={styles.heroLinkSecondary}>
+                Log in
+              </Link>
+            </>
+          )}
+        </div>
       </section>
 
       <Card as="section" ariaLabelledBy="service-status-heading">

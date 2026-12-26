@@ -14,6 +14,9 @@ class Base(DeclarativeBase):
     """Shared SQLAlchemy declarative base for module-owned persistence models."""
 
 
+type DbSession = Session
+
+
 _engine: Engine | None = None
 _session_factory: sessionmaker[Session] | None = None
 
