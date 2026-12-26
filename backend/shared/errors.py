@@ -2,6 +2,9 @@
 
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import InterfaceError, OperationalError
+
+from shared.database import dispose_active_engine
 
 
 class AppError(Exception):
@@ -61,4 +64,16 @@ def register_error_handlers(app: FastAPI) -> None:
             status_code=exc.status_code,
             content={"detail": exc.message, "code": exc.code},
             headers=headers,
+        )
+
+    @app.exception_handler(OperationalError)
+    @app.exception_handler(InterfaceError)
+    async def handle_database_outage(_request: Request, _exc: Exception) -> JSONResponse:
+        dispose_active_engine()
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={
+                "detail": "Database is temporarily unavailable.",
+                "code": "service_unavailable",
+            },
         )

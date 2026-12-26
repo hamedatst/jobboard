@@ -115,3 +115,47 @@ def test_each_table_is_owned_by_its_designated_module() -> None:
     assert User.__tablename__ == "users"
     assert Job.__tablename__ == "jobs"
     assert Application.__tablename__ == "applications"
+
+
+def test_api_layers_do_not_bypass_service_layer_to_access_data_or_sqlalchemy() -> None:
+    violations: list[str] = []
+
+    for module_name in BUSINESS_MODULES:
+        api_dir = BACKEND_ROOT / module_name / "api"
+        for py_file in _iter_python_files(api_dir):
+            for imported in _extract_imported_modules(py_file):
+                segments = imported.split(".")
+                if imported.startswith("sqlalchemy") or "data" in segments:
+                    rel = py_file.relative_to(BACKEND_ROOT)
+                    violations.append(f"{rel} illegally imports {imported}")
+
+    assert not violations, "API-to-data layer violations:\n" + "\n".join(violations)
+
+
+def test_data_layers_never_import_other_business_modules() -> None:
+    violations: list[str] = []
+
+    for module_name in BUSINESS_MODULES:
+        data_dir = BACKEND_ROOT / module_name / "data"
+        other_modules = {m for m in BUSINESS_MODULES if m != module_name}
+        for py_file in _iter_python_files(data_dir):
+            for imported in _extract_imported_modules(py_file):
+                root_pkg = imported.split(".")[0]
+                if root_pkg in other_modules:
+                    rel = py_file.relative_to(BACKEND_ROOT)
+                    violations.append(f"{rel} illegally imports {imported}")
+
+    assert not violations, "Cross-module data-layer coupling:\n" + "\n".join(violations)
+
+
+def test_composition_wires_only_api_routers_and_contains_no_business_layer_imports() -> None:
+    violations: list[str] = []
+
+    for py_file in _iter_python_files(BACKEND_ROOT / "composition"):
+        for imported in _extract_imported_modules(py_file):
+            root_pkg = imported.split(".")[0]
+            if root_pkg in BUSINESS_MODULES and not imported.startswith(f"{root_pkg}.api"):
+                rel = py_file.relative_to(BACKEND_ROOT)
+                violations.append(f"{rel} illegally imports {imported}")
+
+    assert not violations, "Composition root boundary violations:\n" + "\n".join(violations)

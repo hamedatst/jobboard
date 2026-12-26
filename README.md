@@ -194,12 +194,31 @@ npm test
 npm run build
 ```
 
+### Frontend Pages & Routes
+
+| Page | Route | Access |
+| --- | --- | --- |
+| Public job listings and search | `/` (alias `/jobs`) | Public (Guest, Candidate, Employer) |
+| Job details & candidate apply form | `/jobs/:id` | Public (published); owning Employer (closed) |
+| Registration | `/register` | Guest |
+| Login | `/login` | Guest |
+| Account overview & session verification | `/account` | Authenticated (Candidate or Employer) |
+| Candidate applications dashboard | `/me/applications` | Candidate only |
+| Employer job management dashboard | `/employer/jobs` | Employer only |
+| Create job form | `/employer/jobs/new` | Employer only |
+| Edit job form | `/employer/jobs/:id/edit` | Employer (owner only) |
+| Job applicants review list | `/employer/jobs/:id/applicants` | Employer (owner only) |
+
 ### Frontend Design Decisions & Libraries
 
 - **Routing:** `react-router-dom` for client-side SPA routing cleanly backed by Nginx `try_files`.
 - **Styling:** Semantic CSS Custom Property design tokens (`src/styles/tokens.css`), accessible global defaults (`src/styles/global.css`), and scoped CSS Modules (`*.module.css`) to avoid unnecessary runtime overhead and maintain visual consistency across components (UI-01, UI-02, UI-10).
-- **Accessibility:** Semantic landmarks (`header`, `nav`, `main`, `footer`), skip-to-main-content link, visible `:focus-visible` indicators, `aria-live` status updates, and icon+text status indicators so state is never communicated by color alone (UI-07).
-- **API Separation:** Centralized typed fetch client (`src/api/client.ts`) and feature hooks (`src/hooks/useHealthCheck.ts`) separated from presentational UI components (`src/components/ui/`, `src/components/layout/`, `src/pages/`) (UI-08, UI-09).
+- **Accessibility:** Semantic landmarks (`header`, `nav`, `main`, `footer`), skip-to-main-content link, visible `:focus-visible` indicators, `<time dateTime="...">` semantic timestamps, `aria-live` status updates, and icon+text status indicators so state is never communicated by color alone (UI-07).
+- **API Separation:** Centralized typed fetch client (`src/api/client.ts`), domain API modules (`src/api/auth.ts`, `src/api/jobs.ts`, `src/api/applications.ts`, `src/api/health.ts`), and React context/hooks (`src/context/AuthContext.tsx`, `src/hooks/useHealthCheck.ts`) separated from presentational UI components (UI-08, UI-09).
+
+### Out-of-Scope Exclusions (per SRS)
+
+The application intentionally excludes job deletion, résumé file uploads, messaging/notifications, social login, password reset, email verification, payment processing, AI recommendations, maps, admin panels, and analytics dashboards.
 
 ### Repeatable Frontend Smoke-Test Procedure
 

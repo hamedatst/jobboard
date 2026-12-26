@@ -61,6 +61,12 @@ def get_session_factory() -> sessionmaker[Session]:
     return _session_factory
 
 
+def dispose_active_engine() -> None:
+    """Dispose pooled connections on the active engine so the next query reconnects cleanly."""
+    if _engine is not None:
+        _engine.dispose()
+
+
 def reset_database_state() -> None:
     """Dispose the active engine and reset cached database state (used in shutdown/tests)."""
     global _engine, _session_factory
