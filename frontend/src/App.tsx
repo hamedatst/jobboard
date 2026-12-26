@@ -4,7 +4,11 @@ import { ProtectedRoute } from "./components/auth/ProtectedRoute";
 import { AppLayout } from "./components/layout/AppLayout";
 import { AuthProvider } from "./context/AuthContext";
 import { AccountPage } from "./pages/AccountPage";
-import { HomePage } from "./pages/HomePage";
+import { CreateJobPage } from "./pages/CreateJobPage";
+import { EditJobPage } from "./pages/EditJobPage";
+import { EmployerJobsPage } from "./pages/EmployerJobsPage";
+import { JobDetailPage } from "./pages/JobDetailPage";
+import { JobsListPage } from "./pages/JobsListPage";
 import { LoginPage } from "./pages/LoginPage";
 import { RegisterPage } from "./pages/RegisterPage";
 
@@ -13,7 +17,9 @@ export function App() {
     <AuthProvider>
       <AppLayout>
         <Routes>
-          <Route path="/" element={<HomePage />} />
+          <Route path="/" element={<JobsListPage />} />
+          <Route path="/jobs" element={<JobsListPage />} />
+          <Route path="/jobs/:id" element={<JobDetailPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route
@@ -21,6 +27,30 @@ export function App() {
             element={
               <ProtectedRoute>
                 <AccountPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/employer/jobs"
+            element={
+              <ProtectedRoute allowedRoles={["Employer"]}>
+                <EmployerJobsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/employer/jobs/new"
+            element={
+              <ProtectedRoute allowedRoles={["Employer"]}>
+                <CreateJobPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/employer/jobs/:id/edit"
+            element={
+              <ProtectedRoute allowedRoles={["Employer"]}>
+                <EditJobPage />
               </ProtectedRoute>
             }
           />

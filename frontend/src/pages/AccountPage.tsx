@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import { ApiError } from "../api/client";
 import { Alert } from "../components/ui/Alert";
@@ -124,6 +124,11 @@ export function AccountPage() {
         </dl>
 
         <div className={styles.actions}>
+          {isEmployer ? (
+            <Link to="/employer/jobs">Manage my job postings</Link>
+          ) : (
+            <Link to="/">Browse published jobs</Link>
+          )}
           <Button
             variant="secondary"
             onClick={handleRefreshSession}

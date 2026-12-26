@@ -12,15 +12,24 @@ function createJsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-describe("JobBoard M1 startup shell", () => {
+const EMPTY_JOBS_PAGE = { items: [], page: 1, page_size: 10, total: 0 };
+
+describe("JobBoard M1 startup and service status", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
   it("renders accessible landmarks and displays healthy backend/database status", async () => {
-    const fetchMock = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(createJsonResponse({ status: "ok", database: "ok" }, 200));
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "/api/health") {
+        return createJsonResponse({ status: "ok", database: "ok" }, 200);
+      }
+      if (url.startsWith("/api/jobs")) {
+        return createJsonResponse(EMPTY_JOBS_PAGE, 200);
+      }
+      return createJsonResponse({}, 404);
+    });
 
     render(
       <MemoryRouter initialEntries={["/"]}>
@@ -51,12 +60,22 @@ describe("JobBoard M1 startup shell", () => {
 
   it("displays a clear error alert when the database is unavailable and recovers on refresh", async () => {
     const user = userEvent.setup();
-    const fetchMock = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        createJsonResponse({ status: "unhealthy", database: "unavailable" }, 503),
-      )
-      .mockResolvedValueOnce(createJsonResponse({ status: "ok", database: "ok" }, 200));
+    let healthCallCount = 0;
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "/api/health") {
+        healthCallCount += 1;
+        if (healthCallCount === 1) {
+          return createJsonResponse({ status: "unhealthy", database: "unavailable" }, 503);
+        }
+        return createJsonResponse({ status: "ok", database: "ok" }, 200);
+      }
+      if (url.startsWith("/api/jobs")) {
+        return createJsonResponse(EMPTY_JOBS_PAGE, 200);
+      }
+      return createJsonResponse({}, 404);
+    });
 
     render(
       <MemoryRouter initialEntries={["/"]}>
@@ -65,7 +84,9 @@ describe("JobBoard M1 startup shell", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole("alert")).toHaveTextContent(/postgresql database is currently unavailable/i);
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        /postgresql database is currently unavailable/i,
+      );
     });
     expect(screen.getByText("Service unavailable")).toBeInTheDocument();
 
@@ -77,6 +98,6 @@ describe("JobBoard M1 startup shell", () => {
     await waitFor(() => {
       expect(screen.getByText("Operational")).toBeInTheDocument();
     });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(healthCallCount).toBe(2);
   });
 });

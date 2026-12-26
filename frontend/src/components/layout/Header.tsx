@@ -32,12 +32,35 @@ export function Header() {
                   isActive ? `${styles.navLink} ${styles.navLinkActive}` : styles.navLink
                 }
               >
-                Overview
+                Jobs
               </NavLink>
             </li>
 
             {isAuthenticated && user ? (
               <>
+                {user.role === "Employer" && (
+                  <>
+                    <li>
+                      <NavLink
+                        to="/employer/jobs"
+                        end
+                        className={({ isActive }) =>
+                          isActive ? `${styles.navLink} ${styles.navLinkActive}` : styles.navLink
+                        }
+                      >
+                        My Jobs
+                      </NavLink>
+                    </li>
+                    <li>
+                      <NavLink
+                        to="/employer/jobs/new"
+                        className={`${styles.navLink} ${styles.navLinkPrimary}`}
+                      >
+                        Post a Job
+                      </NavLink>
+                    </li>
+                  </>
+                )}
                 <li>
                   <NavLink
                     to="/account"

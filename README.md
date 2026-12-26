@@ -25,13 +25,25 @@ All backend business functionality runs in one deployable FastAPI application (`
 
 - Every business module exposes its explicit public interface at `<module>/public.py` (data types and in-process operations only — never SQLAlchemy ORM models or raw queries).
   - `identity/public.py` exports `UserRole`, `UserSummary`, `get_user_by_id`, and `get_users_by_ids`.
+  - `jobs/public.py` exports `WorkMode`, `EmploymentType`, `JobStatus`, `JobSummary`, `get_job_summary`, and `get_job_summaries_by_ids`.
 - Each business module separates internal responsibilities into `api/`, `service/`, and `data/`.
 - Each table (`users`, `jobs`, `applications`) is read and written exclusively by its owning module. Cross-module database integrity is enforced solely through PostgreSQL foreign keys (`jobs.employer_id -> users.id`, `applications.job_id -> jobs.id`, `applications.candidate_id -> users.id`) and the unique constraint on `applications (job_id, candidate_id)`.
-- Planned acyclic module dependency direction:
+- Acyclic module dependency direction:
   - `applications` → `jobs.public`, `identity.public`
-  - `jobs` → none (uses `shared.security` for validated principal)
+  - `jobs` → `identity.public` (`UserRole` value type only)
   - `identity` → none
 - Architectural boundaries and acyclicity are automatically enforced by `backend/tests/test_architecture.py`.
+
+## Job Postings & Public Search
+
+- **Public endpoints (`jobs` module):**
+  - `GET /api/jobs` — Searches **Published** jobs only, ordered newest first (`created_at DESC, id DESC`), supporting case-insensitive `q` (title or company name), case-insensitive `location`, exact `work_mode` (`Remote`, `Hybrid`, `On-site`), exact `employment_type` (`Full-time`, `Part-time`, `Internship`), and pagination (`page` default `1`, `page_size` default `10`). Invalid filter or pagination values return `422`.
+  - `GET /api/jobs/{id}` — Returns full job details (`200 OK`, `404 Not Found` if missing).
+- **Employer endpoints (`jobs` module, Employer role + ownership enforced):**
+  - `POST /api/jobs` — Publishes a new job with default status `Published` (`201 Created`, `401` unauthenticated, `403` non-employer, `422` validation failure).
+  - `PATCH /api/jobs/{id}` — Updates editable fields or closes/reopens an owned job (`200 OK`, `401` unauthenticated, `403` non-employer or non-owner, `404` missing, `422` invalid input). Closing a job removes it from public search results while retaining it in the employer's dashboard.
+  - `GET /api/employer/jobs` — Lists all jobs owned by the authenticated employer, including closed jobs, with pagination (`200 OK`, `401`/`403` unauthorized).
+  - Job deletion is excluded per SRS.
 
 ## Authentication, Access Tokens & Authorization
 
@@ -182,10 +194,11 @@ npm run build
 
 1. Start the full stack with `docker compose up -d --build`.
 2. Open `http://localhost:3000` in a browser.
-3. Confirm the JobBoard header, navigation, hero section, and **Service status** card render cleanly without console errors, updating to **Operational** (`Backend API: Connected`, `PostgreSQL Database: Connected`).
-4. Click **Register**, attempt invalid submission to verify inline validation, then register a new **Candidate** account and confirm redirection to `/login` with a success notice.
-5. Sign in with the newly registered credentials (verifying invalid credentials display a clear error alert) and confirm redirection to `/account` showing the user's email and role via `GET /api/auth/me`.
-6. Click **Verify session** on `/account` to confirm live `/api/auth/me` verification.
-7. Click **Log out**, verify redirection to `/login` with a sign-out confirmation, then attempt to visit `/account` directly and confirm redirection back to `/login`.
-8. Verify responsive layout without horizontal overflow at widths `320px`, `375px`, `768px`, and `1280px`.
-9. (Optional outage check) Run `docker compose stop db`, click **Refresh status** on `/`, confirm an accessible unavailable alert appears, then run `docker compose start db`, click **Refresh status**, and confirm recovery to **Operational**.
+3. Confirm the JobBoard header, public job search bar, published jobs list, and **Service status** card render cleanly without console errors, updating to **Operational** (`Backend API: Connected`, `PostgreSQL Database: Connected`).
+4. Register an **Employer** account via `/register`, sign in via `/login`, and verify `/account` confirms the authenticated session via `GET /api/auth/me`.
+5. Navigate to **Post a Job** (`/employer/jobs/new`), verify inline validation on empty submission, then publish a valid job posting and confirm it appears in **My Jobs** (`/employer/jobs`) as **Published**.
+6. Return to **Jobs** (`/`), search by title or company name and apply location, work mode, and employment type filters, then open the job details page (`/jobs/:id`) to verify the complete description.
+7. Edit the job from `/employer/jobs/:id/edit` and close it from **My Jobs** (`/employer/jobs`); verify it remains listed as **Closed** in **My Jobs** and no longer appears in public search results on `/`.
+8. Log out, confirm `/account` and `/employer/jobs` redirect to `/login`, then register/sign in as a **Candidate** and confirm `/employer/jobs` displays **Access restricted**.
+9. Verify responsive layout without horizontal overflow at widths `320px`, `375px`, `768px`, and `1280px`.
+10. (Optional outage check) Run `docker compose stop db`, click **Refresh status** on `/`, confirm an accessible unavailable alert appears, then run `docker compose start db`, click **Refresh status**, and confirm recovery to **Operational**.
