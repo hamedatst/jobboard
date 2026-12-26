@@ -131,6 +131,9 @@ describe("M4 application submission, tracking, and employer review", () => {
     });
     expect(screen.getByText(SAMPLE_JOB.title)).toBeInTheDocument();
     expect(screen.getByText("Submitted")).toBeInTheDocument();
+    const candidateTimeEl = document.querySelector("article time");
+    expect(candidateTimeEl).not.toBeNull();
+    expect(candidateTimeEl).toHaveAttribute("datetime", "2026-12-26T11:00:00+00:00");
   });
 
   it("allows an owning employer to review applicants and update application status", async () => {
@@ -200,6 +203,9 @@ describe("M4 application submission, tracking, and employer review", () => {
     await waitFor(() => {
       expect(screen.getByText("candidate@example.test")).toBeInTheDocument();
     });
+    const employerTimeEl = document.querySelector("article time");
+    expect(employerTimeEl).not.toBeNull();
+    expect(employerTimeEl).toHaveAttribute("datetime", "2026-12-26T11:00:00+00:00");
     expect(screen.getByText(VALID_COVER_LETTER)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /open applicant résumé/i })).toHaveAttribute(
       "href",

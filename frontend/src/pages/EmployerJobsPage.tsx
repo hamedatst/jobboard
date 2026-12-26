@@ -180,7 +180,8 @@ export function EmployerJobsPage() {
                     </h2>
                     <p className={styles.jobMeta}>
                       {job.company_name} &middot; {job.location} &middot; {job.work_mode} &middot;{" "}
-                      {job.employment_type} &middot; Created {formatDate(job.created_at)}
+                      {job.employment_type} &middot; Created{" "}
+                      <time dateTime={job.created_at}>{formatDate(job.created_at)}</time>
                     </p>
                   </div>
                   <StatusBadge

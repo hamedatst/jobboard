@@ -140,7 +140,12 @@ export function CandidateApplicationsPage() {
                 <div className={styles.itemHeader}>
                   <div className={styles.jobInfo}>
                     <h2 className={styles.jobTitle}>{application.job_title}</h2>
-                    <p className={styles.date}>Submitted {formatDate(application.created_at)}</p>
+                    <p className={styles.date}>
+                      Submitted on{" "}
+                      <time dateTime={application.created_at}>
+                        {formatDate(application.created_at)}
+                      </time>
+                    </p>
                   </div>
                   <StatusBadge
                     tone={statusBadgeTone(application.status)}

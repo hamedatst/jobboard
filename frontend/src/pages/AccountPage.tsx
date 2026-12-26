@@ -119,7 +119,13 @@ export function AccountPage() {
           </div>
           <div className={styles.detailBox}>
             <dt className={styles.detailLabel}>Member since</dt>
-            <dd className={styles.detailValue}>{formatAccountDate(user.created_at)}</dd>
+            <dd className={styles.detailValue}>
+              {user.created_at ? (
+                <time dateTime={user.created_at}>{formatAccountDate(user.created_at)}</time>
+              ) : (
+                formatAccountDate(user.created_at)
+              )}
+            </dd>
           </div>
         </dl>
 

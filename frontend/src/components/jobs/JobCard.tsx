@@ -51,7 +51,9 @@ export function JobCard({ job }: JobCardProps) {
       <p className={styles.excerpt}>{summarizeDescription(job.description)}</p>
 
       <div className={styles.footerRow}>
-        <p className={styles.postedDate}>Posted {formatDate(job.created_at)}</p>
+        <p className={styles.postedDate}>
+          Posted <time dateTime={job.created_at}>{formatDate(job.created_at)}</time>
+        </p>
         <Link to={`/jobs/${job.id}`} className={styles.detailsLink}>
           View details
         </Link>

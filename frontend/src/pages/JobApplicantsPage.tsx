@@ -233,7 +233,10 @@ export function JobApplicantsPage() {
                     <div className={styles.applicantInfo}>
                       <h2 className={styles.applicantEmail}>{application.candidate_email}</h2>
                       <p className={styles.submittedDate}>
-                        Submitted {formatDate(application.created_at)}
+                        Submitted on{" "}
+                        <time dateTime={application.created_at}>
+                          {formatDate(application.created_at)}
+                        </time>
                       </p>
                     </div>
                     <StatusBadge
