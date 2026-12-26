@@ -76,6 +76,20 @@ def get_current_principal(
     return decode_access_token(token, settings=settings)
 
 
+def get_optional_principal(
+    settings: Annotated[Settings, Depends(get_settings)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> AuthenticatedPrincipal | None:
+    """Return the authenticated principal when a valid bearer token is supplied, else None."""
+    if not authorization:
+        return None
+    try:
+        token = extract_bearer_token(authorization)
+        return decode_access_token(token, settings=settings)
+    except UnauthorizedError:
+        return None
+
+
 def require_roles(
     *allowed_roles: str,
 ) -> Callable[[AuthenticatedPrincipal], AuthenticatedPrincipal]:

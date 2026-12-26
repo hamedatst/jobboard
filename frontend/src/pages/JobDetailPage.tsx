@@ -24,7 +24,7 @@ function formatDateTime(iso: string): string {
 
 export function JobDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const { user } = useAuth();
+  const { user, token } = useAuth();
 
   const [job, setJob] = useState<Job | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -43,7 +43,7 @@ export function JobDetailPage() {
     setNotFound(false);
     setErrorMessage(null);
 
-    void fetchJobById(id, controller.signal)
+    void fetchJobById(id, controller.signal, token)
       .then((fetched) => {
         if (!controller.signal.aborted) {
           setJob(fetched);
@@ -68,7 +68,7 @@ export function JobDetailPage() {
       });
 
     return () => controller.abort();
-  }, [id]);
+  }, [id, token]);
 
   const isOwner = Boolean(job && user && user.role === "Employer" && user.id === job.employer_id);
 

@@ -32,7 +32,7 @@ export function EditJobPage() {
     setIsLoading(true);
     setLoadError(null);
 
-    void fetchJobById(id, controller.signal)
+    void fetchJobById(id, controller.signal, token)
       .then((fetched) => {
         if (!controller.signal.aborted) {
           setJob(fetched);
@@ -55,7 +55,7 @@ export function EditJobPage() {
       });
 
     return () => controller.abort();
-  }, [id]);
+  }, [id, token]);
 
   async function handleSubmit(values: JobFormValues) {
     if (!token || !id) {

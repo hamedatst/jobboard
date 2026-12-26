@@ -137,11 +137,28 @@ def test_employer_can_create_edit_close_and_list_own_jobs(client: TestClient) ->
     assert updated["work_mode"] == "Hybrid"
     assert updated["status"] == "Closed"
 
-    # Closed job is excluded from public search
+    # Closed job is excluded from public search and returns 404 on public detail requests
     public_list = client.get("/api/jobs")
     assert public_list.status_code == 200
     assert public_list.json()["total"] == 0
     assert public_list.json()["items"] == []
+
+    assert client.get(f"/api/jobs/{job_id}").status_code == 404
+
+    _, candidate_token = _register_and_login(client, "viewer@example.test", "Candidate")
+    assert (
+        client.get(f"/api/jobs/{job_id}", headers=_auth_header(candidate_token)).status_code == 404
+    )
+
+    _, other_emp_token = _register_and_login(client, "otheremp@example.test", "Employer")
+    assert (
+        client.get(f"/api/jobs/{job_id}", headers=_auth_header(other_emp_token)).status_code == 404
+    )
+
+    # Owning employer can still view their own closed job details
+    owner_detail = client.get(f"/api/jobs/{job_id}", headers=_auth_header(employer_token))
+    assert owner_detail.status_code == 200
+    assert owner_detail.json()["status"] == "Closed"
 
     # Employer listing still includes closed jobs
     employer_list = client.get("/api/employer/jobs", headers=_auth_header(employer_token))

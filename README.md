@@ -38,7 +38,7 @@ All backend business functionality runs in one deployable FastAPI application (`
 
 - **Public endpoints (`jobs` module):**
   - `GET /api/jobs` — Searches **Published** jobs only, ordered newest first (`created_at DESC, id DESC`), supporting case-insensitive `q` (title or company name), case-insensitive `location`, exact `work_mode` (`Remote`, `Hybrid`, `On-site`), exact `employment_type` (`Full-time`, `Part-time`, `Internship`), and pagination (`page` default `1`, `page_size` default `10`). Invalid filter or pagination values return `422`.
-  - `GET /api/jobs/{id}` — Returns full job details (`200 OK`, `404 Not Found` if missing).
+  - `GET /api/jobs/{id}` — Returns full job details for published jobs (and closed jobs for their owning employer); returns `404 Not Found` if missing or if a closed job is requested publicly / by a non-owner.
 - **Employer endpoints (`jobs` module, Employer role + ownership enforced):**
   - `POST /api/jobs` — Publishes a new job with default status `Published` (`201 Created`, `401` unauthenticated, `403` non-employer, `422` validation failure).
   - `PATCH /api/jobs/{id}` — Updates editable fields or closes/reopens an owned job (`200 OK`, `401` unauthenticated, `403` non-employer or non-owner, `404` missing, `422` invalid input). Closing a job removes it from public search results while retaining it in the employer's dashboard.

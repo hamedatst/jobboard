@@ -87,11 +87,26 @@ def search_public_jobs(
     )
 
 
-def get_job_detail(db: Session, *, job_id: int) -> JobRecord:
-    """Fetch complete details of a job posting by ID."""
+def get_job_detail(
+    db: Session,
+    *,
+    job_id: int,
+    principal: AuthenticatedPrincipal | None = None,
+) -> JobRecord:
+    """Fetch complete details of a published job, or a closed job for its owning employer."""
     job = repository.get_job_by_id(db, job_id)
     if job is None:
         raise NotFoundError("Job posting not found.")
+
+    if job.status != JobStatus.PUBLISHED.value:
+        is_owner = (
+            principal is not None
+            and principal.role == UserRole.EMPLOYER
+            and principal.user_id == job.employer_id
+        )
+        if not is_owner:
+            raise NotFoundError("Job posting not found.")
+
     return _to_job_record(job)
 
 

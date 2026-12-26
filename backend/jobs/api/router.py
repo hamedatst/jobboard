@@ -10,7 +10,7 @@ from jobs.service import use_cases
 from jobs.service.types import EmploymentType, WorkMode
 from shared.database import DbSession, get_db
 from shared.pagination import DEFAULT_PAGE, DEFAULT_PAGE_SIZE, PaginatedResponse
-from shared.security import AuthenticatedPrincipal, require_roles
+from shared.security import AuthenticatedPrincipal, get_optional_principal, require_roles
 
 router = APIRouter(prefix="/api", tags=["jobs"])
 
@@ -57,9 +57,10 @@ def search_jobs(
 def get_job(
     job_id: int,
     db: Annotated[DbSession, Depends(get_db)],
+    principal: Annotated[AuthenticatedPrincipal | None, Depends(get_optional_principal)],
 ) -> JobResponse:
-    """Retrieve complete details for a job posting."""
-    record = use_cases.get_job_detail(db, job_id=job_id)
+    """Retrieve complete details for a published job (or an owned closed job)."""
+    record = use_cases.get_job_detail(db, job_id=job_id, principal=principal)
     return JobResponse.from_record(record)
 
 
