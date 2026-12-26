@@ -20,8 +20,9 @@ const titles: Record<string, string> = {
 export function App() {
   const auth = useSession();
   const { pathname, state } = useLocation();
-  const returnToJob = typeof state?.returnToJob === 'number' && Number.isSafeInteger(state.returnToJob) && state.returnToJob > 0
-    ? state.returnToJob : undefined;
+  const jobReturn = typeof state?.returnToJob === 'number' && Number.isSafeInteger(state.returnToJob) && state.returnToJob > 0
+    ? { returnToJob: state.returnToJob, listSearch: typeof state.listSearch === 'string' ? state.listSearch : undefined }
+    : undefined;
   const navigate = useNavigate();
   const main = useRef<HTMLElement>(null);
   const previousPath = useRef(pathname);
@@ -71,9 +72,10 @@ export function App() {
             <Route path="/me/applications" element={<MyApplications />} />
           </Route>
           <Route path="/register" element={auth.session ? <Navigate to="/account" replace /> :
-            <AccountForm key="register" mode="register" returnToJob={returnToJob} onLogin={auth.start} />} />
-          <Route path="/login" element={auth.session ? <Navigate to={returnToJob ? '/jobs/' + returnToJob : '/account'} replace /> :
-            <AccountForm key="login" mode="login" returnToJob={returnToJob} onLogin={auth.start} registeredEmail={state?.registeredEmail} />} />
+            <AccountForm key="register" mode="register" jobReturn={jobReturn} onLogin={auth.start} />} />
+          <Route path="/login" element={auth.session ?
+            <Navigate to={jobReturn ? '/jobs/' + jobReturn.returnToJob : '/account'} state={jobReturn && { listSearch: jobReturn.listSearch }} replace /> :
+            <AccountForm key="login" mode="login" jobReturn={jobReturn} onLogin={auth.start} registeredEmail={state?.registeredEmail} />} />
           <Route path="/account" element={auth.session ?
             <AccountPage user={auth.user} failed={auth.failed} retry={auth.retry} logout={logout} /> :
             <Navigate to="/login" replace />} />

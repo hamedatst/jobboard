@@ -17,7 +17,7 @@ export function JobDetails({ guest, candidateAccess }: { guest: boolean; candida
       <p className="company">{job.company_name}</p><h1>{job.title}</h1>
       <JobMeta job={job} /><p>Posted <PostedDate job={job} /></p>
       <h2>Job description</h2><p className="description">{job.description}</p>
-      {guest && <Link className="button-link" to="/login" state={{ returnToJob: job.id }}>Log in to apply</Link>}
+      {guest && <Link className="button-link" to="/login" state={{ returnToJob: job.id, listSearch: state?.listSearch }}>Log in to apply</Link>}
     </article>
     {candidateAccess && <ApplicationForm key={job.id} jobId={job.id} access={candidateAccess} />}
     </> : <LoadState {...result} />}

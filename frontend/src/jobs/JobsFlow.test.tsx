@@ -29,34 +29,61 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('combines the public filters, paginates, and returns from full details with the search intact', async () => {
-  const second = { ...job, id: 9, title: 'Design engineer' };
-  const fetchMock = vi.fn(async (path: string) => {
-    if (path === '/api/jobs/9') return Response.json(second);
-    const query = new URL(path, 'http://localhost').searchParams;
-    if (!query.has('q')) return page([]);
-    return query.get('page') === '2' ? page([second], 2, 11) : page([job], 1, 11);
-  });
-  vi.stubGlobal('fetch', fetchMock);
-  open('/jobs');
-  await screen.findByText('No published jobs match this search.');
-  fireEvent.change(screen.getByLabelText('Job title or company'), { target: { value: 'Design' } });
-  fireEvent.change(screen.getByLabelText('Location'), { target: { value: 'Ferr' } });
-  fireEvent.change(screen.getByLabelText('Work mode'), { target: { value: 'Hybrid' } });
-  fireEvent.change(screen.getByLabelText('Employment type'), { target: { value: 'Full-time' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Search jobs' }));
-  await screen.findByRole('link', { name: job.title });
-  fireEvent.click(screen.getByRole('link', { name: 'Next' }));
-  fireEvent.click(await screen.findByRole('link', { name: second.title }));
-  await screen.findByText(job.description);
-  fireEvent.click(screen.getByRole('link', { name: 'Back to jobs' }));
-  await screen.findByText('Page 2 of 2');
-  expect(screen.getByLabelText<HTMLInputElement>('Location').value).toBe('Ferr');
-  const query = new URL(fetchMock.mock.calls.at(-1)![0], 'http://localhost').searchParams;
-  expect(Object.fromEntries(query)).toEqual({ q: 'Design', location: 'Ferr', work_mode: 'Hybrid', employment_type: 'Full-time', page: '2' });
-  fireEvent.click(screen.getByRole('link', { name: 'Clear filters' }));
-  await screen.findByText('No published jobs match this search.');
-});
+it.each(['guest', 'returning candidate', 'new candidate'])(
+  'restores all four filters and page two after viewing a job as a %s', async viewer => {
+    const second = { ...job, id: 9, title: 'Design engineer' };
+    const fetchMock = vi.fn(async (path: string) => {
+      if (path === '/api/jobs/9') return Response.json(second);
+      if (path === '/api/auth/register') return Response.json({ id: 7 }, { status: 201 });
+      if (path === '/api/auth/login') return Response.json({ access_token: 'test-token', expires_in: 3600 });
+      if (path === '/api/auth/me') return account('Candidate');
+      const query = new URL(path, 'http://localhost').searchParams;
+      if (!query.has('q')) return page([job], 1, 13);
+      return query.get('page') === '2' ? page([second], 2, 11) : page([job], 1, 11);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    open('/jobs');
+    await screen.findByText('13 postings');
+    fireEvent.change(screen.getByLabelText('Job title or company'), { target: { value: 'Design' } });
+    fireEvent.change(screen.getByLabelText('Location'), { target: { value: 'Ferr' } });
+    fireEvent.change(screen.getByLabelText('Work mode'), { target: { value: 'Hybrid' } });
+    fireEvent.change(screen.getByLabelText('Employment type'), { target: { value: 'Full-time' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search jobs' }));
+    await screen.findByRole('link', { name: job.title });
+    fireEvent.click(screen.getByRole('link', { name: 'Next' }));
+    fireEvent.click(await screen.findByRole('link', { name: second.title }));
+    await screen.findByText(job.description);
+    if (viewer !== 'guest') {
+      fireEvent.click(screen.getByRole('link', { name: 'Log in to apply' }));
+      if (viewer === 'new candidate') {
+        fireEvent.click(screen.getByRole('link', { name: 'Create an account' }));
+        fireEvent.click(screen.getByRole('radio', { name: /Candidate/ }));
+        fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'alex@example.test' } });
+        fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'test password' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Create an account' }));
+        await screen.findByText('Account created. Log in to continue.');
+      } else {
+        fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'alex@example.test' } });
+      }
+      fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'test password' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Log in' }));
+      await screen.findByLabelText('Cover letter');
+      expect(screen.getByRole('heading', { name: second.title })).toBeTruthy();
+    }
+    fireEvent.click(screen.getByRole('link', { name: 'Back to jobs' }));
+    await screen.findByText('Page 2 of 2');
+    expect(screen.getByRole('link', { name: second.title })).toBeTruthy();
+    expect(screen.getByText('11 postings')).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>('Job title or company').value).toBe('Design');
+    expect(screen.getByLabelText<HTMLInputElement>('Location').value).toBe('Ferr');
+    expect(screen.getByLabelText<HTMLSelectElement>('Work mode').value).toBe('Hybrid');
+    expect(screen.getByLabelText<HTMLSelectElement>('Employment type').value).toBe('Full-time');
+    const query = new URL(fetchMock.mock.calls.at(-1)![0], 'http://localhost').searchParams;
+    expect(Object.fromEntries(query)).toEqual({ q: 'Design', location: 'Ferr', work_mode: 'Hybrid', employment_type: 'Full-time', page: '2' });
+    fireEvent.click(screen.getByRole('link', { name: 'Clear filters' }));
+    await screen.findByText('13 postings');
+  },
+);
 
 it('validates, publishes, edits and closes an owned job through the dashboard', async () => {
   saveSession();

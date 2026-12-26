@@ -1,6 +1,14 @@
 # M5 integrated functional evaluation
 
-The clean-source rehearsal passed **111 backend tests and 25 frontend tests**. Four tests require an external runtime. They appear as skips in the default backend suite. The scope follows the [SRS](SRS.md) and [modular monolith specification](architecture-modular-monolith.md).
+The M5-04 correction passed **111 backend tests and 27 frontend tests** in the sandbox. Four backend tests require an external runtime and appear as skips in the default suite. The scope follows the [SRS](SRS.md) and [modular monolith specification](architecture-modular-monolith.md).
+
+## M5-04 candidate workflow
+
+The independent evaluator reported that registration and login returned the candidate to the correct job, but **Back to jobs** reset the four filters and pagination. The login link carried only the job id. The corrected flow also carries the originating list query through login, registration and the redirect back to the job.
+
+Run `npm test -- JobsFlow.test.tsx -t 'restores all four'` in `frontend/`. Before the fix, the guest case passed and both candidate cases reproduced the reset. After the fix, all three cases passed. The test checks the four displayed filter values, the listing request, the result count and the posting on page two. Steps 3–4 below cover the live rerun. **Deferred to external evaluation** for the corrected browser workflow.
+
+The evaluator previously reported passes for the M2–M4 API and browser criteria, database integrity and foreign keys, password storage, candidate and employer screens, logout and private routes for both roles, layouts at 320, 375, 768 and 1280 px, backend restart, database outage and recovery, and container recreation.
 
 ## Reproducing the sandbox checks
 
@@ -13,7 +21,7 @@ The rehearsal used a new directory containing project source and the milestone c
 | Backend static checks | `.venv/bin/ruff check .`, `.venv/bin/ruff format --check .`, `.venv/bin/python -m compileall -q main.py identity jobs applications shared tests` | Passed. |
 | Backend regression | `JOBBOARD_TEST_POSTGRES=0 JOBBOARD_TEST_COMPOSE=0 .venv/bin/python -m pytest -q -rs` | 111 passed, 4 skipped. Includes validation, permissions, failed queries, recovery and dependency boundaries. |
 | Frontend installation | In `frontend/`, `npm ci`, `npm audit` | Passed. The initial install reported five findings in test dependencies. Updating Vitest to 4.1.12 and jsdom to 27.4.0 cleared them. |
-| Frontend regression and build | `npm test`, `npm run build` | 25 component tests passed. TypeScript and the production bundle passed. Vite reported the existing non-fatal React Router directive warnings. |
+| Frontend regression and build | `npm test`, `npm run build` | 25 component tests passed in the original clean rehearsal and 27 in the M5-04 rerun. TypeScript and the production bundle passed. Vite reported the existing non-fatal React Router directive warnings. |
 
 The default commands, local URLs, external database tests and opt-in Compose command are in the [README](../README.md).
 
@@ -40,7 +48,7 @@ Jobs calls identity’s public authorization interface. Applications calls ident
 
 Start a separate disposable project using the README. For a fresh run, choose a new `COMPOSE_PROJECT_NAME`, free frontend/backend ports and an empty project volume. Keep the same project name for restart and recreation. Use the same frontend origin throughout. Use separate browser sessions for the candidate and employer, or explicitly log out when switching roles.
 
-**Fixture.** Register `owner@example.test` as Employer and `candidate@example.test` as Candidate. Use `other@example.test` and `second@example.test` for another employer and candidate. Choose test passwords of at least eight characters. For a retained-volume rerun, use fresh email addresses and a unique company name.
+**Fixture.** Use `owner@example.test` for the posting owner, `other@example.test` for another employer and `second@example.test` for another candidate. Reserve `candidate@example.test` for registration from the job in step 4. Choose test passwords of at least eight characters. For a retained-volume rerun, use fresh email addresses and a unique company name.
 
 | Job field | Value |
 | --- | --- |
@@ -51,10 +59,10 @@ Start a separate disposable project using the README. For a fresh run, choose a 
 | Work mode | Hybrid |
 | Employment type | Full-time |
 
-1. Open the home page and select **Check again**. Expect **Connected**. Under **Register**, check a malformed email and a short password, then complete each registration. A second registration using the owner’s email in uppercase should report a duplicate. Incorrect credentials should leave the login form available for retry.
+1. Open the home page and select **Check again**. Expect **Connected**. Under **Register**, check a malformed email and a short password, then register the owner, other employer and second candidate. A second registration using the owner’s email in uppercase should report a duplicate. Incorrect credentials should leave the login form available for retry.
 2. As the owner, open **My postings** and create the fixture. First enter a one-character title and confirm validation. Publish the corrected job and expect **Published**. Open the edit form, change the location to **Ferrara city**, save, reload, and confirm the edit. Record the job id from its URL.
-3. As a guest, use **Find jobs**. Search `STUDIO`, location `erra`, Hybrid and Full-time. Expect the posting. Change mode to Remote for an empty result, then restore Hybrid and open the full description. With more than ten matching postings, use Next and return from a detail page to the same search and page.
-4. Choose **Log in to apply** and authenticate as the candidate. Verify return to the same job. Try a short letter and a non-HTTP résumé URL. Then submit “I design and test public services with local communities.” and `https://example.test/candidate.pdf`. Expect **My applications** to show the title, date and **Submitted**. Return to the job and retry the valid submission. Expect a duplicate message and one tracking record.
+3. Publish ten newer postings with distinct titles and the fixture’s company, location, work mode and employment type. Add two more with a different company and location. In a fresh guest session, open **Find jobs** and confirm 13 postings. Search `STUDIO`, location `erra`, Hybrid and Full-time. Expect 11 postings. Search with Remote for an empty result, then restore Hybrid and search again. Select **Next**, record the results URL on **Page 2 of 2** and open the original **Service designer** posting.
+4. Choose **Log in to apply**, then **Create an account** on the login form. Register the reserved email as Candidate and log in. Verify the original job id in the URL and the visible **Cover letter** field. Select **Back to jobs**. Expect the recorded results URL, all four populated search fields, 11 postings, **Page 2 of 2** and the original posting on that page. Reopen it. Try a short letter and a non-HTTP résumé URL. Then submit “I design and test public services with local communities.” and `https://example.test/candidate.pdf`. Expect **My applications** to show the title, date and **Submitted**. Return to the job and retry the valid submission. Expect a duplicate message and one tracking record.
 5. Refresh the tracking page. As the second candidate, verify an empty dashboard. As the other employer, try the owner’s edit and applicant URLs. Expect a permission error. As a candidate, directly visit `/employer/jobs/new` and expect the employer-access message.
 6. As the owner, open **View applicants**, check the email, entire letter and résumé link target. Select **Reviewed**, save and reload. As the candidate, revisit **My applications** and verify **Reviewed**. Log out, use Back and directly visit `/me/applications`. Each visit must require login. Check the same behavior on the owner’s applicant route after employer logout.
 7. For persistence and recovery on this manual stack, run the commands below from the same project. After the backend restart, log in again and check the same tracking record. While the database is stopped, health must return 503 and **Check again** must show **Service unavailable**. After restoration, expect 200, **Connected**, and the retained applicant. Update its status, save, and verify it from the candidate dashboard. Repeat the read after recreation.
@@ -71,7 +79,7 @@ Start a separate disposable project using the README. For a fresh run, choose a 
    ```
 
    Substitute the configured backend port. Pause between commands for the observations above. The opt-in Compose test automates these service transitions and compares API records by id.
-8. Close the job through the edit form. Expect Closed in **My postings**, no public match and a missing public detail. **View applicants** and **My applications** must still show the saved record. The API contract tests check a fresh submission to that job returns 409.
+8. Close the original job through the edit form. Expect Closed in **My postings**, removal of that job from public results and a missing public detail. **View applicants** and **My applications** must still show the saved record. The API contract tests check a fresh submission to that job returns 409.
 
 Record the project revision, fixture ids, observed status codes and any failed step. M6 covers the comprehensive frontend review, including layout at 320, 375, 768 and 1280 CSS pixels and real-browser accessibility checks.
 

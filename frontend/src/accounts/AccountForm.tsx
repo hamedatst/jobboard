@@ -6,11 +6,11 @@ import type { Session } from './useSession';
 interface Props {
   mode: 'login' | 'register';
   registeredEmail?: string;
-  returnToJob?: number;
+  jobReturn?: { returnToJob: number; listSearch?: string };
   onLogin: (session: Session) => void;
 }
 
-export function AccountForm({ mode, registeredEmail, returnToJob, onLogin }: Props) {
+export function AccountForm({ mode, registeredEmail, jobReturn, onLogin }: Props) {
   const creating = mode === 'register';
   const [email, setEmail] = useState(registeredEmail ?? '');
   const [role, setRole] = useState<Role | null>(null);
@@ -32,7 +32,7 @@ export function AccountForm({ mode, registeredEmail, returnToJob, onLogin }: Pro
       if (creating && role) {
         await register(email.trim(), password, role, controller.signal);
         if (!controller.signal.aborted) {
-          navigate('/login', { state: { registeredEmail: email.trim(), returnToJob }, replace: true });
+          navigate('/login', { state: { ...jobReturn, registeredEmail: email.trim() }, replace: true });
         }
       } else {
         const session = await login(email.trim(), password, controller.signal);
@@ -82,7 +82,7 @@ export function AccountForm({ mode, registeredEmail, returnToJob, onLogin }: Pro
         {error && <p role="alert" className="form-error">{error}</p>}
         <button disabled={pending}>{pending ? (creating ? 'Creating account…' : 'Logging in…') : title}</button>
         <p className="form-switch">{creating ? 'Already have an account? ' : 'New to JobBoard? '}
-          <Link state={{ returnToJob }} to={creating ? '/login' : '/register'}>{creating ? 'Log in' : 'Create an account'}</Link>
+          <Link state={jobReturn} to={creating ? '/login' : '/register'}>{creating ? 'Log in' : 'Create an account'}</Link>
         </p>
       </form>
     </section>
