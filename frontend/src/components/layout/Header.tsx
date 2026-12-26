@@ -38,6 +38,18 @@ export function Header() {
 
             {isAuthenticated && user ? (
               <>
+                {user.role === "Candidate" && (
+                  <li>
+                    <NavLink
+                      to="/me/applications"
+                      className={({ isActive }) =>
+                        isActive ? `${styles.navLink} ${styles.navLinkActive}` : styles.navLink
+                      }
+                    >
+                      My Applications
+                    </NavLink>
+                  </li>
+                )}
                 {user.role === "Employer" && (
                   <>
                     <li>

@@ -127,7 +127,10 @@ export function AccountPage() {
           {isEmployer ? (
             <Link to="/employer/jobs">Manage my job postings</Link>
           ) : (
-            <Link to="/">Browse published jobs</Link>
+            <>
+              <Link to="/me/applications">View my applications</Link>
+              <Link to="/">Browse published jobs</Link>
+            </>
           )}
           <Button
             variant="secondary"

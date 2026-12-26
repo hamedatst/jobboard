@@ -175,9 +175,14 @@ export function JobsListPage() {
               </Link>
             </>
           ) : isAuthenticated && user ? (
-            <Link to="/account" className={styles.ctaSecondary}>
-              My account
-            </Link>
+            <>
+              <Link to="/me/applications" className={styles.ctaPrimary}>
+                My applications
+              </Link>
+              <Link to="/account" className={styles.ctaSecondary}>
+                My account
+              </Link>
+            </>
           ) : (
             <>
               <Link to="/register" className={styles.ctaPrimary}>

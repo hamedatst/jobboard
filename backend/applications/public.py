@@ -4,12 +4,6 @@ Other modules may import ONLY from this module (`applications.public`).
 Persistence models, database queries, and internal layers are never exposed here.
 """
 
-from enum import StrEnum
+from applications.service.types import ApplicationStatus
 
-
-class ApplicationStatus(StrEnum):
-    """Application review statuses defined by the SRS."""
-
-    SUBMITTED = "Submitted"
-    REVIEWED = "Reviewed"
-    REJECTED = "Rejected"
+__all__ = ["ApplicationStatus"]

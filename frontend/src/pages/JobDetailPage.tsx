@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 
 import { ApiError } from "../api/client";
 import { fetchJobById } from "../api/jobs";
+import { ApplicationForm } from "../components/applications/ApplicationForm";
 import { Alert } from "../components/ui/Alert";
 import { Card } from "../components/ui/Card";
 import { StatusBadge } from "../components/ui/StatusBadge";
@@ -159,12 +160,43 @@ export function JobDetailPage() {
 
           {isOwner && (
             <div className={styles.ownerActions}>
-              <Link to={`/employer/jobs/${job.id}/edit`} className={styles.editLink}>
-                Edit job posting
+              <Link to={`/employer/jobs/${job.id}/applicants`} className={styles.editLink}>
+                View applicants
               </Link>
+              <Link to={`/employer/jobs/${job.id}/edit`}>Edit job posting</Link>
               <Link to="/employer/jobs">Manage all my jobs</Link>
             </div>
           )}
+        </Card>
+      )}
+
+      {!isLoading && job && job.status === "Published" && user?.role === "Candidate" && token && (
+        <Card as="section" ariaLabelledBy="apply-section-heading">
+          <h2 id="apply-section-heading" className={styles.sectionHeading}>
+            Apply for this role
+          </h2>
+          <ApplicationForm jobId={job.id} jobTitle={job.title} token={token} />
+        </Card>
+      )}
+
+      {!isLoading && job && job.status === "Published" && !user && (
+        <Card as="section" ariaLabelledBy="guest-apply-heading">
+          <h2 id="guest-apply-heading" className={styles.sectionHeading}>
+            Interested in this role?
+          </h2>
+          <p className={styles.description} style={{ marginBottom: "1rem" }}>
+            Log in or register a Candidate account to submit your application.
+          </p>
+          <div className={styles.ownerActions} style={{ marginTop: 0, paddingTop: 0, borderTop: 0 }}>
+            <Link
+              to="/login"
+              state={{ from: `/jobs/${job.id}` }}
+              className={styles.editLink}
+            >
+              Log in to apply
+            </Link>
+            <Link to="/register">Create a Candidate account</Link>
+          </div>
         </Card>
       )}
     </div>

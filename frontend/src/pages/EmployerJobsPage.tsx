@@ -190,6 +190,12 @@ export function EmployerJobsPage() {
                 </div>
 
                 <div className={styles.jobActions}>
+                  <Link
+                    to={`/employer/jobs/${job.id}/applicants`}
+                    className={styles.actionLink}
+                  >
+                    View applicants
+                  </Link>
                   <Link to={`/jobs/${job.id}`} className={styles.actionLink}>
                     View details
                   </Link>

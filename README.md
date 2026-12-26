@@ -45,6 +45,17 @@ All backend business functionality runs in one deployable FastAPI application (`
   - `GET /api/employer/jobs` — Lists all jobs owned by the authenticated employer, including closed jobs, with pagination (`200 OK`, `401`/`403` unauthorized).
   - Job deletion is excluded per SRS.
 
+## Applications & Review
+
+- **Module boundaries (`applications` module):** Owns the `applications` table exclusively. Job existence/status/ownership/titles are fetched in-process via `jobs.public`, and applicant emails are fetched via `identity.public` without cross-module table joins.
+- **Candidate endpoints (Candidate role enforced):**
+  - `POST /api/jobs/{id}/applications` — Submits an application (`cover_letter` 20–1,000 chars, optional absolute HTTP/HTTPS `resume_url`) with initial status `Submitted` (`201 Created`, `401` unauthenticated, `403` employer, `404` missing job, `409` closed job or duplicate application, `422` validation failure).
+  - `GET /api/me/applications` — Lists the authenticated candidate's own applications including `job_title`, ordered newest first with pagination (`200 OK`, `401`/`403` unauthorized, `422` invalid pagination).
+- **Employer review endpoints (Employer role + job ownership enforced):**
+  - `GET /api/jobs/{id}/applications` — Lists applicants for an owned job (published or closed) including `candidate_email`, ordered newest first with pagination (`200 OK`, `401`/`403` unauthorized or non-owner, `404` missing job).
+  - `PATCH /api/applications/{id}/status` — Updates an application status to `Submitted`, `Reviewed`, or `Rejected` (`200 OK`, `401`/`403` unauthorized or non-owner, `404` missing application, `422` invalid status).
+- **Retention:** Closing a job blocks new submissions (`409`) while retaining all existing applications for both candidate tracking and employer review.
+
 ## Authentication, Access Tokens & Authorization
 
 - **Password storage:** Passwords are validated to be at least 8 characters and hashed with Argon2id (`argon2-cffi`) inside `identity/service/security.py`. Plaintext passwords and hashes are never returned in API responses.
@@ -198,7 +209,9 @@ npm run build
 4. Register an **Employer** account via `/register`, sign in via `/login`, and verify `/account` confirms the authenticated session via `GET /api/auth/me`.
 5. Navigate to **Post a Job** (`/employer/jobs/new`), verify inline validation on empty submission, then publish a valid job posting and confirm it appears in **My Jobs** (`/employer/jobs`) as **Published**.
 6. Return to **Jobs** (`/`), search by title or company name and apply location, work mode, and employment type filters, then open the job details page (`/jobs/:id`) to verify the complete description.
-7. Edit the job from `/employer/jobs/:id/edit` and close it from **My Jobs** (`/employer/jobs`); verify it remains listed as **Closed** in **My Jobs** and no longer appears in public search results on `/`.
-8. Log out, confirm `/account` and `/employer/jobs` redirect to `/login`, then register/sign in as a **Candidate** and confirm `/employer/jobs` displays **Access restricted**.
-9. Verify responsive layout without horizontal overflow at widths `320px`, `375px`, `768px`, and `1280px`.
-10. (Optional outage check) Run `docker compose stop db`, click **Refresh status** on `/`, confirm an accessible unavailable alert appears, then run `docker compose start db`, click **Refresh status**, and confirm recovery to **Operational**.
+7. Log out, register and sign in as a **Candidate**, open the published job's detail page (`/jobs/:id`), submit an application with cover letter and optional résumé URL, verify duplicate submission is rejected, and check **My Applications** (`/me/applications`).
+8. Log out and sign back in as the **Employer**, open **View applicants** (`/employer/jobs/:id/applicants`) from **My Jobs**, inspect the applicant's email, cover letter, and résumé link, and update the status to **Reviewed**.
+9. Close the job from **My Jobs** (`/employer/jobs`); verify it remains listed as **Closed** with retained applicants, no longer appears in public search results on `/`, and no longer accepts new applications.
+10. Sign back in as the **Candidate** and confirm **My Applications** (`/me/applications`) displays the job title and updated **Reviewed** status, while `/employer/jobs` displays **Access restricted**.
+11. Verify responsive layout without horizontal overflow at widths `320px`, `375px`, `768px`, and `1280px`.
+12. (Optional outage check) Run `docker compose stop db`, click **Refresh status** on `/`, confirm an accessible unavailable alert appears, then run `docker compose start db`, click **Refresh status**, and confirm recovery to **Operational**.
