@@ -1,0 +1,176 @@
+# JobBoard — Modular Monolith
+
+A small recruitment platform connecting employers and job seekers, implemented according to `docs/SRS.md` (SRS v1.0) and `docs/architecture-modular-monolith.md` (Modular Monolith v1.0).
+
+## Technology Stack
+
+- **Frontend:** React 18, TypeScript, Vite, React Router, CSS Modules with custom property design tokens
+- **Backend:** Python 3.12, FastAPI, SQLAlchemy 2.0, Alembic, Pydantic Settings (single deployable modular monolith)
+- **Database:** PostgreSQL 16 (persistent named Docker volume `postgres_data`)
+- **Orchestration:** Docker Compose (`db`, `migrate`, `backend`, `frontend`)
+
+## Modular Monolith Architecture
+
+All backend business functionality runs in one deployable FastAPI application (`backend/`), organized at the top level by business module rather than application-wide technical layers:
+
+| Package | Role | Owned Data / Tables | Public Interface |
+| --- | --- | --- | --- |
+| `identity` | Registration, login, current-user lookup, access-token issuance | `users` | `identity/public.py` |
+| `jobs` | Job creation, editing, closure, employer listings, public search/filtering/pagination | `jobs` | `jobs/public.py` |
+| `applications` | Application submission, duplicate prevention, candidate tracking, employer review | `applications` | `applications/public.py` |
+| `composition` | FastAPI app factory, CORS, router wiring, `GET /api/health` (no business logic) | None | `composition/app.py` |
+| `shared` | Cross-cutting technical utilities (config, DB engine/session, errors, pagination, auth principal) | None | N/A |
+
+### Module Boundaries & Dependencies
+
+- Every business module exposes its explicit public interface at `<module>/public.py` (data types and in-process operations only — never SQLAlchemy ORM models or raw queries).
+- Each business module separates internal responsibilities into `api/`, `service/`, and `data/`.
+- Each table (`users`, `jobs`, `applications`) is read and written exclusively by its owning module. Cross-module database integrity is enforced solely through PostgreSQL foreign keys (`jobs.employer_id -> users.id`, `applications.job_id -> jobs.id`, `applications.candidate_id -> users.id`) and the unique constraint on `applications (job_id, candidate_id)`.
+- Planned acyclic module dependency direction:
+  - `applications` → `jobs.public`, `identity.public`
+  - `jobs` → none (uses `shared.security` for validated principal)
+  - `identity` → none
+- Architectural boundaries and acyclicity are automatically enforced by `backend/tests/test_architecture.py`.
+
+## Configuration
+
+1. Copy the environment template to create a local `.env` file (optional — `docker-compose.yml` also provides safe development defaults):
+
+   ```bash
+   cp .env.example .env
+   ```
+
+2. Review and customize `.env` as needed:
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `POSTGRES_USER` | `jobboard` | PostgreSQL username |
+| `POSTGRES_PASSWORD` | `jobboard_dev_password` | PostgreSQL password |
+| `POSTGRES_DB` | `jobboard` | PostgreSQL database name |
+| `POSTGRES_PORT` | `5432` | Host port mapped to PostgreSQL |
+| `APP_ENV` | `development` | Application environment label |
+| `BACKEND_PORT` | `8000` | Host port mapped to FastAPI backend |
+| `DB_CONNECT_TIMEOUT_SECONDS` | `3` | PostgreSQL connection timeout used for fast health failure detection |
+| `JWT_SECRET_KEY` | `change-me-in-local-env-minimum-32-chars` | Secret key for signing access tokens (replace locally) |
+| `JWT_ALGORITHM` | `HS256` | Access token signing algorithm |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | `60` | Access token lifetime in minutes |
+| `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173` | Comma-separated allowed CORS origins |
+| `FRONTEND_PORT` | `3000` | Host port mapped to Nginx frontend |
+| `VITE_API_BASE_URL` | `/api` | API base URL baked into the frontend bundle (proxied by Nginx to `backend:8000`) |
+
+## Local Startup with Docker Compose
+
+### Services
+
+- **`db`** (`postgres:16-alpine`): Persistent PostgreSQL database storing data in the named volume `postgres_data`.
+- **`migrate`** (one-off service built from `./backend`): Runs `alembic upgrade head` once `db` is healthy, then exits cleanly.
+- **`backend`** (built from `./backend`): Single FastAPI modular monolith listening on port `8000`.
+- **`frontend`** (multi-stage build from `./frontend`): Compiled React + TypeScript bundle served by Nginx on port `80` (mapped to `FRONTEND_PORT`, default `3000`), reverse-proxying `/api/` requests to `http://backend:8000`.
+
+### Build, Initialize, and Start
+
+```bash
+docker compose up -d --build
+```
+
+This command builds the `backend` and `frontend` images, starts `db`, waits for PostgreSQL readiness, runs the one-off `migrate` job to initialize/upgrade the database schema (`users`, `jobs`, `applications`), and starts `backend` and `frontend`.
+
+### Verify Local Services
+
+- **Frontend:** `http://localhost:3000`
+- **Backend health check (direct):** `curl -i http://localhost:8000/api/health`
+- **Backend health check (via frontend proxy):** `curl -i http://localhost:3000/api/health`
+
+Expected healthy response (`HTTP 200`):
+
+```json
+{"status":"ok","database":"ok"}
+```
+
+When PostgreSQL is temporarily unavailable (`docker compose stop db`), `GET /api/health` returns `HTTP 503`:
+
+```json
+{"status":"unhealthy","database":"unavailable"}
+```
+
+Once PostgreSQL recovers (`docker compose start db`), pooled connections are recycled automatically and `GET /api/health` returns `HTTP 200` without data loss.
+
+### Database Initialization & Migrations
+
+Database schema initialization runs automatically via the `migrate` Compose service during `docker compose up`. To run migrations explicitly at any time:
+
+```bash
+docker compose run --rm migrate
+```
+
+Or locally inside `backend/` (with `DATABASE_URL` configured):
+
+```bash
+alembic upgrade head
+```
+
+### Stopping & Data Persistence
+
+- Stop containers while **preserving** PostgreSQL data (`postgres_data` volume):
+
+  ```bash
+  docker compose down
+  ```
+
+- Stop containers and **reset** the database volume completely:
+
+  ```bash
+  docker compose down -v
+  ```
+
+## Local Development & Automated Checks
+
+### Backend Checks
+
+Using Python 3.12 inside `backend/`:
+
+```bash
+cd backend
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+
+# Run unit, architecture boundary, migration, and Compose config tests
+pytest
+
+# Static analysis and type checking
+ruff check .
+mypy composition shared identity jobs applications tests
+```
+
+### Frontend Checks
+
+Using Node.js inside `frontend/`:
+
+```bash
+cd frontend
+npm install
+
+# Type checking, linting, unit tests, and production build
+npm run typecheck
+npm run lint
+npm test
+npm run build
+```
+
+### Frontend Design Decisions & Libraries
+
+- **Routing:** `react-router-dom` for client-side SPA routing cleanly backed by Nginx `try_files`.
+- **Styling:** Semantic CSS Custom Property design tokens (`src/styles/tokens.css`), accessible global defaults (`src/styles/global.css`), and scoped CSS Modules (`*.module.css`) to avoid unnecessary runtime overhead and maintain visual consistency across components (UI-01, UI-02, UI-10).
+- **Accessibility:** Semantic landmarks (`header`, `nav`, `main`, `footer`), skip-to-main-content link, visible `:focus-visible` indicators, `aria-live` status updates, and icon+text status indicators so state is never communicated by color alone (UI-07).
+- **API Separation:** Centralized typed fetch client (`src/api/client.ts`) and feature hooks (`src/hooks/useHealthCheck.ts`) separated from presentational UI components (`src/components/ui/`, `src/components/layout/`, `src/pages/`) (UI-08, UI-09).
+
+### Repeatable Frontend Smoke-Test Procedure
+
+1. Start the full stack with `docker compose up -d --build`.
+2. Open `http://localhost:3000` in a browser.
+3. Confirm the JobBoard header, navigation, hero section, and **Service status** card render cleanly without console errors.
+4. Confirm the status badge updates to **Operational** with **Backend API: Connected** and **PostgreSQL Database: Connected**.
+5. Click **Refresh status** and verify the health check re-runs and updates the timestamp.
+6. Verify responsive layout without horizontal overflow at widths `320px`, `375px`, `768px`, and `1280px`.
+7. (Optional outage check) Run `docker compose stop db`, click **Refresh status**, confirm an accessible unavailable alert appears, then run `docker compose start db`, click **Refresh status**, and confirm recovery to **Operational**.
