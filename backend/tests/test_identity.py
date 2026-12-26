@@ -375,3 +375,65 @@ def test_identity_public_interface_returns_safe_summaries(
         batch = get_users_by_ids(session, [created["id"], 99999])
         assert batch == {created["id"]: summary}
         assert get_user_by_id(session, 99999) is None
+
+
+def test_rfc2606_test_domain_accounts_full_m2_workflow(client: TestClient) -> None:
+    """Verify `.test` emails succeed for M2-01, M2-02, M2-03, M2-06, M2-07, and /me."""
+    candidate_reg = client.post(
+        "/api/auth/register",
+        json={
+            "email": "candidate@example.test",
+            "password": "secure-password-123",
+            "role": "Candidate",
+        },
+    )
+    assert candidate_reg.status_code == 201
+    assert candidate_reg.json()["email"] == "candidate@example.test"
+    assert candidate_reg.json()["role"] == "Candidate"
+
+    employer_reg = client.post(
+        "/api/auth/register",
+        json={
+            "email": "owner@example.test",
+            "password": "secure-password-456",
+            "role": "Employer",
+        },
+    )
+    assert employer_reg.status_code == 201
+    assert employer_reg.json()["email"] == "owner@example.test"
+    assert employer_reg.json()["role"] == "Employer"
+
+    dup_reg = client.post(
+        "/api/auth/register",
+        json={
+            "email": "CANDIDATE@EXAMPLE.TEST",
+            "password": "another-password-123",
+            "role": "Candidate",
+        },
+    )
+    assert dup_reg.status_code == 409
+
+    valid_login = client.post(
+        "/api/auth/login",
+        json={
+            "email": "candidate@example.test",
+            "password": "secure-password-123",
+        },
+    )
+    assert valid_login.status_code == 200
+    token = valid_login.json()["access_token"]
+    assert isinstance(token, str) and len(token) > 20
+
+    me_resp = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert me_resp.status_code == 200
+    assert me_resp.json()["email"] == "candidate@example.test"
+    assert me_resp.json()["role"] == "Candidate"
+
+    invalid_login = client.post(
+        "/api/auth/login",
+        json={
+            "email": "candidate@example.test",
+            "password": "wrong-password",
+        },
+    )
+    assert invalid_login.status_code == 401

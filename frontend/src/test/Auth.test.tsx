@@ -30,7 +30,7 @@ describe("M2 accounts and access workflows", () => {
       createJsonResponse(
         {
           id: 10,
-          email: "candidate@example.com",
+          email: "candidate@example.test",
           role: "Candidate",
           created_at: "2026-12-26T12:00:00+00:00",
         },
@@ -52,7 +52,7 @@ describe("M2 accounts and access workflows", () => {
     expect(screen.getByText(/select whether you are registering/i)).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
 
-    await user.type(screen.getByLabelText(/email address/i), "candidate@example.com");
+    await user.type(screen.getByLabelText(/email address/i), "candidate@example.test");
     await user.type(screen.getByLabelText(/^password$/i), "strong-pass-123");
     await user.click(screen.getByRole("radio", { name: /candidate/i }));
     await user.click(screen.getByRole("button", { name: /create account/i }));
@@ -61,7 +61,7 @@ describe("M2 accounts and access workflows", () => {
       expect(screen.getByRole("heading", { name: /log in to jobboard/i })).toBeInTheDocument();
     });
     expect(screen.getByText(/account created/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/email address/i)).toHaveValue("candidate@example.com");
+    expect(screen.getByLabelText(/email address/i)).toHaveValue("candidate@example.test");
   });
 
   it("shows a duplicate email error alert when registration returns 409", async () => {
