@@ -22,7 +22,7 @@ export function Header() {
           <span>JobBoard</span>
         </NavLink>
 
-        <nav aria-label="Primary navigation">
+        <nav aria-label="Primary navigation" className={styles.nav}>
           <ul className={styles.navList}>
             <li>
               <NavLink
@@ -86,7 +86,7 @@ export function Header() {
                 <li>
                   <span className={styles.userChip} title={`${user.email} (${user.role})`}>
                     <span className={styles.userEmail}>{user.email}</span>
-                    <span>({user.role})</span>
+                    <span className={styles.userRole}>({user.role})</span>
                   </span>
                 </li>
                 <li>

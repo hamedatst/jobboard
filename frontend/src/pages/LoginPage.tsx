@@ -30,8 +30,18 @@ export function LoginPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const destination =
+    locationState?.from &&
+    locationState.from !== "/login" &&
+    locationState.from !== "/register"
+      ? locationState.from
+      : "/account";
+  const destinationState = locationState?.fromSearch
+    ? { fromSearch: locationState.fromSearch }
+    : undefined;
+
   if (isAuthenticated) {
-    return <Navigate to="/account" replace />;
+    return <Navigate to={destination} replace state={destinationState} />;
   }
 
   function validate(): FieldErrors {
@@ -62,17 +72,9 @@ export function LoginPage() {
         email: email.trim(),
         password,
       });
-      const destination =
-        locationState?.from &&
-        locationState.from !== "/login" &&
-        locationState.from !== "/register"
-          ? locationState.from
-          : "/account";
       navigate(destination, {
         replace: true,
-        state: locationState?.fromSearch
-          ? { fromSearch: locationState.fromSearch }
-          : undefined,
+        state: destinationState,
       });
     } catch (error) {
       if (error instanceof ApiError) {

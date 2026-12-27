@@ -383,4 +383,46 @@ describe("M4 application submission, tracking, and employer review", () => {
     );
     expect(page2FilterCalls.length).toBeGreaterThanOrEqual(2);
   });
+
+  it("redirects an already-authenticated LoginPage render to location.state.from with fromSearch preserved", async () => {
+    window.localStorage.setItem("jobboard_access_token", "existing-cand-jwt");
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "/api/auth/me") {
+        return createJsonResponse(
+          { id: 55, email: "m5-browser-candidate@example.test", role: "Candidate" },
+          200,
+        );
+      }
+      if (url === "/api/jobs/42") {
+        return createJsonResponse(SAMPLE_JOB, 200);
+      }
+      return createJsonResponse({}, 404);
+    });
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          {
+            pathname: "/login",
+            state: {
+              from: "/jobs/42",
+              fromSearch: "/?q=Backend&page=2",
+            },
+          },
+        ]}
+      >
+        <App />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: SAMPLE_JOB.title })).toBeInTheDocument();
+    });
+    expect(screen.getByRole("heading", { name: /apply for this role/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /back to job listings/i })).toHaveAttribute(
+      "href",
+      "/?q=Backend&page=2",
+    );
+  });
 });

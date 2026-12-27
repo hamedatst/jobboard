@@ -34,7 +34,19 @@ export function RegisterPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (isAuthenticated) {
-    return <Navigate to="/account" replace />;
+    const destination =
+      locationState?.from &&
+      locationState.from !== "/login" &&
+      locationState.from !== "/register"
+        ? locationState.from
+        : "/account";
+    return (
+      <Navigate
+        to={destination}
+        replace
+        state={locationState?.fromSearch ? { fromSearch: locationState.fromSearch } : undefined}
+      />
+    );
   }
 
   function validate(): FieldErrors {
