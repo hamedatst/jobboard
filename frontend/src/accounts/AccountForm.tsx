@@ -51,7 +51,7 @@ export function AccountForm({ mode, registeredEmail, jobReturn, onLogin }: Props
   return (
     <section className="account-page" aria-labelledby="account-title">
       <h1 id="account-title">{title}</h1>
-      <form className="panel account-form" onSubmit={submit}>
+      <form className="panel form-stack" onSubmit={submit}>
         {registeredEmail && <p className="notice" role="status">Account created. Log in to continue.</p>}
         {creating && (
           <fieldset>

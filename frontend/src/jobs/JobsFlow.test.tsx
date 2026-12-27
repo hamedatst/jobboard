@@ -50,6 +50,7 @@ it.each(['guest', 'returning candidate', 'new candidate'])(
     fireEvent.change(screen.getByLabelText('Employment type'), { target: { value: 'Full-time' } });
     fireEvent.click(screen.getByRole('button', { name: 'Search jobs' }));
     await screen.findByRole('link', { name: job.title });
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Job search results' }));
     fireEvent.click(screen.getByRole('link', { name: 'Next' }));
     fireEvent.click(await screen.findByRole('link', { name: second.title }));
     await screen.findByText(job.description);
@@ -112,6 +113,10 @@ it('validates, publishes, edits and closes an owned job through the dashboard', 
   change('Employment type', job.employment_type);
   fireEvent.click(screen.getByRole('button', { name: 'Publish job' }));
   expect((await screen.findByRole('alert')).textContent).toContain('Job title');
+  const titleField = screen.getByLabelText('Job title');
+  expect(document.activeElement).toBe(titleField);
+  expect(titleField.getAttribute('aria-invalid')).toBe('true');
+  expect(titleField.getAttribute('aria-describedby')).toBe(screen.getByRole('alert').id);
   expect(mutations).toHaveLength(0);
   change('Job title', job.title);
   fireEvent.click(screen.getByRole('button', { name: 'Publish job' }));
@@ -161,4 +166,15 @@ it('retries unavailable details and offers a route back when a posting has close
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
   await screen.findByText('This posting is unavailable.');
   expect(screen.getByRole('link', { name: 'Back to jobs' }).getAttribute('href')).toBe('/jobs');
+});
+
+it('distinguishes an empty board from a search with no matches and offers a way back', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => page([])));
+  open('/jobs');
+  await screen.findByText('No jobs have been published yet.');
+  fireEvent.change(screen.getByLabelText('Location'), { target: { value: 'Ravenna' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Search jobs' }));
+  await screen.findByText('No published jobs match this search.');
+  fireEvent.click(screen.getByRole('link', { name: 'Clear filters' }));
+  await screen.findByText('No jobs have been published yet.');
 });

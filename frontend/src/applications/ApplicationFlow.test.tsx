@@ -55,7 +55,12 @@ it('returns from login to the job, validates the application and shows the submi
   change('Cover letter', ' too short ');
   fireEvent.click(screen.getByRole('button', { name: 'Submit application' }));
   expect((await screen.findByRole('alert')).textContent).toContain('20–1,000');
+  const field = screen.getByLabelText('Cover letter');
+  expect(document.activeElement).toBe(field);
+  expect(field.getAttribute('aria-invalid')).toBe('true');
+  expect(field.getAttribute('aria-describedby')).toBe(screen.getByRole('alert').id);
   change('Cover letter', letter);
+  expect(field.hasAttribute('aria-invalid')).toBe(false);
   change(/Résumé URL/, 'ftp://example.test/cv');
   fireEvent.click(screen.getByRole('button', { name: 'Submit application' }));
   expect(screen.getByRole('alert').textContent).toContain('HTTP or HTTPS');
@@ -172,4 +177,16 @@ it('retries tracking with the same candidate session after temporary service una
   expect(screen.getByText('Reviewed')).toBeTruthy();
   expect(screen.queryByRole('alert')).toBeNull();
   expect(tracking).toHaveBeenCalledTimes(2);
+});
+
+it('restores the application form after retrying a failed account lookup on a job', async () => {
+  const profile = vi.fn().mockResolvedValueOnce(Response.json({}, { status: 503 }))
+    .mockResolvedValueOnce(account('Candidate'));
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => path === '/api/auth/me' ? profile() : Response.json(job)));
+  open('/jobs/8', 'Candidate');
+  await screen.findByText('Your account could not be loaded.');
+  expect(screen.getByRole('heading', { name: job.title })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await screen.findByLabelText('Cover letter');
+  expect(profile).toHaveBeenCalledTimes(2);
 });

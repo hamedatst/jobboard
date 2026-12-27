@@ -1,3 +1,4 @@
+import { ResultsRegion } from '../shared/ResultsRegion';
 import { LoadState } from '../shared/LoadState';
 import { type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -18,7 +19,7 @@ export function BrowseJobs() {
     setQuery(next);
   }
   return <section className="jobs-page">
-    <h1>Find a job</h1>
+    <div className="search-masthead"><h1>Find a job</h1></div>
     <form className="panel search-panel" role="search" onSubmit={search} key={query.toString()}>
       <div className="filter-grid">
         <label className="field">Job title or company<input type="search" name="q" defaultValue={query.get('q') ?? ''} /></label>
@@ -32,6 +33,8 @@ export function BrowseJobs() {
       </div>
       <div className="form-actions"><button>Search jobs</button>{query.size > 0 && <Link to="/jobs">Clear filters</Link>}</div>
     </form>
-    {result.data ? <JobList data={result.data} query={query} /> : <LoadState {...result} />}
+    <ResultsRegion label="Job search results">
+      {result.data ? <JobList data={result.data} query={query} /> : <LoadState {...result} />}
+    </ResultsRegion>
   </section>;
 }

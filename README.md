@@ -1,6 +1,6 @@
 # JobBoard
 
-JobBoard runs a React/TypeScript frontend, a single FastAPI backend and PostgreSQL. The home page checks service connectivity. Guests can register as a Candidate or Employer, log in, view their account and log out. Choose **Find jobs** to browse published postings. Employers can create, edit and close postings from **My postings**. Candidates can apply on a job detail page and track the result under **My applications**. Employers can review applicants from **My postings**. See the [SRS](docs/SRS.md) and [modular monolith specification](docs/architecture-modular-monolith.md).
+JobBoard runs a React/TypeScript frontend, a single FastAPI backend and PostgreSQL. The home page links to public job search and shows service connectivity. Guests can register as a Candidate or Employer, log in, view their account and log out. Choose **Find jobs** to browse published postings. Employers can create, edit and close postings from **My postings**. Candidates can apply on a job detail page and track the result under **My applications**. Employers can review applicants from **My postings**. See the [SRS](docs/SRS.md) and [modular monolith specification](docs/architecture-modular-monolith.md).
 
 ## Configure and start
 
@@ -47,7 +47,7 @@ These commands retain the data volume. For a deliberate clean initialization of 
 - **Backend.** Uvicorn runs one FastAPI process from `backend/main.py`, the composition root. Each business area has a top-level package and reserves `public.py` for operations callable by other modules. The composition root mounts the identity, jobs and applications routers. Identity separates its HTTP schemas and routes (`api.py`), account operations (`service.py`), authorization dependencies (`access.py`) and PostgreSQL queries (`repository.py`). Jobs imports the authenticated user and employer role guard from `identity.public`. Applications depends on `identity.public` for role checks and email lookup and on `jobs.public` for job titles, ownership and submission eligibility. Neither module depends on applications.
 - **Health.** The composition root answers `GET /api/health`. The shared database probe opens a fresh psycopg connection, executes `SELECT 1` and closes it. A healthy request returns HTTP 200 with `{"status":"ok"}`. A connection failure, query error or timeout returns HTTP 503 with `{"status":"unavailable"}`. Each request retries independently, including after a database restart.
 - **Frontend.** Vite builds static React/TypeScript assets. Nginx serves them and forwards same-origin `/api/` requests to the backend using Compose DNS. This keeps database credentials and Docker hostnames out of the browser. React Router handles client routes, including direct visits to account, job and application pages. The status component uses `src/health.ts`. Under `src/accounts/`, `api.ts` handles account requests and response validation, `useSession.ts` owns the session lifecycle, and the form and account components own presentation.
-- **Presentation.** A single responsive column, fluid spacing, system fonts and plain CSS keep the connection result readable on small screens. The status is conveyed in text and announced through a live region. The native retry button has a visible keyboard focus style. The page shows checking, connected and unavailable states.
+- **Presentation.** The home and search pages use a locally bundled photograph. The responsive search grid, posting cards, forms and dashboards share CSS tokens, system fonts and native controls. The layout component manages landmarks, page titles and route focus. Labeled results regions receive focus after search and pagination. Status text identifies every state. The M6 record covers design decisions and verification.
 
 | Business package | Public interface | Data ownership |
 | --- | --- | --- |
@@ -139,6 +139,10 @@ The backend suite exercises the FastAPI app in process with test doubles at the 
 ## Integrated functional evaluation
 
 For the scenario-by-scenario results, test fixtures and repeatable browser procedure, see the [M5 evaluation record](docs/evaluation-m5.md).
+
+## Frontend quality evaluation
+
+The [M6 evaluation record](docs/evaluation-m6.md) maps UI-01 through UI-13 to the changes, tests and external browser procedure. From `frontend/`, run `npm test -- Accessibility.test.tsx Palette.test.mjs` for the focused accessibility checks. The regular `npm test` command includes these checks and the guest, candidate and employer regression suite. The only M6 dependency addition is the development-only axe-core rule engine.
 
 ### External Compose regression
 

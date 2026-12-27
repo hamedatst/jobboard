@@ -35,10 +35,10 @@ export function ConnectionStatus() {
 
   return (
     <section className="connection" aria-labelledby="connection-heading">
-      <h1 id="connection-heading">Connection status</h1>
+      <h2 id="connection-heading">Connection status</h2>
       <div className="panel">
         <div role="status" aria-atomic="true">
-          <h2><span className={`indicator ${state}`} aria-hidden="true" />{messages[state].title}</h2>
+          <h3><span className={`indicator ${state}`} aria-hidden="true" />{messages[state].title}</h3>
           <p>{messages[state].detail}</p>
         </div>
         <button type="button" onClick={checkAgain} disabled={state === 'checking'}>Check again</button>

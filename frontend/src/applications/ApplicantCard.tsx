@@ -1,11 +1,12 @@
+import { CalendarDate } from '../shared/CalendarDate';
+import { StatusBadge } from '../shared/StatusBadge';
 import { type FormEvent, useState } from 'react';
 import { type SessionAccess } from '../shared/api';
 import { type Applicant, statuses, updateStatus } from './api';
 import { useApplicationAction } from './useApplicationAction';
 
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 export function SubmittedDate({ date }: { date: string }) {
-  return <p className="submission-date">Submitted <time dateTime={date}>{dateFormat.format(new Date(date))}</time></p>;
+  return <p className="submission-date">Submitted <CalendarDate value={date} /></p>;
 }
 
 export function ApplicantCard({ applicant, access }: { applicant: Applicant; access: SessionAccess }) {
@@ -25,7 +26,7 @@ export function ApplicantCard({ applicant, access }: { applicant: Applicant; acc
   }
 
   return <article className="panel applicant-card" aria-label={applicant.candidate_email}>
-    <div className="card-top"><h3>{applicant.candidate_email}</h3><span className="job-status">{saved}</span></div>
+    <div className="card-top"><h3>{applicant.candidate_email}</h3><StatusBadge value={saved} /></div>
     <SubmittedDate date={applicant.created_at} />
     <h4>Cover letter</h4><p className="description">{applicant.cover_letter}</p>
     {applicant.resume_url && <a href={applicant.resume_url} target="_blank" rel="noopener noreferrer">Open résumé (new tab)</a>}
