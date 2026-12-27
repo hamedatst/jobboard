@@ -1,6 +1,5 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Link } from "react-router-dom";
 
 import {
   EMPLOYMENT_TYPES,
@@ -11,7 +10,7 @@ import {
   type WorkMode,
 } from "../../types/jobs";
 import { Alert } from "../ui/Alert";
-import { Button } from "../ui/Button";
+import { Button, LinkButton } from "../ui/Button";
 import { FormField } from "../ui/FormField";
 import styles from "./JobForm.module.css";
 
@@ -269,9 +268,9 @@ export function JobForm({
               ? "Publish job"
               : "Save changes"}
         </Button>
-        <Link to={cancelTo} className={styles.cancelLink}>
+        <LinkButton to={cancelTo} variant="secondary">
           Cancel
-        </Link>
+        </LinkButton>
       </div>
     </form>
   );

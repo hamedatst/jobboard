@@ -26,25 +26,6 @@
   margin: 0;
 }
 
-.createLink {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 2.75rem;
-  padding: 0.625rem 1.125rem;
-  border-radius: var(--radius-md);
-  background-color: var(--color-primary);
-  color: var(--color-on-primary);
-  font-size: 0.9375rem;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.createLink:hover {
-  background-color: var(--color-primary-hover);
-  color: var(--color-on-primary);
-}
-
 .jobList {
   display: flex;
   flex-direction: column;
@@ -101,41 +82,4 @@
   flex-wrap: wrap;
   padding-top: var(--space-3);
   border-top: 1px solid var(--color-border-subtle);
-}
-
-.actionLink {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 2.5rem;
-  padding: 0.5rem 0.9rem;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-border);
-  background-color: var(--color-surface);
-  color: var(--color-text-primary);
-  font-size: 0.875rem;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.actionLink:hover {
-  background-color: var(--color-surface-subtle);
-  color: var(--color-text-primary);
-}
-
-.emptyCard {
-  text-align: center;
-  padding: var(--space-8) var(--space-4);
-}
-
-.emptyTitle {
-  font-size: 1.125rem;
-  color: var(--color-text-primary);
-  margin-bottom: var(--space-2);
-}
-
-.emptyText {
-  font-size: 0.9375rem;
-  color: var(--color-text-secondary);
-  margin-bottom: var(--space-4);
 }

@@ -94,6 +94,24 @@
   margin: 0;
 }
 
+.closedBanner {
+  margin-bottom: var(--space-5);
+}
+
+.guestPrompt {
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+  margin-bottom: var(--space-4);
+}
+
+.guestActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
 .ownerActions {
   display: flex;
   align-items: center;
@@ -102,23 +120,4 @@
   margin-top: var(--space-6);
   padding-top: var(--space-4);
   border-top: 1px solid var(--color-border-subtle);
-}
-
-.editLink {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 2.75rem;
-  padding: 0.625rem 1.125rem;
-  border-radius: var(--radius-md);
-  background-color: var(--color-primary);
-  color: var(--color-on-primary);
-  font-size: 0.9375rem;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.editLink:hover {
-  background-color: var(--color-primary-hover);
-  color: var(--color-on-primary);
 }

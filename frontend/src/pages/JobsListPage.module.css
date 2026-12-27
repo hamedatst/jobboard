@@ -5,8 +5,8 @@
 }
 
 .hero {
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border-subtle);
+  background: var(--gradient-hero);
+  border: 1px solid var(--color-primary-border);
   border-radius: var(--radius-lg);
   padding: var(--space-6);
   box-shadow: var(--shadow-sm);
@@ -51,41 +51,6 @@
   align-items: center;
   gap: var(--space-3);
   flex-wrap: wrap;
-}
-
-.ctaPrimary,
-.ctaSecondary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 2.75rem;
-  padding: 0.625rem 1.125rem;
-  border-radius: var(--radius-md);
-  font-size: 0.9375rem;
-  font-weight: 600;
-  text-decoration: none;
-  border: 1px solid transparent;
-}
-
-.ctaPrimary {
-  background-color: var(--color-primary);
-  color: var(--color-on-primary);
-}
-
-.ctaPrimary:hover {
-  background-color: var(--color-primary-hover);
-  color: var(--color-on-primary);
-}
-
-.ctaSecondary {
-  background-color: var(--color-surface);
-  color: var(--color-text-primary);
-  border-color: var(--color-border);
-}
-
-.ctaSecondary:hover {
-  background-color: var(--color-surface-subtle);
-  color: var(--color-text-primary);
 }
 
 .filterForm {
@@ -138,6 +103,7 @@
   justify-content: space-between;
   gap: var(--space-3);
   flex-wrap: wrap;
+  margin-bottom: var(--space-4);
 }
 
 .resultsHeading {
@@ -159,21 +125,8 @@
   gap: var(--space-4);
 }
 
-.emptyCard {
-  text-align: center;
-  padding: var(--space-8) var(--space-4);
-}
-
-.emptyTitle {
-  font-size: 1.125rem;
-  color: var(--color-text-primary);
-  margin-bottom: var(--space-2);
-}
-
-.emptyText {
-  font-size: 0.9375rem;
-  color: var(--color-text-secondary);
-  margin-bottom: var(--space-4);
+.paginationWrap {
+  margin-top: var(--space-6);
 }
 
 @media (max-width: 480px) {

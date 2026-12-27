@@ -77,23 +77,3 @@
   padding-top: var(--space-3);
   border-top: 1px solid var(--color-border-subtle);
 }
-
-.cancelLink {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 2.75rem;
-  padding: 0.625rem 1.125rem;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-border);
-  background-color: var(--color-surface);
-  color: var(--color-text-primary);
-  font-size: 0.9375rem;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.cancelLink:hover {
-  background-color: var(--color-surface-subtle);
-  color: var(--color-text-primary);
-}

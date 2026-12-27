@@ -36,3 +36,10 @@ if (typeof window.localStorage?.getItem !== "function") {
     configurable: true,
   });
 }
+
+// jsdom does not implement canvas 2D contexts; axe-core checks getContext during ligature probes.
+Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+  value: () => null,
+  writable: true,
+  configurable: true,
+});

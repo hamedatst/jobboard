@@ -4,47 +4,26 @@ import { Link, useSearchParams } from "react-router-dom";
 import { fetchMyApplications } from "../api/applications";
 import { ApiError } from "../api/client";
 import { Alert } from "../components/ui/Alert";
+import { LinkButton } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
+import { EmptyState } from "../components/ui/EmptyState";
+import { LoadingState } from "../components/ui/LoadingState";
 import { Pagination } from "../components/ui/Pagination";
-import { StatusBadge, type BadgeTone } from "../components/ui/StatusBadge";
+import { StatusBadge } from "../components/ui/StatusBadge";
 import { useAuth } from "../hooks/useAuth";
-import type { ApplicationStatus, CandidateApplication } from "../types/applications";
+import { usePageTitle } from "../hooks/usePageTitle";
+import type { CandidateApplication } from "../types/applications";
 import type { PaginatedResponse } from "../types/jobs";
+import { formatDate, getApplicationStatusTone, parsePageParam } from "../utils/format";
 import styles from "./CandidateApplicationsPage.module.css";
 
 const DEFAULT_PAGE_SIZE = 10;
 
-function parsePage(value: string | null): number {
-  const parsed = Number.parseInt(value ?? "1", 10);
-  return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
-}
-
-function formatDate(iso: string): string {
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) {
-    return iso;
-  }
-  return parsed.toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
-
-function statusBadgeTone(status: ApplicationStatus): BadgeTone {
-  if (status === "Reviewed") {
-    return "success";
-  }
-  if (status === "Rejected") {
-    return "danger";
-  }
-  return "neutral";
-}
-
 export function CandidateApplicationsPage() {
+  usePageTitle("My applications");
   const { token } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-  const activePage = parsePage(searchParams.get("page"));
+  const activePage = parsePageParam(searchParams.get("page"));
 
   const [data, setData] = useState<PaginatedResponse<CandidateApplication> | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -102,17 +81,13 @@ export function CandidateApplicationsPage() {
             Track the jobs you have applied for and follow each employer&apos;s review status.
           </p>
         </div>
-        <Link to="/" className={styles.browseLink}>
-          Browse published jobs
-        </Link>
+        <LinkButton to="/">Browse published jobs</LinkButton>
       </div>
 
       {isLoading && (
-        <Alert
-          tone="info"
+        <LoadingState
           title="Loading your applications"
           message="Fetching your submitted job applications."
-          role="status"
         />
       )}
 
@@ -121,15 +96,11 @@ export function CandidateApplicationsPage() {
       )}
 
       {!isLoading && !errorMessage && data && data.items.length === 0 && (
-        <Card className={styles.emptyCard}>
-          <h2 className={styles.emptyTitle}>No applications submitted yet</h2>
-          <p className={styles.emptyText}>
-            Explore published job listings and submit an application to see it tracked here.
-          </p>
-          <Link to="/" className={styles.browseLink}>
-            Find open jobs
-          </Link>
-        </Card>
+        <EmptyState
+          title="No applications submitted yet"
+          description="Explore published job listings and submit an application to see it tracked here."
+          action={<LinkButton to="/">Find open jobs</LinkButton>}
+        />
       )}
 
       {!isLoading && !errorMessage && data && data.items.length > 0 && (
@@ -148,7 +119,7 @@ export function CandidateApplicationsPage() {
                     </p>
                   </div>
                   <StatusBadge
-                    tone={statusBadgeTone(application.status)}
+                    tone={getApplicationStatusTone(application.status)}
                     label={application.status}
                   />
                 </div>

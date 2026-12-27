@@ -5,24 +5,16 @@ import { ApiError } from "../api/client";
 import { fetchJobById } from "../api/jobs";
 import { ApplicationForm } from "../components/applications/ApplicationForm";
 import { Alert } from "../components/ui/Alert";
+import { LinkButton } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
+import { LoadingState } from "../components/ui/LoadingState";
 import { StatusBadge } from "../components/ui/StatusBadge";
 import { useAuth } from "../hooks/useAuth";
+import { usePageTitle } from "../hooks/usePageTitle";
 import type { Job } from "../types/jobs";
 import type { AuthFlowNavigationState } from "../types/navigation";
+import { formatDate, getJobStatusTone } from "../utils/format";
 import styles from "./JobDetailPage.module.css";
-
-function formatDateTime(iso: string): string {
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) {
-    return iso;
-  }
-  return parsed.toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
 
 export function JobDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -38,6 +30,8 @@ export function JobDetailPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  usePageTitle(job ? job.title : "Job details");
 
   useEffect(() => {
     if (!id) {
@@ -87,11 +81,9 @@ export function JobDetailPage() {
       </Link>
 
       {isLoading && (
-        <Alert
-          tone="info"
+        <LoadingState
           title="Loading job details"
           message="Retrieving the complete job description."
-          role="status"
         />
       )}
 
@@ -122,14 +114,11 @@ export function JobDetailPage() {
               </h1>
               <p className={styles.company}>{job.company_name}</p>
             </div>
-            <StatusBadge
-              tone={job.status === "Published" ? "success" : "neutral"}
-              label={job.status}
-            />
+            <StatusBadge tone={getJobStatusTone(job.status)} label={job.status} />
           </div>
 
           {job.status === "Closed" && (
-            <div style={{ marginBottom: "1.25rem" }}>
+            <div className={styles.closedBanner}>
               <Alert
                 tone="info"
                 title="This job posting is closed"
@@ -155,7 +144,7 @@ export function JobDetailPage() {
             <div className={styles.metaItem}>
               <dt className={styles.metaLabel}>Published</dt>
               <dd className={styles.metaValue}>
-                <time dateTime={job.created_at}>{formatDateTime(job.created_at)}</time>
+                <time dateTime={job.created_at}>{formatDate(job.created_at)}</time>
               </dd>
             </div>
           </dl>
@@ -169,10 +158,10 @@ export function JobDetailPage() {
 
           {isOwner && (
             <div className={styles.ownerActions}>
-              <Link to={`/employer/jobs/${job.id}/applicants`} className={styles.editLink}>
-                View applicants
-              </Link>
-              <Link to={`/employer/jobs/${job.id}/edit`}>Edit job posting</Link>
+              <LinkButton to={`/employer/jobs/${job.id}/applicants`}>View applicants</LinkButton>
+              <LinkButton to={`/employer/jobs/${job.id}/edit`} variant="secondary">
+                Edit job posting
+              </LinkButton>
               <Link to="/employer/jobs">Manage all my jobs</Link>
             </div>
           )}
@@ -193,17 +182,16 @@ export function JobDetailPage() {
           <h2 id="guest-apply-heading" className={styles.sectionHeading}>
             Interested in this role?
           </h2>
-          <p className={styles.description} style={{ marginBottom: "1rem" }}>
+          <p className={styles.guestPrompt}>
             Log in or register a Candidate account to submit your application.
           </p>
-          <div className={styles.ownerActions} style={{ marginTop: 0, paddingTop: 0, borderTop: 0 }}>
-            <Link
+          <div className={styles.guestActions}>
+            <LinkButton
               to="/login"
               state={{ from: `/jobs/${job.id}`, fromSearch: backToResults }}
-              className={styles.editLink}
             >
               Log in to apply
-            </Link>
+            </LinkButton>
             <Link
               to="/register"
               state={{ from: `/jobs/${job.id}`, fromSearch: backToResults }}

@@ -5,6 +5,8 @@ import { useAuth } from "../../hooks/useAuth";
 import type { UserRole } from "../../types/auth";
 import { Alert } from "../ui/Alert";
 import { Card } from "../ui/Card";
+import { LoadingState } from "../ui/LoadingState";
+import styles from "./ProtectedRoute.module.css";
 
 interface ProtectedRouteProps {
   children: ReactNode;
@@ -18,14 +20,12 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
   if (isLoading) {
     return (
       <Card as="section" ariaLabelledBy="session-loading-heading">
-        <h1 id="session-loading-heading" style={{ fontSize: "1.25rem", marginBottom: "0.75rem" }}>
+        <h1 id="session-loading-heading" className={styles.heading}>
           Verifying session
         </h1>
-        <Alert
-          tone="info"
+        <LoadingState
           title="Checking your account session"
           message="Please wait while we verify your authentication status."
-          role="status"
         />
       </Card>
     );
@@ -47,10 +47,7 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
   if (allowedRoles && !allowedRoles.includes(user.role)) {
     return (
       <Card as="section" ariaLabelledBy="access-restricted-heading">
-        <h1
-          id="access-restricted-heading"
-          style={{ fontSize: "1.5rem", marginBottom: "0.75rem" }}
-        >
+        <h1 id="access-restricted-heading" className={styles.heading}>
           Access restricted
         </h1>
         <Alert
@@ -59,7 +56,7 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
           message={`Your ${user.role} account does not have permission to view this page.`}
           role="alert"
         />
-        <p style={{ marginTop: "1rem", marginBottom: 0 }}>
+        <p className={styles.returnAction}>
           <Link to="/account">Return to your account</Link>
         </p>
       </Card>

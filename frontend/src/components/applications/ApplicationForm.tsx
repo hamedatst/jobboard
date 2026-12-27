@@ -1,12 +1,12 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Link } from "react-router-dom";
 
 import { submitApplication } from "../../api/applications";
 import { ApiError } from "../../api/client";
 import type { Application } from "../../types/applications";
+import { isValidHttpUrl } from "../../utils/format";
 import { Alert } from "../ui/Alert";
-import { Button } from "../ui/Button";
+import { Button, LinkButton } from "../ui/Button";
 import { FormField } from "../ui/FormField";
 import styles from "./ApplicationForm.module.css";
 
@@ -19,15 +19,6 @@ interface ApplicationFormProps {
 interface FieldErrors {
   coverLetter?: string;
   resumeUrl?: string;
-}
-
-function isValidHttpUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return (parsed.protocol === "http:" || parsed.protocol === "https:") && Boolean(parsed.hostname);
-  } catch {
-    return false;
-  }
 }
 
 export function ApplicationForm({ jobId, jobTitle, token }: ApplicationFormProps) {
@@ -90,9 +81,9 @@ export function ApplicationForm({ jobId, jobTitle, token }: ApplicationFormProps
           message={`Your application for "${jobTitle}" has been recorded with status ${submittedApp.status}.`}
           role="status"
         />
-        <Link to="/me/applications" className={styles.myAppsLink}>
-          View my applications
-        </Link>
+        <div>
+          <LinkButton to="/me/applications">View my applications</LinkButton>
+        </div>
       </div>
     );
   }

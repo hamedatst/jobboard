@@ -7,26 +7,12 @@ import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { StatusBadge } from "../components/ui/StatusBadge";
 import { useAuth } from "../hooks/useAuth";
+import { usePageTitle } from "../hooks/usePageTitle";
+import { formatDateTime } from "../utils/format";
 import styles from "./AccountPage.module.css";
 
-function formatAccountDate(isoDate?: string): string {
-  if (!isoDate) {
-    return "Available";
-  }
-  const parsed = new Date(isoDate);
-  if (Number.isNaN(parsed.getTime())) {
-    return isoDate;
-  }
-  return parsed.toLocaleString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
 export function AccountPage() {
+  usePageTitle("Account");
   const { user, logout, refreshUser } = useAuth();
   const navigate = useNavigate();
 
@@ -94,7 +80,7 @@ export function AccountPage() {
         </div>
 
         {feedback && (
-          <div style={{ marginTop: "1rem" }} aria-live="polite">
+          <div className={styles.feedbackWrap} aria-live="polite">
             <Alert
               tone={feedback.tone}
               title={feedback.title}
@@ -121,9 +107,9 @@ export function AccountPage() {
             <dt className={styles.detailLabel}>Member since</dt>
             <dd className={styles.detailValue}>
               {user.created_at ? (
-                <time dateTime={user.created_at}>{formatAccountDate(user.created_at)}</time>
+                <time dateTime={user.created_at}>{formatDateTime(user.created_at)}</time>
               ) : (
-                formatAccountDate(user.created_at)
+                formatDateTime(user.created_at)
               )}
             </dd>
           </div>

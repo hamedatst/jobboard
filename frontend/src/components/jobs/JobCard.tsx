@@ -1,24 +1,13 @@
 import { Link } from "react-router-dom";
 
 import type { Job } from "../../types/jobs";
+import { formatDate } from "../../utils/format";
 import { Card } from "../ui/Card";
 import styles from "./JobCard.module.css";
 
 interface JobCardProps {
   job: Job;
   fromSearch?: string;
-}
-
-function formatDate(iso: string): string {
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) {
-    return iso;
-  }
-  return parsed.toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
 }
 
 function summarizeDescription(description: string, maxChars = 190): string {

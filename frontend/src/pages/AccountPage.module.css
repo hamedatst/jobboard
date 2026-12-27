@@ -26,6 +26,10 @@
   margin-bottom: 0;
 }
 
+.feedbackWrap {
+  margin-top: var(--space-4);
+}
+
 .detailsGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));

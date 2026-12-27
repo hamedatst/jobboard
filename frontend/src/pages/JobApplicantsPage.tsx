@@ -8,53 +8,36 @@ import { fetchJobById } from "../api/jobs";
 import { Alert } from "../components/ui/Alert";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
+import { EmptyState } from "../components/ui/EmptyState";
+import { LoadingState } from "../components/ui/LoadingState";
 import { Pagination } from "../components/ui/Pagination";
-import { StatusBadge, type BadgeTone } from "../components/ui/StatusBadge";
+import { StatusBadge } from "../components/ui/StatusBadge";
 import { useAuth } from "../hooks/useAuth";
+import { usePageTitle } from "../hooks/usePageTitle";
 import {
   APPLICATION_STATUSES,
   type ApplicationStatus,
   type EmployerApplication,
 } from "../types/applications";
 import type { Job, PaginatedResponse } from "../types/jobs";
+import {
+  formatDate,
+  getApplicationStatusTone,
+  getJobStatusTone,
+  parsePageParam,
+} from "../utils/format";
 import styles from "./JobApplicantsPage.module.css";
 
 const DEFAULT_PAGE_SIZE = 10;
-
-function parsePage(value: string | null): number {
-  const parsed = Number.parseInt(value ?? "1", 10);
-  return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
-}
-
-function formatDate(iso: string): string {
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) {
-    return iso;
-  }
-  return parsed.toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
-
-function statusBadgeTone(status: ApplicationStatus): BadgeTone {
-  if (status === "Reviewed") {
-    return "success";
-  }
-  if (status === "Rejected") {
-    return "danger";
-  }
-  return "neutral";
-}
 
 export function JobApplicantsPage() {
   const { id } = useParams<{ id: string }>();
   const { token } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-  const activePage = parsePage(searchParams.get("page"));
+  const activePage = parsePageParam(searchParams.get("page"));
 
   const [job, setJob] = useState<Job | null>(null);
+  usePageTitle(job ? `Applicants — ${job.title}` : "Job applicants");
   const [data, setData] = useState<PaginatedResponse<EmployerApplication> | null>(null);
   const [draftStatuses, setDraftStatuses] = useState<Record<number, ApplicationStatus>>({});
   const [isLoading, setIsLoading] = useState(true);
@@ -173,22 +156,15 @@ export function JobApplicantsPage() {
             Review candidate submissions and update each application&apos;s review status.
           </p>
         </div>
-        {job && (
-          <StatusBadge
-            tone={job.status === "Published" ? "success" : "neutral"}
-            label={job.status}
-          />
-        )}
+        {job && <StatusBadge tone={getJobStatusTone(job.status)} label={job.status} />}
       </div>
 
       {feedback && <Alert tone="success" title="Status updated" message={feedback} role="status" />}
 
       {isLoading && (
-        <Alert
-          tone="info"
+        <LoadingState
           title="Loading applicants"
           message="Retrieving candidate applications for this job."
-          role="status"
         />
       )}
 
@@ -211,12 +187,10 @@ export function JobApplicantsPage() {
       )}
 
       {!isLoading && !accessDenied && !errorMessage && data && data.items.length === 0 && (
-        <Card className={styles.emptyCard}>
-          <h2 className={styles.emptyTitle}>No applicants yet</h2>
-          <p className={styles.emptyText}>
-            Candidate applications submitted to this job will appear here for review.
-          </p>
-        </Card>
+        <EmptyState
+          title="No applicants yet"
+          description="Candidate applications submitted to this job will appear here for review."
+        />
       )}
 
       {!isLoading && !accessDenied && !errorMessage && data && data.items.length > 0 && (
@@ -240,7 +214,7 @@ export function JobApplicantsPage() {
                       </p>
                     </div>
                     <StatusBadge
-                      tone={statusBadgeTone(application.status)}
+                      tone={getApplicationStatusTone(application.status)}
                       label={application.status}
                     />
                   </div>

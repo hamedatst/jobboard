@@ -8,8 +8,10 @@ import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { FormField } from "../components/ui/FormField";
 import { useAuth } from "../hooks/useAuth";
+import { usePageTitle } from "../hooks/usePageTitle";
 import type { UserRole } from "../types/auth";
 import type { AuthFlowNavigationState } from "../types/navigation";
+import { isValidEmail } from "../utils/format";
 import styles from "./AuthPage.module.css";
 
 interface FieldErrors {
@@ -18,9 +20,8 @@ interface FieldErrors {
   role?: string;
 }
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 export function RegisterPage() {
+  usePageTitle("Register");
   const { isAuthenticated, register } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -51,9 +52,7 @@ export function RegisterPage() {
 
   function validate(): FieldErrors {
     const errors: FieldErrors = {};
-    const trimmedEmail = email.trim();
-
-    if (!trimmedEmail || !EMAIL_PATTERN.test(trimmedEmail)) {
+    if (!isValidEmail(email)) {
       errors.email = "Enter a valid email address.";
     }
     if (password.length < 8) {

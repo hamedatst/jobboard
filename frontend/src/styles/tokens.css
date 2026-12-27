@@ -20,9 +20,11 @@
 
   --color-primary: #1d4ed8;
   --color-primary-hover: #1e40af;
+  --color-primary-active: #1e3a8a;
   --color-primary-subtle: #eff6ff;
   --color-primary-border: #bfdbfe;
   --color-on-primary: #ffffff;
+  --gradient-hero: linear-gradient(135deg, #ffffff 0%, #f0f6ff 100%);
 
   /* Semantic status palette (always paired with icon + text) */
   --color-success-bg: #ecfdf5;

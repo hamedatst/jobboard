@@ -8,7 +8,9 @@ import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { FormField } from "../components/ui/FormField";
 import { useAuth } from "../hooks/useAuth";
+import { usePageTitle } from "../hooks/usePageTitle";
 import type { AuthFlowNavigationState } from "../types/navigation";
+import { isValidEmail } from "../utils/format";
 import styles from "./AuthPage.module.css";
 
 interface FieldErrors {
@@ -16,9 +18,8 @@ interface FieldErrors {
   password?: string;
 }
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 export function LoginPage() {
+  usePageTitle("Log in");
   const { isAuthenticated, login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -46,8 +47,7 @@ export function LoginPage() {
 
   function validate(): FieldErrors {
     const errors: FieldErrors = {};
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail || !EMAIL_PATTERN.test(trimmedEmail)) {
+    if (!isValidEmail(email)) {
       errors.email = "Enter a valid email address.";
     }
     if (!password) {

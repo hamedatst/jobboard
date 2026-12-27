@@ -14,9 +14,17 @@
   transition:
     background-color 140ms ease,
     border-color 140ms ease,
-    color 140ms ease;
+    color 140ms ease,
+    box-shadow 140ms ease;
   min-height: 2.75rem;
   text-decoration: none;
+  max-width: 100%;
+}
+
+.sm {
+  min-height: 2.5rem;
+  padding: 0.5rem 0.9rem;
+  font-size: 0.875rem;
 }
 
 .button:disabled {
@@ -31,6 +39,11 @@
 
 .primary:hover:not(:disabled) {
   background-color: var(--color-primary-hover);
+  color: var(--color-on-primary);
+}
+
+.primary:active:not(:disabled) {
+  background-color: var(--color-primary-active);
 }
 
 .secondary {
@@ -41,4 +54,5 @@
 
 .secondary:hover:not(:disabled) {
   background-color: var(--color-surface-subtle);
+  color: var(--color-text-primary);
 }

@@ -6,11 +6,14 @@ import { fetchJobById, updateJob } from "../api/jobs";
 import { JobForm, type JobFormValues } from "../components/jobs/JobForm";
 import { Alert } from "../components/ui/Alert";
 import { Card } from "../components/ui/Card";
+import { LoadingState } from "../components/ui/LoadingState";
 import { useAuth } from "../hooks/useAuth";
+import { usePageTitle } from "../hooks/usePageTitle";
 import type { Job } from "../types/jobs";
 import styles from "./JobFormPage.module.css";
 
 export function EditJobPage() {
+  usePageTitle("Edit job posting");
   const { id } = useParams<{ id: string }>();
   const { token, user } = useAuth();
   const navigate = useNavigate();
@@ -97,11 +100,9 @@ export function EditJobPage() {
       </Link>
 
       {isLoading && (
-        <Alert
-          tone="info"
+        <LoadingState
           title="Loading job posting"
           message="Preparing the job details for editing."
-          role="status"
         />
       )}
 

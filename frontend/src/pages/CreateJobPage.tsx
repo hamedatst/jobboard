@@ -6,9 +6,11 @@ import { createJob } from "../api/jobs";
 import { JobForm, type JobFormValues } from "../components/jobs/JobForm";
 import { Card } from "../components/ui/Card";
 import { useAuth } from "../hooks/useAuth";
+import { usePageTitle } from "../hooks/usePageTitle";
 import styles from "./JobFormPage.module.css";
 
 export function CreateJobPage() {
+  usePageTitle("Post a new job");
   const { token } = useAuth();
   const navigate = useNavigate();
 

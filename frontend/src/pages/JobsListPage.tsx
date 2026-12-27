@@ -1,16 +1,19 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useLocation, useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 
 import { ApiError } from "../api/client";
 import { searchPublicJobs } from "../api/jobs";
 import { JobCard } from "../components/jobs/JobCard";
 import { ServiceStatusBar } from "../components/system/ServiceStatusBar";
 import { Alert } from "../components/ui/Alert";
-import { Button } from "../components/ui/Button";
+import { Button, LinkButton } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
+import { EmptyState } from "../components/ui/EmptyState";
+import { LoadingState } from "../components/ui/LoadingState";
 import { Pagination } from "../components/ui/Pagination";
 import { useAuth } from "../hooks/useAuth";
+import { usePageTitle } from "../hooks/usePageTitle";
 import {
   EMPLOYMENT_TYPES,
   WORK_MODES,
@@ -19,6 +22,7 @@ import {
   type PaginatedResponse,
   type WorkMode,
 } from "../types/jobs";
+import { parsePageParam } from "../utils/format";
 import styles from "./JobsListPage.module.css";
 
 const DEFAULT_PAGE_SIZE = 10;
@@ -37,12 +41,8 @@ function parseEmploymentType(value: string | null): EmploymentType | "" {
   return "";
 }
 
-function parsePage(value: string | null): number {
-  const parsed = Number.parseInt(value ?? "1", 10);
-  return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
-}
-
 export function JobsListPage() {
+  usePageTitle("Jobs");
   const { user, isAuthenticated } = useAuth();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -52,7 +52,7 @@ export function JobsListPage() {
   const activeLocation = searchParams.get("location") ?? "";
   const activeWorkMode = parseWorkMode(searchParams.get("work_mode"));
   const activeEmploymentType = parseEmploymentType(searchParams.get("employment_type"));
-  const activePage = parsePage(searchParams.get("page"));
+  const activePage = parsePageParam(searchParams.get("page"));
 
   const [queryInput, setQueryInput] = useState(activeQuery);
   const [locationInput, setLocationInput] = useState(activeLocation);
@@ -169,30 +169,24 @@ export function JobsListPage() {
         <div className={styles.heroActions}>
           {isAuthenticated && user?.role === "Employer" ? (
             <>
-              <Link to="/employer/jobs/new" className={styles.ctaPrimary}>
-                Post a job
-              </Link>
-              <Link to="/employer/jobs" className={styles.ctaSecondary}>
+              <LinkButton to="/employer/jobs/new">Post a job</LinkButton>
+              <LinkButton to="/employer/jobs" variant="secondary">
                 Manage my jobs
-              </Link>
+              </LinkButton>
             </>
           ) : isAuthenticated && user ? (
             <>
-              <Link to="/me/applications" className={styles.ctaPrimary}>
-                My applications
-              </Link>
-              <Link to="/account" className={styles.ctaSecondary}>
+              <LinkButton to="/me/applications">My applications</LinkButton>
+              <LinkButton to="/account" variant="secondary">
                 My account
-              </Link>
+              </LinkButton>
             </>
           ) : (
             <>
-              <Link to="/register" className={styles.ctaPrimary}>
-                Create an account
-              </Link>
-              <Link to="/login" className={styles.ctaSecondary}>
+              <LinkButton to="/register">Create an account</LinkButton>
+              <LinkButton to="/login" variant="secondary">
                 Log in
-              </Link>
+              </LinkButton>
             </>
           )}
         </div>
@@ -289,7 +283,7 @@ export function JobsListPage() {
       </Card>
 
       <section aria-labelledby="published-jobs-heading">
-        <div className={styles.resultsHeader} style={{ marginBottom: "1rem" }}>
+        <div className={styles.resultsHeader}>
           <h2 id="published-jobs-heading" className={styles.resultsHeading}>
             Published jobs
           </h2>
@@ -301,11 +295,9 @@ export function JobsListPage() {
         </div>
 
         {isLoading && (
-          <Alert
-            tone="info"
+          <LoadingState
             title="Loading job listings"
             message="Fetching the latest published opportunities."
-            role="status"
           />
         )}
 
@@ -314,21 +306,22 @@ export function JobsListPage() {
         )}
 
         {!isLoading && !errorMessage && data && data.items.length === 0 && (
-          <Card className={styles.emptyCard}>
-            <h3 className={styles.emptyTitle}>
-              {hasActiveFilters ? "No matching jobs found" : "No published jobs available yet"}
-            </h3>
-            <p className={styles.emptyText}>
-              {hasActiveFilters
+          <EmptyState
+            headingLevel="h3"
+            title={hasActiveFilters ? "No matching jobs found" : "No published jobs available yet"}
+            description={
+              hasActiveFilters
                 ? "Try broadening your search keywords or clearing one or more filters."
-                : "New job openings published by employers will appear here."}
-            </p>
-            {hasActiveFilters && (
-              <Button variant="secondary" onClick={clearFilters}>
-                Reset search filters
-              </Button>
-            )}
-          </Card>
+                : "New job openings published by employers will appear here."
+            }
+            action={
+              hasActiveFilters ? (
+                <Button variant="secondary" onClick={clearFilters}>
+                  Reset search filters
+                </Button>
+              ) : undefined
+            }
+          />
         )}
 
         {!isLoading && !errorMessage && data && data.items.length > 0 && (
@@ -339,7 +332,7 @@ export function JobsListPage() {
               ))}
             </div>
 
-            <div style={{ marginTop: "1.5rem" }}>
+            <div className={styles.paginationWrap}>
               <Pagination
                 page={data.page}
                 pageSize={data.page_size}
