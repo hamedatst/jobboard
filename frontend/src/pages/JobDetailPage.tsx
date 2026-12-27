@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 
 import { ApiError } from "../api/client";
 import { fetchJobById } from "../api/jobs";
@@ -9,6 +9,7 @@ import { Card } from "../components/ui/Card";
 import { StatusBadge } from "../components/ui/StatusBadge";
 import { useAuth } from "../hooks/useAuth";
 import type { Job } from "../types/jobs";
+import type { AuthFlowNavigationState } from "../types/navigation";
 import styles from "./JobDetailPage.module.css";
 
 function formatDateTime(iso: string): string {
@@ -25,7 +26,13 @@ function formatDateTime(iso: string): string {
 
 export function JobDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const location = useLocation();
   const { user, token } = useAuth();
+  const locationState = (location.state as AuthFlowNavigationState | null) ?? null;
+  const backToResults =
+    locationState?.fromSearch && locationState.fromSearch.startsWith("/")
+      ? locationState.fromSearch
+      : "/";
 
   const [job, setJob] = useState<Job | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -75,7 +82,7 @@ export function JobDetailPage() {
 
   return (
     <div className={styles.page}>
-      <Link to="/" className={styles.backLink}>
+      <Link to={backToResults} className={styles.backLink}>
         &larr; Back to job listings
       </Link>
 
@@ -192,12 +199,17 @@ export function JobDetailPage() {
           <div className={styles.ownerActions} style={{ marginTop: 0, paddingTop: 0, borderTop: 0 }}>
             <Link
               to="/login"
-              state={{ from: `/jobs/${job.id}` }}
+              state={{ from: `/jobs/${job.id}`, fromSearch: backToResults }}
               className={styles.editLink}
             >
               Log in to apply
             </Link>
-            <Link to="/register">Create a Candidate account</Link>
+            <Link
+              to="/register"
+              state={{ from: `/jobs/${job.id}`, fromSearch: backToResults }}
+            >
+              Create a Candidate account
+            </Link>
           </div>
         </Card>
       )}

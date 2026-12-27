@@ -6,6 +6,12 @@
   z-index: 20;
 }
 
+@media (max-width: 768px) {
+  .header {
+    position: relative;
+  }
+}
+
 .inner {
   max-width: var(--container-max);
   margin: 0 auto;
@@ -119,7 +125,7 @@
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--color-text-secondary);
-  max-width: 14rem;
+  max-width: min(100%, 14rem);
 }
 
 .userEmail {

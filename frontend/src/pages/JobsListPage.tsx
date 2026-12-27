@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 
 import { ApiError } from "../api/client";
 import { searchPublicJobs } from "../api/jobs";
@@ -44,7 +44,9 @@ function parsePage(value: string | null): number {
 
 export function JobsListPage() {
   const { user, isAuthenticated } = useAuth();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const currentSearchUrl = location.search ? `/${location.search}` : "/";
 
   const activeQuery = searchParams.get("q") ?? "";
   const activeLocation = searchParams.get("location") ?? "";
@@ -333,7 +335,7 @@ export function JobsListPage() {
           <>
             <div className={styles.jobsList}>
               {data.items.map((job) => (
-                <JobCard key={job.id} job={job} />
+                <JobCard key={job.id} job={job} fromSearch={currentSearchUrl} />
               ))}
             </div>
 

@@ -6,6 +6,7 @@ import styles from "./JobCard.module.css";
 
 interface JobCardProps {
   job: Job;
+  fromSearch?: string;
 }
 
 function formatDate(iso: string): string {
@@ -28,13 +29,15 @@ function summarizeDescription(description: string, maxChars = 190): string {
   return `${normalized.slice(0, maxChars).trimEnd()}...`;
 }
 
-export function JobCard({ job }: JobCardProps) {
+export function JobCard({ job, fromSearch }: JobCardProps) {
+  const linkState = fromSearch ? { fromSearch } : undefined;
+
   return (
     <Card as="article" className={styles.card}>
       <div className={styles.topRow}>
         <div className={styles.titleGroup}>
           <h3 className={styles.title}>
-            <Link to={`/jobs/${job.id}`} className={styles.titleLink}>
+            <Link to={`/jobs/${job.id}`} state={linkState} className={styles.titleLink}>
               {job.title}
             </Link>
           </h3>
@@ -54,7 +57,7 @@ export function JobCard({ job }: JobCardProps) {
         <p className={styles.postedDate}>
           Posted <time dateTime={job.created_at}>{formatDate(job.created_at)}</time>
         </p>
-        <Link to={`/jobs/${job.id}`} className={styles.detailsLink}>
+        <Link to={`/jobs/${job.id}`} state={linkState} className={styles.detailsLink}>
           View details
         </Link>
       </div>

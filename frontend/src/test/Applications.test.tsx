@@ -246,4 +246,141 @@ describe("M4 application submission, tracking, and employer review", () => {
       expect(screen.getByRole("heading", { name: /access restricted/i })).toBeInTheDocument();
     });
   });
+
+  it("preserves job destination and filtered results page across login -> register -> login -> back", async () => {
+    const user = userEvent.setup();
+    const paginationJob: Job = {
+      ...SAMPLE_JOB,
+      id: 88,
+      title: "Pagination Test 02",
+    };
+
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+
+      if (url === "/api/health") {
+        return createJsonResponse({ status: "ok", database: "ok" }, 200);
+      }
+      if (url.startsWith("/api/jobs?")) {
+        const isPage2 = url.includes("page=2");
+        return createJsonResponse(
+          {
+            items: [isPage2 ? paginationJob : SAMPLE_JOB],
+            page: isPage2 ? 2 : 1,
+            page_size: 10,
+            total: 12,
+          },
+          200,
+        );
+      }
+      if (url === "/api/jobs/88" && method === "GET") {
+        return createJsonResponse(paginationJob, 200);
+      }
+      if (url === "/api/auth/register" && method === "POST") {
+        return createJsonResponse(
+          {
+            id: 55,
+            email: "newcand@example.test",
+            role: "Candidate",
+            created_at: "2026-12-27T01:00:00+00:00",
+          },
+          201,
+        );
+      }
+      if (url === "/api/auth/login" && method === "POST") {
+        return createJsonResponse(
+          {
+            access_token: "new-cand-jwt",
+            token_type: "bearer",
+            user: { id: 55, email: "newcand@example.test", role: "Candidate" },
+          },
+          200,
+        );
+      }
+      if (url === "/api/auth/me" && method === "GET") {
+        return createJsonResponse(
+          { id: 55, email: "newcand@example.test", role: "Candidate" },
+          200,
+        );
+      }
+      return createJsonResponse({}, 404);
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <App />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(SAMPLE_JOB.title)).toBeInTheDocument();
+    });
+
+    // Apply all four filters and advance to page 2
+    await user.type(screen.getByLabelText(/title or company/i), "Pagination");
+    await user.type(screen.getByLabelText(/location/i), "Berlin");
+    await user.selectOptions(screen.getByLabelText(/work mode/i), "Remote");
+    await user.selectOptions(screen.getByLabelText(/employment type/i), "Full-time");
+    await user.click(screen.getByRole("button", { name: /search jobs/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /next page/i })).toBeEnabled();
+    });
+    await user.click(screen.getByRole("button", { name: /next page/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("link", { name: "Pagination Test 02" })).toBeInTheDocument();
+    });
+
+    // Open job -> Log in to apply -> Create an account -> Register -> Log in
+    await user.click(screen.getByRole("link", { name: "Pagination Test 02" }));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Pagination Test 02" })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("link", { name: /log in to apply/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: /log in to jobboard/i })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("link", { name: /create an account/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: /create an account/i })).toBeInTheDocument();
+    });
+
+    await user.type(screen.getByLabelText(/email address/i), "newcand@example.test");
+    await user.type(screen.getByLabelText(/^password$/i), "strong-pass-123");
+    await user.click(screen.getByRole("radio", { name: /candidate/i }));
+    await user.click(screen.getByRole("button", { name: /create account/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/account created/i)).toBeInTheDocument();
+    });
+
+    await user.type(screen.getByLabelText(/^password$/i), "strong-pass-123");
+    await user.click(screen.getByRole("button", { name: /^log in$/i }));
+
+    // Returns directly to Pagination Test 02 with the application form visible
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Pagination Test 02" })).toBeInTheDocument();
+    });
+    expect(screen.getByRole("heading", { name: /apply for this role/i })).toBeInTheDocument();
+
+    // Returning to results restores page 2 and all four filters
+    await user.click(screen.getByRole("link", { name: /back to job listings/i }));
+    await waitFor(() => {
+      expect(screen.getByLabelText(/title or company/i)).toHaveValue("Pagination");
+    });
+    expect(screen.getByLabelText(/location/i)).toHaveValue("Berlin");
+    expect(screen.getByLabelText(/work mode/i)).toHaveValue("Remote");
+    expect(screen.getByLabelText(/employment type/i)).toHaveValue("Full-time");
+
+    const page2FilterCalls = fetchMock.mock.calls.filter(
+      ([url]) =>
+        String(url) ===
+        "/api/jobs?q=Pagination&location=Berlin&work_mode=Remote&employment_type=Full-time&page=2&page_size=10",
+    );
+    expect(page2FilterCalls.length).toBeGreaterThanOrEqual(2);
+  });
 });

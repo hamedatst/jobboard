@@ -8,15 +8,8 @@ import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { FormField } from "../components/ui/FormField";
 import { useAuth } from "../hooks/useAuth";
+import type { AuthFlowNavigationState } from "../types/navigation";
 import styles from "./AuthPage.module.css";
-
-interface LoginLocationState {
-  from?: string;
-  reason?: "auth_required";
-  registeredEmail?: string;
-  registeredRole?: string;
-  loggedOut?: boolean;
-}
 
 interface FieldErrors {
   email?: string;
@@ -29,7 +22,7 @@ export function LoginPage() {
   const { isAuthenticated, login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const locationState = (location.state as LoginLocationState | null) ?? null;
+  const locationState = (location.state as AuthFlowNavigationState | null) ?? null;
 
   const [email, setEmail] = useState(locationState?.registeredEmail ?? "");
   const [password, setPassword] = useState("");
@@ -70,8 +63,17 @@ export function LoginPage() {
         password,
       });
       const destination =
-        locationState?.from && locationState.from !== "/login" ? locationState.from : "/account";
-      navigate(destination, { replace: true });
+        locationState?.from &&
+        locationState.from !== "/login" &&
+        locationState.from !== "/register"
+          ? locationState.from
+          : "/account";
+      navigate(destination, {
+        replace: true,
+        state: locationState?.fromSearch
+          ? { fromSearch: locationState.fromSearch }
+          : undefined,
+      });
     } catch (error) {
       if (error instanceof ApiError) {
         setFormError(error.message);
@@ -159,7 +161,17 @@ export function LoginPage() {
         </form>
 
         <p className={styles.footerNote}>
-          New to JobBoard? <Link to="/register">Create an account</Link>
+          New to JobBoard?{" "}
+          <Link
+            to="/register"
+            state={
+              locationState?.from || locationState?.fromSearch
+                ? { from: locationState.from, fromSearch: locationState.fromSearch }
+                : undefined
+            }
+          >
+            Create an account
+          </Link>
         </p>
       </Card>
     </div>

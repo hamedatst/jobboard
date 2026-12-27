@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { ApiError } from "../api/client";
 import { Alert } from "../components/ui/Alert";
@@ -9,6 +9,7 @@ import { Card } from "../components/ui/Card";
 import { FormField } from "../components/ui/FormField";
 import { useAuth } from "../hooks/useAuth";
 import type { UserRole } from "../types/auth";
+import type { AuthFlowNavigationState } from "../types/navigation";
 import styles from "./AuthPage.module.css";
 
 interface FieldErrors {
@@ -22,6 +23,8 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function RegisterPage() {
   const { isAuthenticated, register } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const locationState = (location.state as AuthFlowNavigationState | null) ?? null;
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -72,6 +75,8 @@ export function RegisterPage() {
         state: {
           registeredEmail: created.email,
           registeredRole: created.role,
+          from: locationState?.from,
+          fromSearch: locationState?.fromSearch,
         },
       });
     } catch (error) {
@@ -188,7 +193,17 @@ export function RegisterPage() {
         </form>
 
         <p className={styles.footerNote}>
-          Already have an account? <Link to="/login">Log in</Link>
+          Already have an account?{" "}
+          <Link
+            to="/login"
+            state={
+              locationState?.from || locationState?.fromSearch
+                ? { from: locationState.from, fromSearch: locationState.fromSearch }
+                : undefined
+            }
+          >
+            Log in
+          </Link>
         </p>
       </Card>
     </div>

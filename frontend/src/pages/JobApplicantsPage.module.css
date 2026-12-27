@@ -127,7 +127,8 @@
 
 .select {
   min-height: 2.75rem;
-  min-width: 9rem;
+  min-width: min(100%, 9rem);
+  max-width: 100%;
   padding: 0.5rem 0.75rem;
   font-family: inherit;
   font-size: 0.9375rem;
