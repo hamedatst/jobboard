@@ -1,4 +1,4 @@
-import type { InputHTMLAttributes } from "react";
+import { forwardRef, type InputHTMLAttributes } from "react";
 
 import styles from "./FormField.module.css";
 
@@ -9,7 +9,10 @@ interface FormFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   error?: string | null;
 }
 
-export function FormField({ id, label, hint, error, className, ...rest }: FormFieldProps) {
+export const FormField = forwardRef<HTMLInputElement, FormFieldProps>(function FormField(
+  { id, label, hint, error, className, ...rest },
+  ref,
+) {
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
   const describedBy = [errorId, hintId].filter(Boolean).join(" ") || undefined;
@@ -23,6 +26,7 @@ export function FormField({ id, label, hint, error, className, ...rest }: FormFi
         {label}
       </label>
       <input
+        ref={ref}
         id={id}
         className={inputClasses}
         aria-invalid={error ? "true" : undefined}
@@ -41,4 +45,4 @@ export function FormField({ id, label, hint, error, className, ...rest }: FormFi
       )}
     </div>
   );
-}
+});

@@ -45,6 +45,11 @@ describe("M2 accounts and access workflows", () => {
     );
 
     await user.click(screen.getByRole("button", { name: /create account/i }));
+    const emailInput = screen.getByLabelText(/email address/i);
+    const passwordInput = screen.getByLabelText(/^password$/i);
+    expect(emailInput).toHaveFocus();
+    expect(emailInput).toHaveAttribute("aria-invalid", "true");
+    expect(passwordInput).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByText(/enter a valid email address/i)).toBeInTheDocument();
     expect(
       screen.getByText(/password must be at least 8 characters long/i),
@@ -52,8 +57,11 @@ describe("M2 accounts and access workflows", () => {
     expect(screen.getByText(/select whether you are registering/i)).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
 
-    await user.type(screen.getByLabelText(/email address/i), "candidate@example.test");
-    await user.type(screen.getByLabelText(/^password$/i), "strong-pass-123");
+    await user.type(emailInput, "candidate@example.test");
+    await user.click(screen.getByRole("button", { name: /create account/i }));
+    expect(passwordInput).toHaveFocus();
+
+    await user.type(passwordInput, "strong-pass-123");
     await user.click(screen.getByRole("radio", { name: /candidate/i }));
     await user.click(screen.getByRole("button", { name: /create account/i }));
 

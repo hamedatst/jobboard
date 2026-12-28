@@ -206,4 +206,62 @@ describe("M3 job postings, search, details, and employer management", () => {
       expect(screen.getByText(/not your job posting/i)).toBeInTheDocument();
     });
   });
+
+  it("shows a retryable error on network failure and recovers on same-query Search jobs or Retry search", async () => {
+    const user = userEvent.setup();
+    let jobsAttempts = 0;
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "/api/health") {
+        return createJsonResponse({ status: "ok", database: "ok" }, 200);
+      }
+      if (url.startsWith("/api/jobs")) {
+        jobsAttempts += 1;
+        if (jobsAttempts === 1) {
+          return createJsonResponse({ items: [SAMPLE_JOB], page: 1, page_size: 10, total: 1 }, 200);
+        }
+        if (jobsAttempts === 2 || jobsAttempts === 4) {
+          throw new TypeError("Failed to fetch");
+        }
+        return createJsonResponse({ items: [SAMPLE_JOB], page: 1, page_size: 10, total: 1 }, 200);
+      }
+      return createJsonResponse({}, 404);
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <App />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(SAMPLE_JOB.title)).toBeInTheDocument();
+    });
+
+    // Submit a search while network is down (attempt #2 fails)
+    await user.type(screen.getByLabelText(/title or company/i), "Nordic");
+    await user.click(screen.getByRole("button", { name: /search jobs/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(/could not load jobs/i);
+    });
+    expect(screen.getByRole("button", { name: /retry search/i })).toBeInTheDocument();
+
+    // Repeating "Search jobs" with the exact same text recovers (attempt #3 succeeds)
+    await user.click(screen.getByRole("button", { name: /search jobs/i }));
+    await waitFor(() => {
+      expect(screen.getByText(SAMPLE_JOB.title)).toBeInTheDocument();
+    });
+
+    // Trigger another network failure (attempt #4 fails) and recover via "Retry search" (attempt #5 succeeds)
+    await user.click(screen.getByRole("button", { name: /search jobs/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /retry search/i })).toBeInTheDocument();
+    });
+    await user.click(screen.getByRole("button", { name: /retry search/i }));
+    await waitFor(() => {
+      expect(screen.getByText(SAMPLE_JOB.title)).toBeInTheDocument();
+    });
+  });
 });

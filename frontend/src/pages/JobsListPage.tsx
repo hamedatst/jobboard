@@ -64,6 +64,7 @@ export function JobsListPage() {
   const [data, setData] = useState<PaginatedResponse<Job> | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [requestNonce, setRequestNonce] = useState(0);
 
   useEffect(() => {
     setQueryInput(activeQuery);
@@ -110,7 +111,7 @@ export function JobsListPage() {
       });
 
     return () => controller.abort();
-  }, [activeEmploymentType, activeLocation, activePage, activeQuery, activeWorkMode]);
+  }, [activeEmploymentType, activeLocation, activePage, activeQuery, activeWorkMode, requestNonce]);
 
   function applyFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -127,7 +128,11 @@ export function JobsListPage() {
     if (employmentTypeInput) {
       next.set("employment_type", employmentTypeInput);
     }
-    setSearchParams(next);
+    if (next.toString() === searchParams.toString()) {
+      setRequestNonce((count) => count + 1);
+    } else {
+      setSearchParams(next);
+    }
   }
 
   function clearFilters() {
@@ -135,7 +140,15 @@ export function JobsListPage() {
     setLocationInput("");
     setWorkModeInput("");
     setEmploymentTypeInput("");
-    setSearchParams(new URLSearchParams());
+    if (searchParams.toString() === "") {
+      setRequestNonce((count) => count + 1);
+    } else {
+      setSearchParams(new URLSearchParams());
+    }
+  }
+
+  function retrySearch() {
+    setRequestNonce((count) => count + 1);
   }
 
   function handlePageChange(nextPage: number) {
@@ -302,7 +315,12 @@ export function JobsListPage() {
         )}
 
         {!isLoading && errorMessage && (
-          <Alert tone="danger" title="Could not load jobs" message={errorMessage} role="alert" />
+          <div className={styles.errorState}>
+            <Alert tone="danger" title="Could not load jobs" message={errorMessage} role="alert" />
+            <Button variant="secondary" onClick={retrySearch}>
+              Retry search
+            </Button>
+          </div>
         )}
 
         {!isLoading && !errorMessage && data && data.items.length === 0 && (

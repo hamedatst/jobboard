@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import {
@@ -59,6 +59,11 @@ export function JobForm({
   const [status, setStatus] = useState<JobStatus>(initialValues?.status ?? "Published");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
+  const titleRef = useRef<HTMLInputElement>(null);
+  const companyRef = useRef<HTMLInputElement>(null);
+  const locationRef = useRef<HTMLInputElement>(null);
+  const descriptionRef = useRef<HTMLTextAreaElement>(null);
+
   function validate(): FieldErrors {
     const errors: FieldErrors = {};
     const trimmedTitle = title.trim();
@@ -86,6 +91,15 @@ export function JobForm({
     const errors = validate();
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
+      if (errors.title) {
+        titleRef.current?.focus();
+      } else if (errors.company_name) {
+        companyRef.current?.focus();
+      } else if (errors.location) {
+        locationRef.current?.focus();
+      } else if (errors.description) {
+        descriptionRef.current?.focus();
+      }
       return;
     }
 
@@ -114,6 +128,7 @@ export function JobForm({
       )}
 
       <FormField
+        ref={titleRef}
         id="job-title"
         name="title"
         type="text"
@@ -130,6 +145,7 @@ export function JobForm({
 
       <div className={styles.row}>
         <FormField
+          ref={companyRef}
           id="job-company"
           name="company_name"
           type="text"
@@ -145,6 +161,7 @@ export function JobForm({
         />
 
         <FormField
+          ref={locationRef}
           id="job-location"
           name="location"
           type="text"
@@ -229,6 +246,7 @@ export function JobForm({
           Job description
         </label>
         <textarea
+          ref={descriptionRef}
           id="job-description"
           name="description"
           className={`${styles.textarea} ${fieldErrors.description ? styles.inputError : ""}`}

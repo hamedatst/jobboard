@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import { submitApplication } from "../../api/applications";
@@ -29,6 +29,9 @@ export function ApplicationForm({ jobId, jobTitle, token }: ApplicationFormProps
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedApp, setSubmittedApp] = useState<Application | null>(null);
 
+  const coverLetterRef = useRef<HTMLTextAreaElement>(null);
+  const resumeUrlRef = useRef<HTMLInputElement>(null);
+
   function validate(): FieldErrors {
     const errors: FieldErrors = {};
     const trimmedLetter = coverLetter.trim();
@@ -50,6 +53,11 @@ export function ApplicationForm({ jobId, jobTitle, token }: ApplicationFormProps
     const errors = validate();
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
+      if (errors.coverLetter) {
+        coverLetterRef.current?.focus();
+      } else if (errors.resumeUrl) {
+        resumeUrlRef.current?.focus();
+      }
       return;
     }
 
@@ -101,6 +109,7 @@ export function ApplicationForm({ jobId, jobTitle, token }: ApplicationFormProps
           Cover letter
         </label>
         <textarea
+          ref={coverLetterRef}
           id="apply-cover-letter"
           name="cover_letter"
           className={`${styles.textarea} ${fieldErrors.coverLetter ? styles.inputError : ""}`}
@@ -134,6 +143,7 @@ export function ApplicationForm({ jobId, jobTitle, token }: ApplicationFormProps
       </div>
 
       <FormField
+        ref={resumeUrlRef}
         id="apply-resume-url"
         name="resume_url"
         type="url"

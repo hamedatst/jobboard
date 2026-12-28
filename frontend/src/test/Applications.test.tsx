@@ -109,11 +109,22 @@ describe("M4 application submission, tracking, and employer review", () => {
       expect(screen.getByRole("heading", { name: /apply for this role/i })).toBeInTheDocument();
     });
 
+    const coverLetterInput = screen.getByLabelText(/cover letter/i);
+    const resumeUrlInput = screen.getByLabelText(/résumé url/i);
+
     await user.click(screen.getByRole("button", { name: /submit application/i }));
+    expect(coverLetterInput).toHaveFocus();
+    expect(coverLetterInput).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByText(/cover letter must be between 20 and 1,000/i)).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText(/cover letter/i), VALID_COVER_LETTER);
-    await user.type(screen.getByLabelText(/résumé url/i), "https://example.test/resume.pdf");
+    await user.type(coverLetterInput, VALID_COVER_LETTER);
+    await user.type(resumeUrlInput, "not-a-valid-url");
+    await user.click(screen.getByRole("button", { name: /submit application/i }));
+    expect(resumeUrlInput).toHaveFocus();
+    expect(resumeUrlInput).toHaveAttribute("aria-invalid", "true");
+
+    await user.clear(resumeUrlInput);
+    await user.type(resumeUrlInput, "https://example.test/resume.pdf");
     await user.click(screen.getByRole("button", { name: /submit application/i }));
 
     await waitFor(() => {

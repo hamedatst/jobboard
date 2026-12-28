@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 
@@ -30,6 +30,9 @@ export function LoginPage() {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
 
   const destination =
     locationState?.from &&
@@ -63,6 +66,11 @@ export function LoginPage() {
     const errors = validate();
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
+      if (errors.email) {
+        emailRef.current?.focus();
+      } else if (errors.password) {
+        passwordRef.current?.focus();
+      }
       return;
     }
 
@@ -132,6 +140,7 @@ export function LoginPage() {
           )}
 
           <FormField
+            ref={emailRef}
             id="login-email"
             name="email"
             type="email"
@@ -145,6 +154,7 @@ export function LoginPage() {
           />
 
           <FormField
+            ref={passwordRef}
             id="login-password"
             name="password"
             type="password"

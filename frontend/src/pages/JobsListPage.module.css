@@ -129,6 +129,13 @@
   margin-top: var(--space-6);
 }
 
+.errorState {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
 @media (max-width: 480px) {
   .hero {
     padding: var(--space-4);

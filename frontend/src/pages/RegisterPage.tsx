@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 
@@ -33,6 +33,10 @@ export function RegisterPage() {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const candidateRoleRef = useRef<HTMLInputElement>(null);
 
   if (isAuthenticated) {
     const destination =
@@ -71,6 +75,13 @@ export function RegisterPage() {
     const errors = validate();
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0 || (role !== "Candidate" && role !== "Employer")) {
+      if (errors.email) {
+        emailRef.current?.focus();
+      } else if (errors.password) {
+        passwordRef.current?.focus();
+      } else if (errors.role) {
+        candidateRoleRef.current?.focus();
+      }
       return;
     }
 
@@ -119,6 +130,7 @@ export function RegisterPage() {
           )}
 
           <FormField
+            ref={emailRef}
             id="register-email"
             name="email"
             type="email"
@@ -132,6 +144,7 @@ export function RegisterPage() {
           />
 
           <FormField
+            ref={passwordRef}
             id="register-password"
             name="password"
             type="password"
@@ -155,6 +168,7 @@ export function RegisterPage() {
                 }`}
               >
                 <input
+                  ref={candidateRoleRef}
                   type="radio"
                   name="role"
                   value="Candidate"
