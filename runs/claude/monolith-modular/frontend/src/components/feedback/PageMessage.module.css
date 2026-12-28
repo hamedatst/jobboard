@@ -1,0 +1,26 @@
+.wrapper {
+  padding-block: var(--space-12);
+}
+
+.panel {
+  composes: card from '../../styles/surface.module.css';
+  --card-padding: var(--space-8) var(--space-6);
+
+  max-width: 36rem;
+  margin-inline: auto;
+  text-align: center;
+}
+
+.title {
+  font-size: var(--font-size-page-title);
+}
+
+.description {
+  margin-top: var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-lg);
+}
+
+.action {
+  margin-top: var(--space-6);
+}

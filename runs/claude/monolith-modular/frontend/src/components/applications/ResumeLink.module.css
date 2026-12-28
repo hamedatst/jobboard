@@ -1,0 +1,19 @@
+.link {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  max-width: 100%;
+}
+
+/* Long addresses wrap instead of widening the page. */
+.url {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.icon {
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.2em;
+}

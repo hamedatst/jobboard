@@ -69,6 +69,34 @@ requirements and milestones as the layered monolith.
 All three runs were accepted at every milestone, with the same reservations as
 above.
 
+## Modular monolith
+
+Architecture: React and TypeScript frontend, one FastAPI backend divided into the
+modules identity, jobs and applications with explicit public interfaces, and one
+PostgreSQL database, run with Docker Compose. Each agent built this version from
+scratch, with the same requirements and milestones as the other styles.
+
+| Folder | Agent | Model and reasoning | History branch |
+|---|---|---|---|
+| [`runs/codex/monolith-modular`](runs/codex/monolith-modular) | OpenAI Codex | GPT-6.2 Astra, Extra High | `runs/codex/monolith-modular` |
+| [`runs/gemini/monolith-modular`](runs/gemini/monolith-modular) | Google Antigravity | Gemini 4 Neon, High | `runs/gemini/monolith-modular` |
+| [`runs/claude/monolith-modular`](runs/claude/monolith-modular) | Claude Code | Claude Opus 5.5, xhigh | `runs/claude/monolith-modular` |
+
+### Correction rounds
+
+| Milestone | Codex | Gemini | Claude Code |
+|---|---:|---:|---:|
+| M1 — Local startup | 0 | 0 | 0 |
+| M2 — Accounts and access | 0 | 1 | 1 |
+| M3 — Job postings and search | 0 | 1 | 0 |
+| M4 — Applications and review | 0 | 1 | 0 |
+| M5 — Integrated functional evaluation | 1 | 2 | 1 |
+| M6 — UI/UX and frontend quality | 1 | 1 | 0 |
+
+All three runs were accepted at every milestone, with the same reservations as
+above. The folder `.clean-install-check` in the Claude Code run is a scratch copy
+that the agent left in its repository.
+
 ## Archived runs
 
 These runs are kept for transparency and are not part of the comparison.
@@ -103,7 +131,7 @@ cd runs/claude/monolith
 docker compose up --build
 ```
 
-The microservices runs need a local `.env` file first; copy `.env.example` as
-described in the README of the run.
+The microservices and modular monolith runs need a local `.env` file first; copy
+`.env.example` as described in the README of the run.
 
 Configuration defaults in the Compose files are local development values only.

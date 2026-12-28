@@ -1,0 +1,32 @@
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.details dt {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.details dd {
+  min-width: 0;
+  margin: 0;
+}
+
+/* Keep the candidate's paragraphs and line breaks. */
+.letter {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.none {
+  color: var(--color-text-muted);
+}
+
+.dates {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}

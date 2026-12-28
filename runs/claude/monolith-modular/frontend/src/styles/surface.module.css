@@ -1,0 +1,13 @@
+/*
+ * Shared surfaces. Component styles reuse them with CSS Modules composition,
+ * e.g. `.panel { composes: card from '../../styles/surface.module.css'; }`,
+ * so every card, panel and form section has the same frame. A component that
+ * needs other padding sets `--card-padding` on its own class.
+ */
+.card {
+  padding: var(--card-padding);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+}

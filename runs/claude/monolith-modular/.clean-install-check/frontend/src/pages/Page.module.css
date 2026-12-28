@@ -1,0 +1,24 @@
+/* Vertical rhythm shared by the content pages. */
+.page {
+  padding-block: var(--space-8) var(--space-16);
+}
+
+/* Narrower column for forms and long text. */
+.narrow {
+  max-width: 52rem;
+}
+
+/* A vertical list of cards, e.g. jobs or applications in a dashboard. */
+.cardList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A persistent live region above a list, announcing the outcome of actions. */
+.messages:not(:empty) {
+  margin-bottom: var(--space-4);
+}

@@ -1,0 +1,89 @@
+/*
+ * Design tokens: the single source of colors, typography, spacing and shape.
+ * Components reference the semantic tokens (e.g. --color-text), not raw values.
+ * All text/background pairs meet WCAG 2.2 AA contrast (most meet AAA).
+ */
+:root {
+  /* Palette */
+  --palette-blue-50: #eff4ff;
+  --palette-blue-100: #dbe7fe;
+  --palette-blue-700: #1d4ed8;
+  --palette-blue-800: #1e40af;
+  --palette-gray-0: #ffffff;
+  --palette-gray-50: #f6f7f9;
+  --palette-gray-200: #e3e6eb;
+  --palette-gray-500: #6b7280;
+  --palette-gray-600: #4b5563;
+  --palette-gray-900: #111827;
+  --palette-red-50: #fef3f2;
+  --palette-red-700: #b42318;
+  --palette-green-50: #ecfdf3;
+  --palette-green-700: #067647;
+
+  /* Semantic colors */
+  --color-page: var(--palette-gray-50);
+  --color-surface: var(--palette-gray-0);
+  --color-surface-accent: var(--palette-blue-50);
+  --color-border: var(--palette-gray-200);
+  --color-border-strong: var(--palette-gray-500); /* form controls: >= 3:1 */
+  --color-text: var(--palette-gray-900);
+  --color-text-muted: var(--palette-gray-600);
+  --color-primary: var(--palette-blue-700);
+  --color-primary-hover: var(--palette-blue-800);
+  --color-on-primary: var(--palette-gray-0);
+  --color-link: var(--palette-blue-700);
+  --color-link-hover: var(--palette-blue-800);
+  --color-focus-ring: var(--palette-blue-700);
+  --color-badge-surface: var(--palette-blue-100);
+  --color-badge-text: var(--palette-blue-800);
+
+  /* Feedback colors (always paired with an icon and text) */
+  --color-danger: var(--palette-red-700);
+  --color-danger-surface: var(--palette-red-50);
+  --color-success: var(--palette-green-700);
+  --color-success-surface: var(--palette-green-50);
+  --color-info: var(--palette-blue-800);
+  --color-info-surface: var(--palette-blue-50);
+
+  /* Typography */
+  --font-family-sans:
+    system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-size-xs: 0.8125rem;
+  --font-size-sm: 0.875rem;
+  --font-size-md: 1rem;
+  --font-size-lg: 1.125rem;
+  --font-size-xl: 1.25rem;
+  --font-size-display: clamp(1.75rem, 1.25rem + 2.5vw, 2.75rem);
+  --font-weight-regular: 400;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --line-height-tight: 1.2;
+  --line-height-normal: 1.5;
+
+  /* Spacing (4px scale) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+
+  /* Shape and elevation */
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-pill: 999px;
+  --shadow-sm: 0 1px 2px rgb(17 24 39 / 6%);
+  --focus-ring-width: 3px;
+  --focus-ring-offset: 2px;
+
+  /* Layout */
+  --layout-max-width: 72rem;
+  --layout-gutter: clamp(1rem, 4vw, 2rem);
+  --control-min-height: 2.75rem; /* 44px minimum touch target */
+
+  /* Motion */
+  --transition-fast: 150ms ease-in-out;
+}

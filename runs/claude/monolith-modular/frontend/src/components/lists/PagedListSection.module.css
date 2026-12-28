@@ -1,0 +1,50 @@
+.section {
+  margin-top: var(--space-8);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.heading {
+  font-size: var(--font-size-xl);
+}
+
+/* Focused programmatically after a page change; it is not a control. */
+.heading:focus {
+  outline: none;
+}
+
+.heading:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+}
+
+.items {
+  transition: opacity var(--transition-fast);
+}
+
+/* The previous page stays visible, dimmed, while the next one loads. */
+.items[aria-busy='true'] {
+  opacity: 0.6;
+}
+
+.error {
+  margin-bottom: var(--space-4);
+}
+
+.retry {
+  margin-top: var(--space-3);
+}

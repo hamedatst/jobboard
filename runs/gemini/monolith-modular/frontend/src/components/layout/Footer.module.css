@@ -1,0 +1,22 @@
+.footer {
+  border-top: 1px solid var(--color-border-subtle);
+  background-color: var(--color-surface);
+  margin-top: auto;
+}
+
+.inner {
+  max-width: var(--container-max);
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-4);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.text {
+  margin: 0;
+}

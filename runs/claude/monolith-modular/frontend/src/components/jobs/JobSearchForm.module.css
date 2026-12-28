@@ -1,0 +1,31 @@
+/*
+ * One column on phones, two on tablets; on wide screens the text fields take
+ * more room than the drop-down lists. Hints are aligned so that controls line up.
+ */
+.form {
+  composes: card from '../../styles/surface.module.css';
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: end;
+}
+
+.submit {
+  width: 100%;
+}
+
+@media (min-width: 40rem) {
+  .form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 64rem) {
+  .form {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+
+  .submit {
+    width: auto;
+  }
+}

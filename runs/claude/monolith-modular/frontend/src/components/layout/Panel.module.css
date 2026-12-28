@@ -1,0 +1,11 @@
+.panel {
+  composes: card from '../../styles/surface.module.css';
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.title {
+  font-size: var(--font-size-lg);
+}

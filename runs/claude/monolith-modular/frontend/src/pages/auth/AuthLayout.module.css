@@ -1,0 +1,51 @@
+.wrapper {
+  padding-block: var(--space-8) var(--space-12);
+}
+
+.card {
+  composes: card from '../../styles/surface.module.css';
+  --card-padding: var(--space-8) var(--space-6);
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  max-width: 32rem;
+  margin-inline: auto;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.title {
+  font-size: var(--font-size-page-title);
+  letter-spacing: -0.02em;
+}
+
+.description {
+  color: var(--color-text-muted);
+}
+
+.footer {
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.footer a {
+  font-weight: var(--font-weight-semibold);
+}
+
+/* Narrow phones: the card becomes the page instead of floating on it. */
+@media (max-width: 30rem) {
+  .wrapper {
+    padding-block: var(--space-4) var(--space-8);
+  }
+
+  .card {
+    --card-padding: var(--space-6) var(--space-4);
+  }
+}

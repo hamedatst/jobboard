@@ -1,0 +1,52 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0.125rem var(--space-2);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+}
+
+/* A marker before the text; the status word itself conveys the meaning. */
+.badge::before {
+  box-sizing: border-box;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background-color: currentColor;
+  content: '';
+}
+
+/* Waiting or inactive: hollow marker on a plain background. */
+.neutral {
+  background-color: var(--color-page);
+  color: var(--color-text-muted);
+}
+
+.neutral::before {
+  border: 2px solid currentColor;
+  background-color: transparent;
+}
+
+.info {
+  background-color: var(--color-badge-surface);
+  color: var(--color-badge-text);
+}
+
+.success {
+  background-color: var(--color-success-surface);
+  color: var(--color-success);
+}
+
+/* A square marker, so the state differs in shape as well as in color. */
+.danger {
+  background-color: var(--color-danger-surface);
+  color: var(--color-danger);
+}
+
+.danger::before {
+  border-radius: 1px;
+}

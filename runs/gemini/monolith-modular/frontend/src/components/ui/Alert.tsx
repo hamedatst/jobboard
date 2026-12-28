@@ -1,0 +1,42 @@
+import styles from "./Alert.module.css";
+
+export type AlertTone = "info" | "success" | "danger";
+
+interface AlertProps {
+  tone: AlertTone;
+  title: string;
+  message: string;
+  role?: "status" | "alert";
+}
+
+export function Alert({ tone, title, message, role = "status" }: AlertProps) {
+  return (
+    <div className={`${styles.alert} ${styles[tone]}`} role={role}>
+      <svg className={styles.icon} viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+        {tone === "danger" ? (
+          <path
+            fillRule="evenodd"
+            d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495ZM10 6a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 10 6Zm0 9a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"
+            clipRule="evenodd"
+          />
+        ) : tone === "success" ? (
+          <path
+            fillRule="evenodd"
+            d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.707-9.293a1 1 0 0 0-1.414-1.414L9 10.586 7.707 9.293a1 1 0 0 0-1.414 1.414l2 2a1 1 0 0 0 1.414 0l4-4Z"
+            clipRule="evenodd"
+          />
+        ) : (
+          <path
+            fillRule="evenodd"
+            d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm0-11a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm-1 4a1 1 0 1 1 2 0v3a1 1 0 1 1-2 0v-3Z"
+            clipRule="evenodd"
+          />
+        )}
+      </svg>
+      <div className={styles.content}>
+        <p className={styles.title}>{title}</p>
+        <p className={styles.message}>{message}</p>
+      </div>
+    </div>
+  );
+}
