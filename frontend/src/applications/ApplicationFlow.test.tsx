@@ -75,6 +75,47 @@ it('returns from login to the job, validates the application and shows the submi
   expect(submitted).toEqual([{ cover_letter: letter, resume_url: null }]);
 });
 
+it('marks every invalid application field and focuses the first remaining error on submit', async () => {
+  const submitApplication = vi.fn().mockResolvedValue(Response.json(entry, { status: 201 }));
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+    if (path === '/api/auth/me') return account('Candidate');
+    if (path === '/api/jobs/8') return Response.json(job);
+    if (path.startsWith('/api/me/applications?')) return page([{ ...entry, job_title: job.title }]);
+    expect(path).toBe('/api/jobs/8/applications');
+    return submitApplication();
+  }));
+  open('/jobs/8', 'Candidate');
+  const cover = await screen.findByLabelText('Cover letter');
+  const resume = screen.getByLabelText(/Résumé URL/);
+  const submit = screen.getByRole('button', { name: 'Submit application' });
+  change('Cover letter', 'short');
+  change(/Résumé URL/, 'ftp://example.test/cv');
+  fireEvent.click(submit);
+
+  expect(screen.getAllByRole('alert')).toHaveLength(2);
+  expect(document.activeElement).toBe(cover);
+  expect(cover.getAttribute('aria-invalid')).toBe('true');
+  expect(cover.getAttribute('aria-describedby')).toBe(screen.getByText(/20–1,000/, { selector: '[role="alert"]' }).id);
+  const urlError = screen.getByText(/HTTP or HTTPS/, { selector: '[role="alert"]' }).id;
+  expect(resume.getAttribute('aria-invalid')).toBe('true');
+  expect(resume.getAttribute('aria-describedby')).toBe(urlError);
+
+  change(/Résumé URL/, 'still invalid');
+  expect(screen.getAllByRole('alert')).toHaveLength(2);
+  change('Cover letter', letter);
+  expect(cover.hasAttribute('aria-invalid')).toBe(false);
+  expect(screen.getByRole('alert').id).toBe(urlError);
+  fireEvent.click(submit);
+  expect(document.activeElement).toBe(resume);
+  expect(submitApplication).not.toHaveBeenCalled();
+
+  change(/Résumé URL/, 'https://example.test/cv');
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.click(submit);
+  await screen.findByText('Application submitted.');
+  expect(submitApplication).toHaveBeenCalledTimes(1);
+});
+
 it.each(['You have already applied for this job.', 'This job is closed.'])(
   'shows the submission conflict: %s', async message => {
     vi.stubGlobal('fetch', vi.fn(async (path: string) => {

@@ -86,9 +86,50 @@ it('requires valid registration fields before making a request', () => {
   vi.stubGlobal('fetch', fetchMock);
   open('/register');
   fireEvent.click(screen.getByRole('button', { name: 'Create an account' }));
+  const firstRole = screen.getByRole('radio', { name: /Candidate/ });
+  expect(document.activeElement).toBe(firstRole);
+  expect(firstRole.getAttribute('aria-invalid')).toBe('true');
+  expect(screen.getAllByRole('alert')).toHaveLength(3);
   expect(screen.getByLabelText<HTMLInputElement>('Email address').validity.valueMissing).toBe(true);
   expect(screen.getByLabelText<HTMLInputElement>('Password').minLength).toBe(8);
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it('marks every invalid registration field and focuses the first remaining error on submit', async () => {
+  const fetchMock = vi.fn().mockResolvedValue(Response.json({ id: 1 }, { status: 201 }));
+  vi.stubGlobal('fetch', fetchMock);
+  open('/register');
+  fireEvent.click(screen.getByRole('radio', { name: /Candidate/ }));
+  const address = screen.getByLabelText('Email address');
+  const secret = screen.getByLabelText('Password');
+  const submit = screen.getByRole('button', { name: 'Create an account' });
+  fireEvent.change(address, { target: { value: 'invalid-email' } });
+  fireEvent.change(secret, { target: { value: 'short' } });
+  fireEvent.click(submit);
+
+  expect(screen.getAllByRole('alert')).toHaveLength(2);
+  const addressError = screen.getByText(/valid email address/i);
+  const passwordError = screen.getByText(/8 characters/i, { selector: '[role="alert"]' }).id;
+  expect(document.activeElement).toBe(address);
+  expect(address.getAttribute('aria-invalid')).toBe('true');
+  expect(address.getAttribute('aria-describedby')?.split(' ')).toContain(addressError.id);
+  expect(secret.getAttribute('aria-invalid')).toBe('true');
+  expect(secret.getAttribute('aria-describedby')?.split(' ')).toContain(passwordError);
+
+  fireEvent.change(secret, { target: { value: 'shorter' } });
+  expect(screen.getAllByRole('alert')).toHaveLength(2);
+  fireEvent.change(address, { target: { value: email } });
+  expect(address.hasAttribute('aria-invalid')).toBe(false);
+  expect(screen.getByRole('alert').id).toBe(passwordError);
+  fireEvent.click(submit);
+  expect(document.activeElement).toBe(secret);
+  expect(fetchMock).not.toHaveBeenCalled();
+
+  fireEvent.change(secret, { target: { value: password } });
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.click(submit);
+  await screen.findByText('Account created. Log in to continue.');
+  expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
 it('clears a rejected saved token and prompts for login', async () => {

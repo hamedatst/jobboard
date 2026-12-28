@@ -1,6 +1,14 @@
 # M6 frontend quality evaluation
 
-The sandbox suite passed 43 frontend tests and 111 backend tests. Twelve rendered screen and role combinations returned zero axe violations under the selected DOM rules. **Deferred to external evaluation** covers live browser inspection, including final visual acceptance at all four widths, assistive technology behavior, and the four PostgreSQL/Compose runtime tests. The earlier independent M5 results apply to the earlier revision.
+The corrected revision passed 47 frontend tests and 111 backend tests in the sandbox. Fourteen axe scans returned zero violations under the selected DOM rules, including scans with both registration errors and both application errors visible. Four backend runtime tests were skipped.
+
+## M6-06 and M6-07 validation feedback and focus
+
+The independent evaluator reported two failures. Native registration validation focused Email address without marking it invalid. The application form stopped at the invalid cover letter before reporting the invalid résumé URL. Both failures were reproduced in component tests before the correction.
+
+Both forms now check every field on submit, render a message beside each invalid field, and set its `aria-invalid` and `aria-describedby` attributes. Focus moves to the first invalid control in form order after React attaches the descriptions. Edits recheck the fields without moving focus. A field that still needs correction retains its message. A subsequent invalid submit focuses the first remaining error.
+
+On the preceding revision, the independent evaluator reported passes for skip navigation, search focus, loading under throttling, offline search retry, empty search and connection retry. Layout checks and the accessibility audit of 64 captures at 320, 375, 768 and 1280 CSS px reported no findings. The evaluator also reported passes for the M2–M4 APIs, database integrity, password storage, M2–M5 browser workflows, backend restart, database outage and recovery, and container recreation. Live confirmation of the two corrected forms is **Deferred to external evaluation**.
 
 ## Design and implementation
 
@@ -20,7 +28,7 @@ The built-in image generator produced the [studio photograph](../frontend/src/as
 | UI-04 responsive layout | Static review of mobile-first grids, fluid gutters, wrapping actions and long-text handling is recorded below. Rendered overflow and overlap require the external run. |
 | UI-05 navigation | A skip link targets main content. Route changes focus main. Search and pagination focus the labeled results region. Tests cover restoring all four filters and page two through registration and login. |
 | UI-06 application states | Health and resource requests expose loading and retry. The board distinguishes zero published jobs from zero matches. A profile lookup failure on a job exposes retry while retaining the job. Forms preserve input after failed mutations and announce validation, conflict and success. |
-| UI-07 accessibility | Native controls, labeled fields, explicit status text, semantic headings and visible focus indicators. Custom validation on job and application forms focuses the invalid field, marks it invalid and associates the error message. Tests cover accessibility semantics, palette contrast and focus changes. |
+| UI-07 accessibility | Native controls, labeled fields, explicit status text, semantic headings and visible focus indicators. Registration and application forms mark every invalid field and link each message to its control. Tests cover simultaneous errors, focus order, correction, accessibility semantics and palette contrast. |
 | UI-08 React organization | Site layout, results focus, dates and status badges are shared. Domain screens continue to compose search, editing, application and review controls. |
 | UI-09 separation | Pages call typed API functions. Hooks own sessions and request state. Backend modules enforce authorization, ownership and integrity. |
 | UI-10 styling | Sectioned CSS shares tokens and control styles across workflows. The local image and platform fonts require no third-party asset requests. |
@@ -33,8 +41,9 @@ The built-in image generator produced the [studio photograph](../frontend/src/as
 | Directory | Commands | Result |
 | --- | --- | --- |
 | frontend | `npm ci`, `npm audit` | Lockfile install passed. Zero reported vulnerabilities. |
-| frontend | `npm test -- Accessibility.test.tsx Palette.test.mjs` | 14 tests passed. Twelve axe scans, a route-focus check and a contrast test of 17 foreground/background pairs. |
-| frontend | `npm test`, `npm run build` | 43 tests passed. Strict TypeScript and Vite production build passed. |
+| frontend | `npm test -- AccountFlow.test.tsx ApplicationFlow.test.tsx` | 21 tests passed. The two simultaneous-error scenarios cover blocked requests, first-invalid focus, persistent error descriptions and successful submission after correction. |
+| frontend | `npm test -- Accessibility.test.tsx Palette.test.mjs` | 16 tests passed. Fourteen axe scans, a route-focus check and a contrast test of 17 foreground/background pairs. |
+| frontend | `npm test`, `npm run build` | 47 tests passed. Strict TypeScript and Vite production build passed. |
 | backend | `.venv/bin/python -m pip install -r requirements-dev.txt`, `.venv/bin/python -m pip check` | Dependencies installed and consistent. Use the README to create the virtual environment on a fresh checkout. |
 | backend | `.venv/bin/ruff check .`, `.venv/bin/ruff format --check .`, `.venv/bin/python -m compileall -q main.py identity jobs applications shared tests` | Lint, formatting and compilation passed. |
 | backend | `JOBBOARD_TEST_POSTGRES=0 JOBBOARD_TEST_COMPOSE=0 .venv/bin/python -m pytest -q -rs` | 111 passed, 4 skipped. Includes validation, authentication, ownership, retention and module boundaries. |
@@ -61,8 +70,8 @@ Use the disposable Compose setup in the README and the accounts, 13 postings and
 
 1. At each of **320, 375, 768 and 1280 CSS px**, open the home page, registration, login, account, job search, job detail with the application form, candidate tracking, employer postings, job editor and applicant review. Include long titles, company names, email addresses and a multi-paragraph letter. Verify each label and action is visible or reachable by normal vertical scrolling, and the document’s scroll width fits its client width. Inspect focus outlines, overlaps, image crop, text wrapping and card alignment.
 2. With the keyboard alone, use the first Tab stop to skip to main. Navigate to job search, fill all four fields, search and select Next. Verify focus reaches the results and the next Tab reaches a result. Open a job, register from login, log in, inspect the application form and return to page two with the same four filters.
-3. Exercise native required-field feedback, a too-short job title or cover letter, a bad résumé URL, an incorrect password and a duplicate application. Confirm keyboard focus and the announced correction on custom field errors. Confirm entered data survives errors. Use a screen reader to check headings, landmarks, accessible names, loading, errors, success and textual status changes.
-4. Check an empty search, empty dashboards, retry after a transient outage and successful recovery. Submit a valid application, review it as its owner, reload tracking, then close the job. Confirm retained applications and logout/private-route behavior for both roles using the M5 procedure.
+3. In a separate signed-out session, start registration with a fresh candidate address reserved for the correction. Select Candidate, enter `invalid-email` and the password `short`, then submit. Expect two visible messages and focus on Email address. After correcting the registration and logging in, open a published job and submit `short` and `ftp://example.test/cv`. Expect two visible messages and focus on Cover letter. For each form, verify both fields have `aria-invalid="true"` and each field’s `aria-describedby` resolves to its own message. Correct only the first field and submit again. Expect the second field to retain its message and receive focus. Correct it and verify successful submission. Also try a missing required job field, a too-short job title, incorrect credentials and a duplicate application. Use a screen reader to check the error descriptions, headings, landmarks and status changes.
+4. In the original session, check an empty search, empty dashboards, retry after a transient outage and successful recovery. Submit a valid application, review it as its owner, reload tracking, then close the job. Confirm retained applications and logout/private-route behavior for both roles using the M5 procedure.
 5. Repeat key forms at 200% zoom. Check native selects, radio choices, the résumé link, reading order, visible focus, contrast and status recognition without color. Record a pass or defect for each width and workflow.
 
 **Deferred to external evaluation** — rendered viewport behavior, native keyboard and screen-reader interaction, browser-based accessibility checks, full-stack workflows, database enforcement, outage recovery and container recreation on the M6 revision.

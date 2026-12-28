@@ -20,6 +20,8 @@ const submission = {
 };
 
 function open(path: string, role?: Role) {
+  const entry = new DOMParser().parseFromString(entrySource, 'text/html');
+  document.documentElement.lang = entry.documentElement.lang;
   function page(items: unknown[]) {
     return { items, total: items.length, page: 1, page_size: 10 };
   }
@@ -61,11 +63,7 @@ const screens: Array<[string, Role | undefined, string]> = [
   ['/employer/jobs/8/applicants', 'Employer', 'Save status'],
 ];
 
-it.each(screens)('checks accessible markup on %s for %s', async (path, role, ready) => {
-  const entry = new DOMParser().parseFromString(entrySource, 'text/html');
-  document.documentElement.lang = entry.documentElement.lang;
-  open(path, role);
-  await screen.findByText(ready);
+async function checkAccessibleMarkup() {
   expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
   expect(document.title).toContain('JobBoard');
   const results = await axe.run(document, {
@@ -75,6 +73,31 @@ it.each(screens)('checks accessible markup on %s for %s', async (path, role, rea
   });
   expect(results.passes.some(rule => rule.id === 'html-has-lang')).toBe(true);
   expect(results.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }))).toEqual([]);
+}
+
+it.each(screens)('checks accessible markup on %s for %s', async (path, role, ready) => {
+  open(path, role);
+  await screen.findByText(ready);
+  await checkAccessibleMarkup();
+});
+
+it('checks accessible markup with registration errors visible', async () => {
+  open('/register');
+  fireEvent.click(screen.getByRole('radio', { name: /Candidate/ }));
+  fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'invalid-email' } });
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'short' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Create an account' }));
+  expect(screen.getAllByRole('alert')).toHaveLength(2);
+  await checkAccessibleMarkup();
+});
+
+it('checks accessible markup with application errors visible', async () => {
+  open('/jobs/8', 'Candidate');
+  fireEvent.change(await screen.findByLabelText('Cover letter'), { target: { value: 'short' } });
+  fireEvent.change(screen.getByLabelText(/Résumé URL/), { target: { value: 'ftp://example.test/cv' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Submit application' }));
+  expect(screen.getAllByRole('alert')).toHaveLength(2);
+  await checkAccessibleMarkup();
 });
 
 it('offers a skip target and moves focus to main after a route change', async () => {
